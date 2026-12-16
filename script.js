@@ -24,7 +24,7 @@
   });
 
   // Aparición suave al hacer scroll
-  var items = document.querySelectorAll('.card, .steps li, .tags li, .stats li, .contact-panel, .about > div, .section-lead');
+  var items = document.querySelectorAll('.card, .highlight, .steps li, .tags li, .stats li, .contact-panel, .about > div, .section-lead');
   items.forEach(function (el) { el.classList.add('reveal'); });
   if ('IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (entries) {

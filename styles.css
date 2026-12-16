@@ -165,3 +165,12 @@ form .btn{margin-top:20px;justify-self:start}
 
 .grid-3{grid-template-columns:repeat(3,1fr)}
 @media(max-width:900px){.grid-3{grid-template-columns:1fr}}
+
+.highlight{display:grid;grid-template-columns:1.4fr 1fr;gap:40px;align-items:center;margin-top:28px;padding:36px 40px;border-radius:24px;background:radial-gradient(circle at 100% 0,rgba(0,85,255,.4),transparent 55%),var(--navy);color:#fff;box-shadow:var(--shadow)}
+.highlight h3{color:#fff;font-size:22px;margin:0 0 10px}
+.highlight p{margin:0;color:#c8d3ee;font-size:16px}
+.checks{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.checks li{position:relative;padding-left:32px;font-weight:600;font-size:15px}
+.checks li::before{content:"";position:absolute;left:0;top:3px;width:20px;height:20px;border-radius:50%;background:var(--grad)}
+.checks li::after{content:"";position:absolute;left:7px;top:7px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+@media(max-width:900px){.highlight{grid-template-columns:1fr;padding:28px 24px;gap:24px}}
