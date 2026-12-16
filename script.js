@@ -13,8 +13,7 @@
   menu.addEventListener('click', function (e) { if (e.target.tagName === 'A') toggle(false); });
 
   // Formulario de contacto.
-  // Cuando exista el correo definitivo, escribirlo aquí (ej.: 'contacto@hitozero.cl').
-  var CONTACT_EMAIL = '';
+  var CONTACT_EMAIL = 'contacto@hitozero.cl';
   var WHATSAPP_NUMBER = ''; // formato internacional sin signos, ej.: '56912345678'
   var INSTAGRAM_URL = '';   // ej.: 'https://www.instagram.com/hitozero'
   var formEl = document.getElementById('form-contacto');

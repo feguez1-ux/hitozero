@@ -266,3 +266,4 @@ label.check a{color:var(--cyan)}
 .principles .card h4{margin:0 0 8px;font-size:18px;color:var(--navy);font-family:"Montserrat",sans-serif}
 @media(max-width:900px){.principles-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.principles-grid{grid-template-columns:1fr}.principles{margin-top:48px}}
+.mail-soon a{color:inherit;text-decoration:underline}
