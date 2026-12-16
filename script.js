@@ -15,7 +15,10 @@
   // Formulario de contacto.
   // Cuando exista el correo definitivo, escribirlo aquí (ej.: 'contacto@hitozero.cl').
   var CONTACT_EMAIL = '';
-  document.getElementById('form-contacto').addEventListener('submit', function (e) {
+  var WHATSAPP_NUMBER = ''; // formato internacional sin signos, ej.: '56912345678'
+  var INSTAGRAM_URL = '';   // ej.: 'https://www.instagram.com/hitozero'
+  var formEl = document.getElementById('form-contacto');
+  if (formEl) formEl.addEventListener('submit', function (e) {
     e.preventDefault();
     var f = e.target;
     var status = document.getElementById('form-status');
@@ -30,8 +33,24 @@
       '&body=' + encodeURIComponent(cuerpo);
   });
 
+  // Canales opcionales: aparecen solo cuando se completan arriba
+  if (WHATSAPP_NUMBER) {
+    var wa = document.createElement('a');
+    wa.className = 'wa-float';
+    wa.href = 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent('Hola, quiero agendar una consultoría gratuita.');
+    wa.target = '_blank'; wa.rel = 'noopener';
+    wa.textContent = 'Escríbenos por WhatsApp';
+    document.body.appendChild(wa);
+  }
+  var social = document.getElementById('social');
+  if (social && INSTAGRAM_URL) {
+    var ig = document.createElement('a');
+    ig.href = INSTAGRAM_URL; ig.target = '_blank'; ig.rel = 'noopener'; ig.textContent = 'Instagram';
+    social.appendChild(ig);
+  }
+
   // Aparición suave al hacer scroll
-  var items = document.querySelectorAll('.card, .highlight, .free-band, .road li, .steps li, .tags li, .stats li, .contact-panel, .about > div, .section-lead');
+  var items = document.querySelectorAll('.card, .highlight, .free-band, .road li, .faq details, .steps li, .tags li, .stats li, .contact-panel, .about > div, .section-lead');
   items.forEach(function (el) { el.classList.add('reveal'); });
   if ('IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (entries) {
