@@ -22,4 +22,16 @@
       encodeURIComponent('Contacto desde hitozero.cl - ' + f.nombre.value) +
       '&body=' + encodeURIComponent(cuerpo);
   });
+
+  // Aparición suave al hacer scroll
+  var items = document.querySelectorAll('.card, .steps li, .tags li, .stats li, .contact-panel, .about > div, .section-lead');
+  items.forEach(function (el) { el.classList.add('reveal'); });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold: 0.12 });
+    items.forEach(function (el) { io.observe(el); });
+  } else {
+    items.forEach(function (el) { el.classList.add('in'); });
+  }
 })();

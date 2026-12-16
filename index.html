@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Hito Zero">
@@ -32,7 +32,8 @@
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"ProfessionalService","name":"Hito Zero","url":"https://hitozero.cl/","email":"feguez1@gmail.com","founder":{"@type":"Person","name":"Felipe Rodríguez Fredes"},"areaServed":"CL","description":"Consultora independiente que diseña software comercial a medida con inteligencia artificial."}
   </script>
-  <link rel="stylesheet" href="styles.css?v=2">
+  <script>document.documentElement.className+=" js"</script>
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -54,37 +55,67 @@
 
   <main id="contenido">
     <section id="inicio" class="hero">
-      <img class="hero-mark" src="assets/isotipo.png" alt="" aria-hidden="true">
-      <div class="wrap">
-        <p class="eyebrow">Consultoría &amp; Tecnología · Chile</p>
-        <h1>Sistemas comerciales a medida, potenciados con <em>inteligencia artificial</em></h1>
-        <p class="lead">Combinamos experiencia comercial y financiera con IA para que los procesos de su empresa sean más ordenados, rápidos y rentables.</p>
-        <a class="btn" href="mailto:feguez1@gmail.com?subject=Quiero%20agendar%20un%20diagn%C3%B3stico&amp;body=Hola%2C%20me%20gustar%C3%ADa%20agendar%20un%20diagn%C3%B3stico%20para%20mi%20empresa.">Agenda un diagnóstico</a>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Consultoría &amp; Tecnología · Chile</p>
+          <h1>Sistemas comerciales a medida, potenciados con <em>inteligencia artificial</em></h1>
+          <p class="lead">Combinamos experiencia comercial y financiera con IA para que los procesos de su empresa sean más ordenados, rápidos y rentables.</p>
+          <div class="cta">
+            <a class="btn" href="mailto:feguez1@gmail.com?subject=Quiero%20agendar%20un%20diagn%C3%B3stico&amp;body=Hola%2C%20me%20gustar%C3%ADa%20agendar%20un%20diagn%C3%B3stico%20para%20mi%20empresa.">Agenda un diagnóstico</a>
+            <a class="btn btn-ghost" href="#servicios">Ver servicios</a>
+          </div>
+        </div>
+        <div class="hero-visual" role="img" aria-label="Ilustración referencial de un panel con un tubo comercial por etapas, indicadores y automatización con inteligencia artificial">
+          <div class="panel" aria-hidden="true">
+            <div class="panel-top">
+              <span class="dots"><i></i><i></i><i></i></span>
+              <span class="panel-title">Tubo comercial</span>
+              <span class="live"><b></b>IA activa</span>
+            </div>
+            <div class="pipe">
+              <div class="stage"><span>Prospecto</span><div class="bar"><i style="--w:88%"></i></div><em>128</em></div>
+              <div class="stage"><span>Propuesta</span><div class="bar"><i style="--w:64%"></i></div><em>74</em></div>
+              <div class="stage"><span>Negociación</span><div class="bar"><i style="--w:42%"></i></div><em>41</em></div>
+              <div class="stage"><span>Cierre</span><div class="bar"><i style="--w:27%"></i></div><em>22</em></div>
+            </div>
+            <div class="kpis">
+              <div><small>Respuesta</small><strong>&minus;62%</strong></div>
+              <div><small>Cierre</small><strong>34%</strong></div>
+              <div><small>Seguimientos</small><strong>100%</strong></div>
+            </div>
+            <svg class="spark" viewBox="0 0 300 70" preserveAspectRatio="none"><defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#0055FF"/><stop offset="1" stop-color="#00DFF5"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0055FF" stop-opacity=".22"/><stop offset="1" stop-color="#0055FF" stop-opacity="0"/></linearGradient></defs><path d="M0 58 C30 54 40 44 70 46 S120 28 150 32 S210 14 240 18 S280 8 300 6 V70 H0Z" fill="url(#g2)"/><path d="M0 58 C30 54 40 44 70 46 S120 28 150 32 S210 14 240 18 S280 8 300 6" fill="none" stroke="url(#g1)" stroke-width="2.5" stroke-linecap="round"/></svg>
+          </div>
+          <span class="chip chip-a" aria-hidden="true">Correo clasificado</span>
+          <span class="chip chip-b" aria-hidden="true">Documento leído</span>
+          <span class="chip chip-c" aria-hidden="true">Seguimiento programado</span>
+          <p class="ref">Ilustración referencial</p>
+        </div>
       </div>
     </section>
 
     <section id="servicios" class="section">
       <div class="wrap">
+        <p class="eyebrow">Servicios</p>
         <h2>Servicios</h2>
         <p class="section-lead">Desde entender cómo trabaja su equipo hasta construir y automatizar el sistema que lo apoya.</p>
         <div class="grid">
           <article class="card">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>
+            <span class="icon-wrap"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></span>
             <h3>Diagnóstico</h3>
             <p>Levantamiento de procesos comerciales y operativos en terreno, para entender dónde se pierde tiempo y dinero antes de proponer una solución.</p>
           </article>
           <article class="card">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>
+            <span class="icon-wrap"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg></span>
             <h3>Sistemas a medida</h3>
             <p>CRM, tubos de proceso, paneles de control y automatizaciones adaptadas a cada industria, no plantillas genéricas.</p>
           </article>
           <article class="card">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>
+            <span class="icon-wrap"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg></span>
             <h3>IA aplicada</h3>
             <p>Lectura de documentos y correos, clasificación automática y seguimiento por etapas, para que su equipo dedique el tiempo a vender.</p>
           </article>
           <article class="card">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+            <span class="icon-wrap"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
             <h3>Asesoría financiera</h3>
             <p>Apoyo en decisiones comerciales y financieras, con foco en flujo de caja, riesgo y rentabilidad.</p>
           </article>
@@ -94,6 +125,7 @@
 
     <section id="como-trabajamos" class="section alt">
       <div class="wrap">
+        <p class="eyebrow">Metodología</p>
         <h2>Cómo trabajamos</h2>
         <p class="section-lead">Un proceso simple, en terreno y junto a su equipo.</p>
         <ol class="steps">
@@ -107,6 +139,7 @@
 
     <section id="industrias" class="section">
       <div class="wrap">
+        <p class="eyebrow">Industrias</p>
         <h2>Industrias</h2>
         <p class="section-lead">Cada sector tiene su propio ritmo comercial. Diseñamos a partir de cómo opera su negocio.</p>
         <ul class="tags">
@@ -121,6 +154,7 @@
         <section id="quienes-somos" class="section alt">
       <div class="wrap about">
         <div>
+          <p class="eyebrow">Quiénes somos</p>
           <h2>Quiénes somos</h2>
           <p class="who"><strong>Hito Zero</strong><br>Consultora fundada por Felipe Rodríguez Fredes, Ingeniero en Administración de Empresas y Magíster en Finanzas Aplicadas</p>
           <ul class="stats">
@@ -157,8 +191,9 @@
     </section>
 
     <section id="contacto" class="section contact">
-      <div class="wrap contact-grid">
+      <div class="wrap"><div class="contact-panel contact-grid">
         <div>
+          <p class="eyebrow">Contacto</p>
           <h2>Conversemos</h2>
           <p>Cuéntenos qué proceso quiere mejorar y coordinamos una primera visita.</p>
           <p><a class="mail" href="mailto:feguez1@gmail.com">feguez1@gmail.com</a></p>
@@ -175,7 +210,7 @@
           <button class="btn" type="submit">Enviar mensaje</button>
           <p class="note">Se abrirá su programa de correo con el mensaje listo para enviar.</p>
         </form>
-      </div>
+      </div></div>
     </section>
   </main>
 
