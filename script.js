@@ -12,19 +12,26 @@
   btn.addEventListener('click', function () { toggle(!menu.classList.contains('open')); });
   menu.addEventListener('click', function (e) { if (e.target.tagName === 'A') toggle(false); });
 
-  // Formulario: arma el correo con asunto y cuerpo ordenados
+  // Formulario de contacto.
+  // Cuando exista el correo definitivo, escribirlo aquí (ej.: 'contacto@hitozero.cl').
+  var CONTACT_EMAIL = '';
   document.getElementById('form-contacto').addEventListener('submit', function (e) {
     e.preventDefault();
     var f = e.target;
+    var status = document.getElementById('form-status');
+    if (!CONTACT_EMAIL) {
+      status.textContent = 'Estamos habilitando nuestro canal de contacto. Muy pronto podrás escribirnos desde aquí.';
+      return;
+    }
     var cuerpo = 'Nombre: ' + f.nombre.value + '\nEmpresa: ' + f.empresa.value +
       '\nCorreo: ' + f.correo.value + '\n\n' + f.mensaje.value;
-    window.location.href = 'mailto:feguez1@gmail.com?subject=' +
-      encodeURIComponent('Contacto desde hitozero.cl - ' + f.nombre.value) +
+    window.location.href = 'mailto:' + CONTACT_EMAIL + '?subject=' +
+      encodeURIComponent('Consultoría gratuita - ' + f.nombre.value) +
       '&body=' + encodeURIComponent(cuerpo);
   });
 
   // Aparición suave al hacer scroll
-  var items = document.querySelectorAll('.card, .highlight, .steps li, .tags li, .stats li, .contact-panel, .about > div, .section-lead');
+  var items = document.querySelectorAll('.card, .highlight, .free-band, .road li, .steps li, .tags li, .stats li, .contact-panel, .about > div, .section-lead');
   items.forEach(function (el) { el.classList.add('reveal'); });
   if ('IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (entries) {

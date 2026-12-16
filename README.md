@@ -18,7 +18,7 @@ Hito Zero (hitozero.cl) es una consultora independiente que diseña y desarrolla
 
 Sitio web: hitozero.cl
 
-Correo: feguez1@gmail.com
+Correo: por definir
 
 ## Sitio web
 
