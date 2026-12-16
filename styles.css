@@ -93,3 +93,4 @@ form .btn{margin-top:18px;justify-self:start}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 .about .more{margin-top:24px}
+.about .big{font-size:21px;line-height:1.5;font-weight:600;color:var(--navy)}
