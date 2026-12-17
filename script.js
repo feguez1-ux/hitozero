@@ -15,21 +15,46 @@
   // Formulario de contacto.
   var CONTACT_EMAIL = 'contacto@hitozero.cl';
   var WHATSAPP_NUMBER = ''; // formato internacional sin signos, ej.: '56912345678'
-  var INSTAGRAM_URL = '';   // ej.: 'https://www.instagram.com/hitozero'
+  var INSTAGRAM_URL = ''; // el enlace a Instagram ya está fijo en index.html   // ej.: 'https://www.instagram.com/hitozero'
   var formEl = document.getElementById('form-contacto');
   if (formEl) formEl.addEventListener('submit', function (e) {
     e.preventDefault();
     var f = e.target;
     var status = document.getElementById('form-status');
-    if (!CONTACT_EMAIL) {
-      status.textContent = 'Estamos habilitando nuestro canal de contacto. Muy pronto podrás escribirnos desde aquí.';
-      return;
+    var boton = f.querySelector('button[type="submit"]');
+    var datos = {
+      nombre: f.nombre.value, empresa: f.empresa.value, correo: f.correo.value,
+      mensaje: f.mensaje.value, sitio: f.sitio ? f.sitio.value : ''
+    };
+    function respaldoMailto() {
+      var cuerpo = 'Nombre: ' + datos.nombre + '\nEmpresa: ' + datos.empresa +
+        '\nCorreo: ' + datos.correo + '\n\n' + datos.mensaje;
+      window.location.href = 'mailto:' + CONTACT_EMAIL + '?subject=' +
+        encodeURIComponent('Consultoría gratuita - ' + datos.nombre) +
+        '&body=' + encodeURIComponent(cuerpo);
     }
-    var cuerpo = 'Nombre: ' + f.nombre.value + '\nEmpresa: ' + f.empresa.value +
-      '\nCorreo: ' + f.correo.value + '\n\n' + f.mensaje.value;
-    window.location.href = 'mailto:' + CONTACT_EMAIL + '?subject=' +
-      encodeURIComponent('Consultoría gratuita - ' + f.nombre.value) +
-      '&body=' + encodeURIComponent(cuerpo);
+    boton.disabled = true;
+    status.textContent = 'Enviando…';
+    fetch('/api/contacto', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(datos)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok && j.ok, status: r.status, j: j }; });
+    }).then(function (res) {
+      if (res.ok) {
+        f.reset();
+        status.textContent = '¡Gracias! Recibimos tu mensaje y te contactaremos pronto para agendar tu consultoría gratuita.';
+      } else if (res.status === 400) {
+        status.textContent = res.j.error || 'Revisa los datos del formulario.';
+      } else {
+        status.textContent = 'No pudimos enviar desde aquí. Abriremos tu correo para que nos escribas a ' + CONTACT_EMAIL + '.';
+        respaldoMailto();
+      }
+    }).catch(function () {
+      status.textContent = 'No pudimos enviar desde aquí. Abriremos tu correo para que nos escribas a ' + CONTACT_EMAIL + '.';
+      respaldoMailto();
+    }).then(function () { boton.disabled = false; });
   });
 
   // Canales opcionales: aparecen solo cuando se completan arriba
