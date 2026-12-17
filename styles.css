@@ -267,3 +267,9 @@ label.check a{color:var(--cyan)}
 @media(max-width:900px){.principles-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.principles-grid{grid-template-columns:1fr}.principles{margin-top:48px}}
 .mail-soon a{color:inherit;text-decoration:underline}
+
+.ig-link{display:inline-flex;align-items:center;gap:6px;color:var(--cyan);text-decoration:none}
+.ig-link:hover span{text-decoration:underline}
+.ig-icon{flex:none}
+.ig-line{margin-top:6px;font-size:15px}
+.foot-links{margin-right:16px}
