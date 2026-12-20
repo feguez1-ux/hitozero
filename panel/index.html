@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Panel de leads · Hito Zero</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/panel.css?v=1">
+</head>
+<body>
+  <!-- Ingreso -->
+  <main id="vista-login" class="login" hidden>
+    <form id="form-login" class="login-card" novalidate>
+      <img src="/assets/logo-hitozero.png" alt="Hito Zero" class="login-logo">
+      <h1>Panel de leads</h1>
+      <label>Correo
+        <input type="email" name="correo" autocomplete="username" required>
+      </label>
+      <label>Clave
+        <input type="password" name="clave" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn">Ingresar</button>
+      <p class="msg" id="login-msg" role="alert"></p>
+    </form>
+  </main>
+
+  <!-- Panel -->
+  <div id="vista-panel" hidden>
+    <header class="top">
+      <a href="#/" class="top-brand"><img src="/assets/logo-hitozero.png" alt="Hito Zero"><span>Leads</span></a>
+      <div class="top-user"><span id="usuario"></span><button type="button" id="btn-salir" class="btn-link">Salir</button></div>
+    </header>
+
+    <!-- Listado -->
+    <main id="vista-lista" class="wrap" hidden>
+      <form id="filtros" class="filtros">
+        <label>Buscar<input type="search" name="q" placeholder="Nombre, empresa, correo o teléfono"></label>
+        <label>Estado<select name="estado"><option value="">Todos</option></select></label>
+        <label>Origen<select name="origen"><option value="">Todos</option></select></label>
+        <label>Desde<input type="date" name="desde"></label>
+        <label>Hasta<input type="date" name="hasta"></label>
+        <button type="reset" class="btn-link">Limpiar</button>
+      </form>
+      <p class="resumen" id="resumen" role="status"></p>
+      <div class="tabla-wrap">
+        <table class="tabla">
+          <thead>
+            <tr><th>Ingreso</th><th>Nombre</th><th>Empresa</th><th>Origen</th><th>Estado</th><th class="num">Monto est.</th><th>Próxima acción</th></tr>
+          </thead>
+          <tbody id="filas"></tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- Ficha del lead -->
+    <main id="vista-ficha" class="wrap" hidden>
+      <a href="#/" class="volver">← Volver al listado</a>
+      <div class="ficha">
+        <section class="card">
+          <div class="ficha-head">
+            <h1 id="ficha-titulo"></h1>
+            <span id="ficha-estado" class="badge"></span>
+          </div>
+          <p class="sub" id="ficha-sub"></p>
+          <form id="form-lead" class="grid-form" novalidate>
+            <fieldset>
+              <legend>Contacto</legend>
+              <label>Nombre<input name="nombre" required maxlength="120"></label>
+              <label>Empresa<input name="empresa" maxlength="160"></label>
+              <label>Teléfono<input name="telefono" maxlength="30" inputmode="tel"></label>
+              <label>Correo<input name="correo" type="email" maxlength="200"></label>
+              <label>Industria<input name="industria" maxlength="80"></label>
+              <label>Tamaño de empresa<select name="tamano_empresa"></select></label>
+              <label>Comuna<input name="comuna" maxlength="80"></label>
+              <label>Ciudad<input name="ciudad" maxlength="80"></label>
+            </fieldset>
+            <fieldset>
+              <legend>Gestión comercial</legend>
+              <label>Estado<select name="estado"></select></label>
+              <label>Origen<select name="origen"></select></label>
+              <label>Monto estimado (CLP)<input name="monto_estimado" type="number" min="0" step="1000" inputmode="numeric"></label>
+              <label>Probabilidad de cierre (%)<input name="probabilidad" type="number" min="0" max="100" step="5"></label>
+              <label class="span2">Próxima acción<input name="proxima_accion" maxlength="300"></label>
+              <label>Fecha próxima acción<input name="fecha_proxima_accion" type="date"></label>
+              <label>Campaña<input name="campana" maxlength="200"></label>
+              <label class="span2" id="campo-motivo">Motivo de pérdida<input name="motivo_perdida" maxlength="1000"></label>
+            </fieldset>
+            <fieldset>
+              <legend>Mensaje y notas</legend>
+              <label class="span2">Mensaje original<textarea name="mensaje" rows="3" maxlength="5000"></textarea></label>
+              <label class="span2">Notas<textarea name="notas" rows="4"></textarea></label>
+            </fieldset>
+            <div class="acciones">
+              <button type="submit" class="btn">Guardar cambios</button>
+              <span class="msg" id="lead-msg" role="status"></span>
+            </div>
+          </form>
+          <dl class="utm" id="ficha-utm"></dl>
+        </section>
+
+        <aside class="lateral">
+          <section class="card">
+            <h2>Registrar seguimiento</h2>
+            <form id="form-actividad" class="stack" novalidate>
+              <label>Tipo<select name="tipo">
+                <option value="nota">Nota</option>
+                <option value="llamada">Llamada</option>
+                <option value="correo">Correo</option>
+                <option value="whatsapp">WhatsApp</option>
+              </select></label>
+              <label>Detalle<textarea name="descripcion" rows="3" maxlength="5000" required></textarea></label>
+              <button type="submit" class="btn btn-sm">Agregar</button>
+              <span class="msg" id="actividad-msg" role="status"></span>
+            </form>
+          </section>
+
+          <section class="card">
+            <h2>Reuniones y visitas</h2>
+            <form id="form-reunion" class="stack" novalidate>
+              <div class="fila2">
+                <label>Fecha y hora<input name="fecha" type="datetime-local" required></label>
+                <label>Tipo<select name="tipo"><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+              </div>
+              <label>Resultado<input name="resultado" maxlength="2000"></label>
+              <label>Acuerdos<textarea name="acuerdos" rows="2" maxlength="5000"></textarea></label>
+              <label>Siguiente paso<input name="siguiente_paso" maxlength="1000"></label>
+              <button type="submit" class="btn btn-sm">Registrar reunión</button>
+              <span class="msg" id="reunion-msg" role="status"></span>
+            </form>
+            <ul class="lista" id="reuniones"></ul>
+          </section>
+
+          <section class="card">
+            <h2>Historial</h2>
+            <ul class="timeline" id="historial"></ul>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="/panel/vendor/supabase-2.120.1.js"></script>
+  <script src="/panel/panel.js?v=1"></script>
+</body>
+</html>
