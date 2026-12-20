@@ -84,10 +84,20 @@
     return 'No se pudo completar: ' + m;
   }
   function mostrar(vista) {
-    ['vista-login', 'vista-panel', 'vista-lista', 'vista-ficha'].forEach(function (v) { $(v).hidden = true; });
+    ['vista-login', 'vista-panel', 'vista-lista', 'vista-ficha', 'vista-embudo'].forEach(function (v) { $(v).hidden = true; });
     if (vista === 'login') { $('vista-login').hidden = false; return; }
     $('vista-panel').hidden = false;
-    $(vista === 'ficha' ? 'vista-ficha' : 'vista-lista').hidden = false;
+    $('vista-' + vista).hidden = false;
+    $('nav-lista').classList.toggle('activo', vista === 'lista');
+    $('nav-embudo').classList.toggle('activo', vista === 'embudo');
+    var volver = document.querySelector('#vista-ficha .volver');
+    if (vista === 'ficha') {
+      var desdeEmbudo = sessionStorage.getItem('hz-origen') === 'embudo';
+      volver.href = desdeEmbudo ? '#/embudo' : '#/';
+      volver.textContent = desdeEmbudo ? '← Volver al embudo' : '← Volver al listado';
+    } else {
+      sessionStorage.setItem('hz-origen', vista);
+    }
   }
 
   // ---------- Sesión ----------
@@ -142,6 +152,7 @@
     if (!usuario) return;
     var m = location.hash.match(/^#\/lead\/([0-9a-f-]{36})$/i);
     if (m) { mostrar('ficha'); cargarFicha(m[1]); }
+    else if (location.hash === '#/embudo') { mostrar('embudo'); cargarEmbudo(); }
     else { mostrar('lista'); cargarLista(); }
   }
   window.addEventListener('hashchange', enrutar);
@@ -373,6 +384,140 @@
     cargarReuniones();
     cargarHistorial();
   });
+
+  // ---------- Embudo (kanban) ----------
+  var filtrosEmbudo = $('filtros-embudo');
+  opciones(filtrosEmbudo.origen, ORIGENES);
+  var leadsEmbudo = [], consultaEmbudo = 0, tBusquedaEmbudo = null;
+
+  filtrosEmbudo.addEventListener('input', function (e) {
+    clearTimeout(tBusquedaEmbudo);
+    tBusquedaEmbudo = setTimeout(e.target.name === 'q' ? pintarEmbudo : cargarEmbudo, e.target.name === 'q' ? 150 : 0);
+  });
+  filtrosEmbudo.addEventListener('submit', function (e) { e.preventDefault(); });
+
+  async function cargarEmbudo() {
+    var id = ++consultaEmbudo;
+    var q = db.from('leads')
+      .select('id,nombre,empresa,estado,origen,monto_estimado,probabilidad,proxima_accion,fecha_proxima_accion,updated_at')
+      .order('updated_at', { ascending: false })
+      .limit(1000);
+    if (filtrosEmbudo.origen.value) q = q.eq('origen', filtrosEmbudo.origen.value);
+    if (!filtrosEmbudo.cerrados.checked) {
+      var limite = new Date(Date.now() - 90 * 864e5).toISOString();
+      q = q.or('estado.not.in.(ganado,perdido),updated_at.gte.' + limite);
+    }
+    $('resumen-embudo').textContent = 'Cargando…';
+    var r = await q;
+    if (id !== consultaEmbudo) return;
+    if (r.error) { $('resumen-embudo').textContent = textoError(r.error); return; }
+    leadsEmbudo = r.data;
+    pintarEmbudo();
+  }
+
+  function normalizar(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+
+  function pintarEmbudo() {
+    var tablero = $('kanban');
+    tablero.textContent = '';
+    var abiertos = 0, pipeline = 0, ponderado = 0, hoy = hoyYMD();
+    var texto = normalizar(filtrosEmbudo.q.value.trim());
+    var visibles = !texto ? leadsEmbudo : leadsEmbudo.filter(function (l) {
+      return normalizar(l.nombre + ' ' + (l.empresa || '')).indexOf(texto) >= 0;
+    });
+    ESTADOS.forEach(function (e) {
+      var estado = e[0];
+      var items = visibles.filter(function (l) { return l.estado === estado; });
+      var suma = items.reduce(function (t, l) { return t + (Number(l.monto_estimado) || 0); }, 0);
+      if (estado !== 'ganado' && estado !== 'perdido') {
+        abiertos += items.length;
+        pipeline += suma;
+        items.forEach(function (l) { ponderado += (Number(l.monto_estimado) || 0) * (l.probabilidad == null ? 0 : l.probabilidad) / 100; });
+      }
+      var col = el('section', { class: 'columna', 'data-estado': estado, 'aria-label': e[1] }, [
+        el('div', { class: 'col-head' }, [
+          badge(estado),
+          el('span', { class: 'col-totales', text: items.length + (items.length === 1 ? ' lead' : ' leads') + (suma ? ' · ' + fmtPesos.format(suma) : '') })
+        ])
+      ]);
+      items.forEach(function (l) { col.appendChild(tarjeta(l, hoy)); });
+      col.addEventListener('dragover', function (ev) { ev.preventDefault(); col.classList.add('sobre'); });
+      col.addEventListener('dragleave', function (ev) { if (!col.contains(ev.relatedTarget)) col.classList.remove('sobre'); });
+      col.addEventListener('drop', function (ev) {
+        ev.preventDefault();
+        col.classList.remove('sobre');
+        var leadId = ev.dataTransfer.getData('text/plain');
+        if (leadId) moverLead(leadId, estado);
+      });
+      tablero.appendChild(col);
+    });
+    $('resumen-embudo').textContent = abiertos + (abiertos === 1 ? ' lead abierto' : ' leads abiertos') +
+      ' · embudo ' + fmtPesos.format(pipeline) + ' · ponderado por probabilidad ' + fmtPesos.format(Math.round(ponderado));
+  }
+
+  function tarjeta(l, hoy) {
+    var vencida = l.fecha_proxima_accion && l.fecha_proxima_accion < hoy && l.estado !== 'ganado' && l.estado !== 'perdido';
+    var sel = el('select', { 'aria-label': 'Mover ' + l.nombre + ' a otra etapa' });
+    opciones(sel, ESTADOS);
+    sel.value = l.estado;
+    sel.addEventListener('change', function () { moverLead(l.id, sel.value); });
+    var card = el('article', { class: 'tarjeta', draggable: 'true', 'data-id': l.id }, [
+      el('a', { href: '#/lead/' + l.id, text: l.nombre }),
+      l.empresa ? el('div', { class: 'muted', text: l.empresa }) : null,
+      l.monto_estimado != null ? el('div', { class: 'monto', text: fmtPesos.format(l.monto_estimado) + (l.probabilidad != null ? ' · ' + l.probabilidad + '%' : '') }) : null,
+      l.proxima_accion || l.fecha_proxima_accion
+        ? el('div', { class: vencida ? 'vencida' : 'muted', text: (l.proxima_accion || 'Próxima acción') + (l.fecha_proxima_accion ? ' · ' + fechaSimple(l.fecha_proxima_accion) : '') })
+        : null,
+      sel
+    ]);
+    card.addEventListener('dragstart', function (ev) {
+      ev.dataTransfer.setData('text/plain', l.id);
+      ev.dataTransfer.effectAllowed = 'move';
+      card.classList.add('arrastrando');
+    });
+    card.addEventListener('dragend', function () { card.classList.remove('arrastrando'); });
+    return card;
+  }
+
+  function pedirMotivo(lead) {
+    return new Promise(function (resolve) {
+      var dlg = $('dlg-perdido'), f = $('form-perdido');
+      $('perdido-lead').textContent = lead.nombre + (lead.empresa ? ' · ' + lead.empresa : '');
+      f.motivo.value = '';
+      dlg.returnValue = '';
+      dlg.addEventListener('close', function cerrar() {
+        dlg.removeEventListener('close', cerrar);
+        var motivo = f.motivo.value.trim();
+        resolve(dlg.returnValue === 'ok' && motivo ? motivo : null);
+      });
+      dlg.showModal();
+      f.motivo.focus();
+    });
+  }
+
+  async function moverLead(id, estado) {
+    var lead = leadsEmbudo.find(function (l) { return l.id === id; });
+    if (!lead || lead.estado === estado) return;
+    var cambios = { estado: estado };
+    if (estado === 'perdido') {
+      var motivo = await pedirMotivo(lead);
+      if (!motivo) { pintarEmbudo(); return; }
+      cambios.motivo_perdida = motivo;
+    } else if (lead.estado === 'perdido') {
+      cambios.motivo_perdida = null;
+    }
+    var anterior = lead.estado;
+    lead.estado = estado;
+    pintarEmbudo();
+    var r = await db.from('leads').update(cambios).eq('id', id).select('id,estado,updated_at').single();
+    if (r.error) {
+      lead.estado = anterior;
+      pintarEmbudo();
+      $('resumen-embudo').textContent = textoError(r.error);
+      return;
+    }
+    lead.updated_at = r.data.updated_at;
+  }
 
   // ---------- Arranque ----------
   db.auth.getSession().then(function (r) { iniciar(r.data.session); });

@@ -87,7 +87,36 @@ textarea{resize:vertical}
 .timeline li:last-child{padding-bottom:0}
 .timeline p{margin:2px 0 0;white-space:pre-wrap}
 
+/* Navegación */
+.top-nav{display:flex;gap:6px;margin-right:auto;margin-left:24px}
+.top-nav a{color:#dbe5f3;text-decoration:none;font-weight:600;font-size:14px;padding:6px 12px;border-radius:999px}
+.top-nav a:hover{color:#fff}
+.top-nav a.activo{background:rgba(0,223,245,.16);color:#fff}
+
+/* Embudo */
+.wrap-ancho{padding:24px}
+.filtros-embudo{grid-template-columns:2fr 1fr 2fr}
+.check{flex-direction:row;align-items:center;gap:8px;font-weight:500;align-self:center}
+.check input{width:auto}
+.kanban{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(165px,1fr);gap:10px;overflow-x:auto;padding-bottom:12px;align-items:start}
+.columna{background:#e9effb;border-radius:14px;padding:10px;min-height:200px;display:flex;flex-direction:column;gap:8px;border:2px solid transparent;transition:border-color .15s,background .15s}
+.columna.sobre{border-color:var(--blue);background:#e0e9ff}
+.col-head{display:flex;flex-direction:column;gap:2px;padding:4px 4px 6px}
+.col-head .badge{align-self:flex-start}
+.col-totales{font-size:12px;color:var(--muted)}
+.tarjeta{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 2px 6px rgba(6,20,67,.05);cursor:grab;font-size:13.5px}
+.tarjeta:hover{border-color:#b8c8ea}
+.tarjeta.arrastrando{opacity:.5}
+.tarjeta a{color:var(--navy);font-weight:600;text-decoration:none}
+.tarjeta a:hover{text-decoration:underline}
+.tarjeta .monto{font-weight:600;margin-top:4px}
+.tarjeta select{margin-top:8px;font-size:12.5px;padding:4px 6px}
+.dialogo{border:0;border-radius:16px;padding:24px;width:min(420px,92vw);box-shadow:var(--shadow)}
+.dialogo::backdrop{background:rgba(6,20,67,.45)}
+
 @media (max-width:1000px){
+  .filtros-embudo{grid-template-columns:1fr 1fr}
+  .top-nav{margin-left:8px}
   .filtros{grid-template-columns:1fr 1fr}
   .filtros label:first-child{grid-column:span 2}
   .ficha{grid-template-columns:1fr}
