@@ -1,5 +1,5 @@
 -- Hito Zero · Sistema de leads · Paso 3.2: seguridad (autenticación + RLS)
--- Requisito: el usuario frodriguez@hitozero.cl ya existe en Authentication → Users.
+-- El usuario frodriguez@hitozero.cl puede crearse antes o después (ver trigger al final).
 -- Ejecutar después de 0001_leads.sql, en SQL Editor → New query → Run.
 --
 -- Modelo de acceso:
@@ -53,10 +53,24 @@ revoke execute on function public.registrar_cambio_estado(), public.registrar_in
   public.registrar_reunion(), public.set_updated_at() from public, anon, authenticated;
 
 -- Alta del único administrador -------------------------------------------------
-insert into public.administradores (user_id)
-select id from auth.users where email = 'frodriguez@hitozero.cl'
-on conflict do nothing;
+-- Si el usuario ya existe, se agrega ahora; si se crea después en
+-- Authentication → Users, el trigger lo agrega automáticamente.
+create or replace function public.alta_admin_hitozero()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if lower(new.email) = 'frodriguez@hitozero.cl' then
+    insert into public.administradores (user_id) values (new.id) on conflict do nothing;
+  end if;
+  return new;
+end;
+$$;
 
--- Verificación: debe devolver 1 fila con el correo.
-select u.email, a.created_at as admin_desde
-from public.administradores a join auth.users u on u.id = a.user_id;
+revoke execute on function public.alta_admin_hitozero() from public, anon, authenticated;
+
+create trigger alta_admin_hitozero
+  after insert on auth.users
+  for each row execute function public.alta_admin_hitozero();
+
+insert into public.administradores (user_id)
+select id from auth.users where lower(email) = 'frodriguez@hitozero.cl'
+on conflict do nothing;
