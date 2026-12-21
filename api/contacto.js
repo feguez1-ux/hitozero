@@ -8,6 +8,7 @@
 //   RESEND_API_KEY            (obligatoria para el correo) clave de API de Resend
 //   CONTACT_TO                (opcional) destino; por defecto contacto@hitozero.cl
 //   CONTACT_FROM              (opcional) remitente; por defecto "Hito Zero <web@hitozero.cl>"
+//   PANEL_URL                 (opcional) por defecto https://hitozero.cl/panel/
 //
 // El envío se considera exitoso si el lead quedó guardado O si el correo salió:
 // así una falla de un servicio no hace perder el contacto.
@@ -37,6 +38,15 @@ function escapar(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// Link wa.me a partir del teléfono. Números chilenos de 9 dígitos reciben el prefijo 56.
+function linkWhatsapp(telefono) {
+  let d = String(telefono || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length === 9 && d[0] === '9') d = '56' + d;
+  if (d.length < 10) return '';
+  return 'https://wa.me/' + d;
+}
+
 function encabezadosSupabase(key) {
   const h = { apikey: key, 'Content-Type': 'application/json' };
   // Las llaves antiguas (JWT) también van como Bearer; las nuevas sb_secret_ solo en apikey.
@@ -44,12 +54,12 @@ function encabezadosSupabase(key) {
   return h;
 }
 
-// Guarda el lead. Devuelve 'guardado', 'duplicado', 'sin_config' o 'error'.
+// Guarda el lead. Devuelve { estado, id } con estado 'guardado', 'duplicado', 'sin_config' o 'error'.
 async function guardarLead(lead) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) {
     console.error('SUPABASE_SERVICE_ROLE_KEY no configurada: el lead no se guardó');
-    return 'sin_config';
+    return { estado: 'sin_config' };
   }
   const url = (process.env.SUPABASE_URL || 'https://oyrveduzpclurohzqfsp.supabase.co').replace(/\/$/, '');
   const headers = encabezadosSupabase(key);
@@ -62,27 +72,28 @@ async function guardarLead(lead) {
     const rq = await fetch(q, { headers });
     if (rq.ok) {
       const filas = await rq.json();
-      if (Array.isArray(filas) && filas.length) return 'duplicado';
+      if (Array.isArray(filas) && filas.length) return { estado: 'duplicado', id: filas[0].id };
     }
 
-    const r = await fetch(url + '/rest/v1/leads', {
+    const r = await fetch(url + '/rest/v1/leads?select=id', {
       method: 'POST',
-      headers: Object.assign({ Prefer: 'return=minimal' }, headers),
+      headers: Object.assign({ Prefer: 'return=representation' }, headers),
       body: JSON.stringify(lead),
     });
     if (!r.ok) {
       console.error('Supabase error', r.status, await r.text());
-      return 'error';
+      return { estado: 'error' };
     }
-    return 'guardado';
+    const creado = await r.json().catch(() => []);
+    return { estado: 'guardado', id: Array.isArray(creado) && creado[0] ? creado[0].id : null };
   } catch (err) {
     console.error('Error al guardar en Supabase', err);
-    return 'error';
+    return { estado: 'error' };
   }
 }
 
 // Envía el aviso por correo. Devuelve true si salió.
-async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm }) {
+async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm }, leadId) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.error('RESEND_API_KEY no configurada: no se envió el correo');
@@ -96,6 +107,10 @@ async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm })
     : 'Directo';
   const campana = utm.utm_campaign || '—';
 
+  const panel = (process.env.PANEL_URL || 'https://hitozero.cl/panel/').replace(/\/?$/, '/');
+  const linkLead = leadId ? panel + '#/lead/' + leadId : panel;
+  const wa = linkWhatsapp(telefono);
+
   const texto =
     'Nueva solicitud de consultoría gratuita desde hitozero.cl\n\n' +
     'Nombre: ' + nombre + '\n' +
@@ -104,7 +119,10 @@ async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm })
     'Teléfono: ' + (telefono || '—') + '\n' +
     'Fuente: ' + fuente + '\n' +
     'Campaña: ' + campana + '\n\n' +
-    'Mensaje:\n' + mensaje + '\n';
+    'Mensaje:\n' + mensaje + '\n\n' +
+    'Ver en el panel: ' + linkLead + '\n' +
+    (wa ? 'WhatsApp: ' + wa + '\n' : '') +
+    (leadId ? '' : '\nOJO: este lead no quedó guardado en el panel. Regístralo a mano.\n');
 
   const html =
     '<div style="font-family:Arial,sans-serif;font-size:15px;color:#061443">' +
@@ -116,6 +134,11 @@ async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm })
     '<p><b>Fuente:</b> ' + escapar(fuente) + '<br>' +
     '<b>Campaña:</b> ' + escapar(campana) + '</p>' +
     '<p><b>Mensaje:</b><br>' + escapar(mensaje).replace(/\n/g, '<br>') + '</p>' +
+    '<p style="margin:18px 0">' +
+    '<a href="' + escapar(linkLead) + '" style="background:#061443;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Ver en el panel</a>' +
+    (wa ? ' &nbsp; <a href="' + escapar(wa) + '" style="background:#25d366;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Escribir por WhatsApp</a>' : '') +
+    '</p>' +
+    (leadId ? '' : '<p style="color:#b42318"><b>Ojo:</b> este lead no quedó guardado en el panel. Regístralo a mano.</p>') +
     '<p style="color:#6b7a99;font-size:12px">Enviado desde el formulario de hitozero.cl</p></div>';
 
   try {
@@ -126,7 +149,7 @@ async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm })
         from,
         to: [to],
         reply_to: correo,
-        subject: 'Consultoría gratuita - ' + nombre + (empresa ? ' (' + empresa + ')' : ''),
+        subject: 'Nuevo lead web: ' + nombre + (empresa ? ' (' + empresa + ')' : ''),
         text: texto,
         html,
       }),
@@ -181,8 +204,7 @@ module.exports = async function handler(req, res) {
   const utm = leerUtm(body.utm);
   const datos = { nombre, empresa, correo, telefono, mensaje, utm };
 
-  const [resultado, correoEnviado] = await Promise.all([
-    guardarLead({
+  const resultado = await guardarLead({
       nombre,
       empresa: empresa || null,
       correo,
@@ -195,11 +217,13 @@ module.exports = async function handler(req, res) {
       utm_campaign: utm.utm_campaign || null,
       utm_content: utm.utm_content || null,
       utm_term: utm.utm_term || null,
-    }),
-    enviarCorreo(datos),
-  ]);
+  });
 
-  const guardado = resultado === 'guardado' || resultado === 'duplicado';
+  // Aviso por correo con link directo a la ficha. Si es un reenvío de la misma
+  // persona en pocos minutos, no se repite el aviso.
+  const guardado = resultado.estado === 'guardado' || resultado.estado === 'duplicado';
+  const correoEnviado = resultado.estado === 'duplicado' ? true : await enviarCorreo(datos, resultado.id);
+
   if (!guardado && !correoEnviado) {
     return res.status(502).json({ ok: false, error: 'No se pudo enviar' });
   }
