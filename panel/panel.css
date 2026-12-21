@@ -134,3 +134,20 @@ textarea{resize:vertical}
   .span2{grid-column:auto}
   .top-user span{display:none}
 }
+
+/* WhatsApp y asistente IA */
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-head h2{margin:0}
+#agente-estado{margin:6px 0 10px}
+.chat{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow-y:auto;background:#eef3fb;border-radius:10px;padding:10px;margin-bottom:12px}
+.burbuja{max-width:88%;padding:7px 10px;border-radius:10px;font-size:13.5px;background:#fff;border:1px solid var(--line);align-self:flex-start}
+.burbuja.b-agente,.burbuja.b-felipe,.burbuja.b-sistema{align-self:flex-end;background:#e3f3ff;border-color:#c5def7}
+.burbuja.b-felipe{background:#e6f7ec;border-color:#bfe3cb}
+.burbuja.b-sistema{background:#f3f0ff;border-color:#ddd5fb}
+.burbuja-meta{font-size:11px;color:var(--muted);margin-bottom:2px}
+.burbuja-texto{white-space:pre-wrap;word-wrap:break-word}
+.gasto{margin:8px 0 20px}
+.gasto-cifras strong{font:700 28px "Montserrat",sans-serif;color:var(--navy)}
+.gasto-barra{height:10px;border-radius:999px;background:#e6ecf7;overflow:hidden;margin:8px 0 6px}
+.gasto-barra span{display:block;height:100%;width:0;background:var(--grad);transition:width .3s}
+.gasto-barra span.alto{background:linear-gradient(90deg,#f39c12,var(--danger))}

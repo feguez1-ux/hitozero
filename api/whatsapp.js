@@ -20,10 +20,20 @@
 //   RESEND_API_KEY            (para el aviso por correo) la misma del formulario web.
 //   CONTACT_TO / CONTACT_FROM / PANEL_URL (opcionales) iguales que en api/contacto.js.
 //
+// Agente IA (reemplaza la bienvenida fija cuando está disponible): ver api/_lib/agente.js
+//   ANTHROPIC_API_KEY y, para agendar, GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN.
+//   Si falta la llave, la asistente está apagada (panel) o pausada en ese lead, se usa la
+//   bienvenida fija de antes (solo al empezar una conversación).
+//
 // Meta reintenta el aviso si no recibe 200, así que siempre se responde 200 una vez
 // validada la firma, y los mensajes repetidos se descartan por su id (wamid).
 
 const crypto = require('crypto');
+const { waitUntil } = require('@vercel/functions');
+const agente = require('./_lib/agente');
+const { avisar } = require('./_lib/correo');
+
+const ESPERA_AGRUPAR_MS = 5000; // si el cliente manda varios mensajes seguidos, se responden juntos
 
 const MAX_TEXTO = 4000;
 const GRAPH = 'https://graph.facebook.com/v27.0/';
@@ -227,19 +237,62 @@ async function enviarAviso({ leadId, nombre, telefono, texto, nuevo }) {
   return true;
 }
 
-// Bienvenida + aviso cuando empieza una conversación. Nunca lanza error:
-// si fallara, Meta reintentaría y el cliente recibiría la bienvenida dos veces.
-async function alEmpezarConversacion(db, datos) {
+// Aviso por correo cuando empieza una conversación. Nunca lanza error.
+async function avisarConversacionNueva(datos) {
   try {
-    const [bienvenida] = await Promise.all([
-      enviarBienvenida(datos.waId, datos.nombrePerfil),
-      enviarAviso(datos).catch((err) => console.error('Aviso WhatsApp', err)),
-    ]);
-    if (bienvenida) {
-      await registrarActividad(db, datos.leadId, 'Respuesta automática de bienvenida enviada por WhatsApp');
-    }
+    await enviarAviso(datos);
   } catch (err) {
-    console.error('Error en bienvenida/aviso de WhatsApp', err);
+    console.error('Aviso WhatsApp', err);
+  }
+}
+
+async function guardarConversacion(db, fila) {
+  const r = await rest(db, 'whatsapp_conversacion', {
+    method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(fila),
+  });
+  if (!r.ok) throw new Error('whatsapp_conversacion ' + r.status + ' ' + (await r.text()));
+}
+
+// ¿Es este el último mensaje del cliente? (si llegó otro después, ese responde por ambos)
+async function esUltimoDelCliente(db, leadId, wamid) {
+  const r = await rest(db, 'whatsapp_conversacion?select=wamid&autor=eq.cliente&order=created_at.desc&limit=1' +
+    '&lead_id=eq.' + encodeURIComponent(leadId));
+  if (!r.ok) return true;
+  const filas = await r.json();
+  return !filas.length || filas[0].wamid === wamid;
+}
+
+// Después de responder 200 a Meta: aviso de conversación nueva y respuesta de la agente.
+async function despuesDeGuardar(db, datos, reciente) {
+  let atendio = false;
+  try {
+    if (!reciente) {
+      // Aviso por correo de inmediato; la bienvenida fija solo si la agente no responde.
+      await avisarConversacionNueva(datos);
+    }
+    await new Promise((ok) => setTimeout(ok, ESPERA_AGRUPAR_MS));
+    if (!(await esUltimoDelCliente(db, datos.leadId, datos.wamid))) return;
+    atendio = await agente.responder(db, datos.leadId, datos.waId);
+  } catch (err) {
+    console.error('Error de la agente de WhatsApp', err);
+    atendio = false;
+    await avisar({
+      asunto: 'La asistente de WhatsApp no pudo responder: ' + datos.nombre,
+      titulo: 'La asistente tuvo un error y no respondió',
+      filas: [['Cliente', datos.nombre], ['Teléfono', datos.telefono], ['Mensaje', datos.texto], ['Error', String(err.message).slice(0, 300)]],
+      leadId: datos.leadId,
+    }).catch(() => {});
+  }
+  if (!atendio && !reciente) {
+    try {
+      if (await enviarBienvenida(datos.waId, datos.nombrePerfil)) {
+        await registrarActividad(db, datos.leadId, 'Respuesta automática de bienvenida enviada por WhatsApp');
+        await guardarConversacion(db, { lead_id: datos.leadId, direccion: 'saliente', autor: 'sistema',
+          texto: BIENVENIDA.replace('{nombre}', '') });
+      }
+    } catch (err) {
+      console.error('Error en bienvenida de WhatsApp', err);
+    }
   }
 }
 
@@ -267,7 +320,8 @@ async function procesarMensaje(db, m, nombres) {
     if (nuevo) leadId = await crearLead(db, { nombre, telefono, texto });
     await registrarActividad(db, leadId, 'Mensaje recibido por WhatsApp: ' + texto);
     await enlazarMensaje(db, m.id, leadId);
-    datos = { leadId, waId, telefono, nombre, nombrePerfil, texto, nuevo };
+    await guardarConversacion(db, { lead_id: leadId, direccion: 'entrante', autor: 'cliente', texto: texto.slice(0, 5000), wamid: m.id });
+    datos = { leadId, waId, telefono, nombre, nombrePerfil, texto, nuevo, wamid: m.id };
   } catch (err) {
     // Si falla después de marcarlo, se libera para que el reintento de Meta lo procese.
     await rest(db, 'whatsapp_mensajes?wamid=eq.' + encodeURIComponent(m.id), { method: 'DELETE' }).catch(() => {});
@@ -281,7 +335,8 @@ async function procesarMensaje(db, m, nombres) {
   } catch (err) {
     console.error('No se pudo revisar la conversación previa', err);
   }
-  if (!reciente) await alEmpezarConversacion(db, datos);
+  // La agente (y la bienvenida de respaldo) siguen después de responder 200 a Meta.
+  waitUntil(despuesDeGuardar(db, datos, reciente));
 }
 
 module.exports = async function handler(req, res) {

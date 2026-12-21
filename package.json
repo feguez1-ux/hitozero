@@ -1,0 +1,9 @@
+{
+  "name": "hitozero",
+  "private": true,
+  "description": "Sitio hitozero.cl y funciones de Vercel (formulario, WhatsApp, agente IA)",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@vercel/functions": "^4.0.6"
+  }
+}

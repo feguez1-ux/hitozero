@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=3">
+  <link rel="stylesheet" href="/panel/panel.css?v=4">
 </head>
 <body>
   <!-- Ingreso -->
@@ -35,6 +35,7 @@
       <nav class="top-nav" aria-label="Secciones">
         <a href="#/" id="nav-lista">Listado</a>
         <a href="#/embudo" id="nav-embudo">Embudo</a>
+        <a href="#/asistente" id="nav-asistente">Asistente</a>
       </nav>
       <div class="top-user"><span id="usuario"></span><button type="button" id="btn-salir" class="btn-link">Salir</button></div>
     </header>
@@ -69,6 +70,51 @@
       </form>
       <div class="barra"><p class="resumen" id="resumen-embudo" role="status"></p><a href="#/nuevo" class="btn btn-sm">+ Nuevo lead</a></div>
       <div class="kanban" id="kanban"></div>
+    </main>
+
+    <!-- Asistente de WhatsApp: gasto y controles -->
+    <main id="vista-asistente" class="wrap" hidden>
+      <div class="ficha">
+        <section class="card">
+          <div class="ficha-head">
+            <h1>Asistente de WhatsApp</h1>
+            <span id="asis-estado" class="badge"></span>
+          </div>
+          <p class="sub">Responde a los clientes por WhatsApp, agenda reuniones en tu calendario y envía los recordatorios.</p>
+          <div class="gasto">
+            <div class="gasto-cifras"><strong id="asis-gasto">—</strong><span class="muted" id="asis-gasto-sub"></span></div>
+            <div class="gasto-barra" role="progressbar" aria-label="Gasto del mes" aria-valuemin="0" aria-valuemax="100" id="asis-barra"><span id="asis-barra-fill"></span></div>
+            <p class="muted" id="asis-detalle"></p>
+          </div>
+          <form id="form-asistente" class="grid-form" novalidate>
+            <fieldset>
+              <legend>Controles</legend>
+              <label class="check span2"><input type="checkbox" name="activo"> Asistente encendida (si la apagas, los clientes reciben solo la bienvenida fija)</label>
+              <label>Tope de gasto mensual (US$)<input name="tope_mensual_usd" type="number" min="1" max="500" step="1" required></label>
+              <label>Modelo<select name="modelo">
+                <option value="claude-haiku-5-5">Claude Haiku 5.5 (más económico)</option>
+                <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (intermedio)</option>
+                <option value="claude-opus-5-5">Claude Opus 5.5 (más capaz)</option>
+              </select></label>
+            </fieldset>
+            <div class="acciones">
+              <button type="submit" class="btn">Guardar</button>
+              <span class="msg" id="asistente-msg" role="status"></span>
+            </div>
+          </form>
+          <p class="muted">Al llegar al tope, la asistente se apaga sola y te avisa por correo. Además, la consola de Claude tiene un límite mensual de US$20.</p>
+        </section>
+        <aside class="lateral">
+          <section class="card">
+            <h2>Próximas reuniones</h2>
+            <ul class="lista" id="asis-reuniones"></ul>
+          </section>
+          <section class="card">
+            <h2>Conversaciones recientes</h2>
+            <ul class="lista" id="asis-conversaciones"></ul>
+          </section>
+        </aside>
+      </div>
     </main>
 
     <!-- Motivo de pérdida al mover a Perdido -->
@@ -131,6 +177,21 @@
         </section>
 
         <aside class="lateral" id="ficha-lateral">
+          <section class="card" id="card-whatsapp">
+            <div class="card-head">
+              <h2>WhatsApp</h2>
+              <button type="button" class="btn-link" id="btn-agente"></button>
+            </div>
+            <p class="muted" id="agente-estado"></p>
+            <div class="chat" id="chat" aria-live="polite"></div>
+            <form id="form-responder" class="stack" novalidate>
+              <label>Responder como Felipe<textarea name="texto" rows="2" maxlength="4000" required></textarea></label>
+              <label class="check"><input type="checkbox" name="pausar" checked> Pausar la asistente en este cliente</label>
+              <button type="submit" class="btn btn-sm">Enviar por WhatsApp</button>
+              <span class="msg" id="responder-msg" role="status"></span>
+            </form>
+          </section>
+
           <section class="card">
             <h2>Registrar seguimiento</h2>
             <form id="form-actividad" class="stack" novalidate>
@@ -172,6 +233,6 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/panel.js?v=3"></script>
+  <script src="/panel/panel.js?v=4"></script>
 </body>
 </html>

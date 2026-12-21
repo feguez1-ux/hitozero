@@ -26,6 +26,8 @@
     'estado', 'origen', 'monto_estimado', 'probabilidad', 'proxima_accion', 'fecha_proxima_accion', 'campana',
     'motivo_perdida', 'mensaje', 'notas'];
   var CAMPOS_NUMERICOS = { monto_estimado: true, probabilidad: true };
+  var ESTADOS_REUNION = { agendada: 'Agendada', cancelada: 'Cancelada', realizada: 'Realizada', no_asistio: 'No asistió' };
+  var AUTORES_CHAT = { cliente: 'Cliente', agente: 'Asistente IA', felipe: 'Felipe', sistema: 'Automático' };
 
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true }
@@ -86,12 +88,13 @@
     return 'No se pudo completar: ' + m;
   }
   function mostrar(vista) {
-    ['vista-login', 'vista-panel', 'vista-lista', 'vista-ficha', 'vista-embudo'].forEach(function (v) { $(v).hidden = true; });
+    ['vista-login', 'vista-panel', 'vista-lista', 'vista-ficha', 'vista-embudo', 'vista-asistente'].forEach(function (v) { $(v).hidden = true; });
     if (vista === 'login') { $('vista-login').hidden = false; return; }
     $('vista-panel').hidden = false;
     $('vista-' + vista).hidden = false;
     $('nav-lista').classList.toggle('activo', vista === 'lista');
     $('nav-embudo').classList.toggle('activo', vista === 'embudo');
+    $('nav-asistente').classList.toggle('activo', vista === 'asistente');
     var volver = document.querySelector('#vista-ficha .volver');
     if (vista === 'ficha') {
       var desdeEmbudo = sessionStorage.getItem('hz-origen') === 'embudo';
@@ -156,6 +159,7 @@
     if (m) { mostrar('ficha'); cargarFicha(m[1]); }
     else if (location.hash === '#/nuevo') { mostrar('ficha'); prepararNuevo(); }
     else if (location.hash === '#/embudo') { mostrar('embudo'); cargarEmbudo(); }
+    else if (location.hash === '#/asistente') { mostrar('asistente'); cargarAsistente(); }
     else { mostrar('lista'); cargarLista(); }
   }
   window.addEventListener('hashchange', enrutar);
@@ -315,7 +319,8 @@
     $('ficha-titulo').textContent = 'Cargando…';
     $('ficha-sub').textContent = '';
     $('ficha-estado').textContent = '';
-    ['lead-msg', 'actividad-msg', 'reunion-msg'].forEach(function (m) { mensaje(m, ''); });
+    ['lead-msg', 'actividad-msg', 'reunion-msg', 'responder-msg'].forEach(function (m) { mensaje(m, ''); });
+    $('chat').textContent = '';
     var r = await db.from('leads').select('*').eq('id', id).maybeSingle();
     if (r.error || !r.data) {
       $('ficha-titulo').textContent = r.error ? textoError(r.error) : 'Lead no encontrado';
@@ -325,6 +330,7 @@
     pintarLead();
     cargarHistorial();
     cargarReuniones();
+    cargarWhatsapp();
   }
 
   function pintarLead() {
@@ -435,8 +441,16 @@
     if (r.error) { lista.appendChild(el('li', { text: textoError(r.error) })); return; }
     r.data.forEach(function (m) {
       var partes = [
-        el('div', null, [el('strong', { text: fechaHora(m.fecha) }), el('span', { class: 'muted', text: ' · ' + (m.tipo === 'online' ? 'Online' : 'Presencial') })])
+        el('div', null, [
+          el('strong', { text: fechaHora(m.fecha) }),
+          el('span', { class: 'muted', text: ' · ' + (m.tipo === 'online' ? 'Online' : 'Presencial') +
+            (m.estado && m.estado !== 'agendada' ? ' · ' + (ESTADOS_REUNION[m.estado] || m.estado) : '') +
+            (m.agendada_por === 'agente' ? ' · agendada por la asistente' : '') +
+            (m.confirmada ? ' · confirmada' : '') })
+        ])
       ];
+      if (m.meet_url) partes.push(el('p', null, [el('a', { href: m.meet_url, target: '_blank', rel: 'noopener', text: 'Abrir Google Meet' })]));
+      if (m.lugar) partes.push(el('p', null, [el('b', { text: 'Lugar: ' }), m.lugar]));
       if (m.resultado) partes.push(el('p', null, [el('b', { text: 'Resultado: ' }), m.resultado]));
       if (m.acuerdos) partes.push(el('p', null, [el('b', { text: 'Acuerdos: ' }), m.acuerdos]));
       if (m.siguiente_paso) partes.push(el('p', null, [el('b', { text: 'Siguiente paso: ' }), m.siguiente_paso]));
@@ -605,4 +619,169 @@
 
   // ---------- Arranque ----------
   db.auth.getSession().then(function (r) { iniciar(r.data.session); });
+  // ---------- WhatsApp en la ficha (agente IA) ----------
+  async function cargarWhatsapp() {
+    if (!leadActual) return;
+    var id = leadActual.id;
+    var r = await db.from('whatsapp_conversacion').select('created_at,autor,texto,plantilla')
+      .eq('lead_id', id).order('created_at', { ascending: false }).limit(100);
+    if (!leadActual || leadActual.id !== id) return;
+    var chat = $('chat');
+    chat.textContent = '';
+    if (r.error) { chat.appendChild(el('p', { class: 'muted', text: textoError(r.error) })); }
+    else if (!r.data.length) { chat.appendChild(el('p', { class: 'muted', text: 'Sin mensajes de WhatsApp todavía.' })); }
+    else {
+      r.data.slice().reverse().forEach(function (m) {
+        chat.appendChild(el('div', { class: 'burbuja b-' + m.autor }, [
+          el('div', { class: 'burbuja-meta', text: (AUTORES_CHAT[m.autor] || m.autor) + ' · ' + fechaHora(m.created_at) }),
+          el('div', { class: 'burbuja-texto', text: m.texto || '' })
+        ]));
+      });
+      chat.scrollTop = chat.scrollHeight;
+    }
+    var ultimoCliente = (r.data || []).find(function (m) { return m.autor === 'cliente'; });
+    var abierta = ultimoCliente && (Date.now() - new Date(ultimoCliente.created_at).getTime() < 24 * 3600 * 1000);
+    $('form-responder').hidden = !abierta;
+    pintarAgente(abierta, !!ultimoCliente);
+  }
+
+  function pintarAgente(abierta, hayMensajes) {
+    var activo = leadActual.agente_activo !== false;
+    $('btn-agente').textContent = activo ? 'Pausar asistente' : 'Reactivar asistente';
+    var t = activo ? 'La asistente IA responde a este cliente.' : 'Asistente pausada en este cliente' +
+      (leadActual.agente_motivo ? ': ' + leadActual.agente_motivo : '') + '. Respondes tú.';
+    if (hayMensajes && !abierta) t += ' Pasaron más de 24 h desde su último mensaje: WhatsApp no permite responder con texto libre hasta que vuelva a escribir.';
+    $('agente-estado').textContent = t;
+  }
+
+  $('btn-agente').addEventListener('click', async function () {
+    if (!leadActual) return;
+    var activar = leadActual.agente_activo === false;
+    var cambios = { agente_activo: activar, agente_motivo: activar ? null : 'Pausada por Felipe desde el panel' };
+    this.disabled = true;
+    var r = await db.from('leads').update(cambios).eq('id', leadActual.id).select().maybeSingle();
+    this.disabled = false;
+    if (r.error) { mensaje('responder-msg', textoError(r.error), 'error'); return; }
+    leadActual = r.data;
+    cargarWhatsapp();
+  });
+
+  $('form-responder').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    if (!leadActual) return;
+    var f = e.target, texto = f.texto.value.trim();
+    if (!texto) { mensaje('responder-msg', 'Escribe el mensaje.', 'error'); return; }
+    var boton = f.querySelector('button');
+    boton.disabled = true;
+    mensaje('responder-msg', 'Enviando…');
+    try {
+      var s = await db.auth.getSession();
+      var token = s.data.session && s.data.session.access_token;
+      var resp = await fetch('/api/responder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ lead_id: leadActual.id, texto: texto, pausar: f.pausar.checked })
+      });
+      var datos = await resp.json().catch(function () { return {}; });
+      if (!resp.ok || !datos.ok) throw new Error(datos.error || ('Error ' + resp.status));
+      f.texto.value = '';
+      mensaje('responder-msg', 'Enviado.', 'ok');
+      if (f.pausar.checked) leadActual.agente_activo = false, leadActual.agente_motivo = 'Felipe respondió personalmente';
+      cargarWhatsapp();
+    } catch (err) {
+      mensaje('responder-msg', 'No se pudo enviar: ' + err.message, 'error');
+    } finally {
+      boton.disabled = false;
+    }
+  });
+
+  // La conversación se actualiza sola mientras la ficha está abierta.
+  setInterval(function () {
+    if (leadActual && !modoNuevo && !$('vista-ficha').hidden && document.visibilityState === 'visible') cargarWhatsapp();
+  }, 15000);
+
+  // ---------- Vista Asistente: gasto y controles ----------
+  var fmtUsd = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var formAsis = $('form-asistente');
+
+  async function cargarAsistente() {
+    mensaje('asistente-msg', '');
+    var rs = await Promise.all([
+      db.from('agente_config').select('*').eq('id', 1).maybeSingle(),
+      db.rpc('agente_gasto_mes'),
+      db.from('agente_uso').select('lead_id', { count: 'exact', head: true }).gte('created_at', inicioMesIso()),
+      db.from('reuniones').select('id,fecha,tipo,meet_url,confirmada,agendada_por,leads(id,nombre,empresa)')
+        .eq('estado', 'agendada').gte('fecha', new Date(Date.now() - 3600000).toISOString()).order('fecha').limit(10),
+      db.from('whatsapp_conversacion').select('lead_id,created_at,autor,texto,leads(nombre,empresa,agente_activo)')
+        .order('created_at', { ascending: false }).limit(200)
+    ]);
+    var cfg = rs[0], gasto = rs[1];
+    if (cfg.error || !cfg.data) { mensaje('asistente-msg', cfg.error ? textoError(cfg.error) : 'Falta la configuración.', 'error'); return; }
+    var c = cfg.data;
+    formAsis.activo.checked = !!c.activo;
+    formAsis.tope_mensual_usd.value = c.tope_mensual_usd;
+    formAsis.modelo.value = c.modelo;
+    var badgeEl = $('asis-estado');
+    badgeEl.textContent = c.activo ? 'Encendida' : 'Apagada';
+    badgeEl.className = 'badge ' + (c.activo ? 'e-ganado' : 'e-perdido');
+
+    var usado = gasto.error ? null : Number(gasto.data || 0);
+    var tope = Number(c.tope_mensual_usd);
+    var pct = usado == null ? 0 : Math.min(100, Math.round(usado / tope * 100));
+    $('asis-gasto').textContent = usado == null ? '—' : fmtUsd.format(usado);
+    $('asis-gasto-sub').textContent = ' de ' + fmtUsd.format(tope) + ' este mes (' + pct + '%)';
+    $('asis-barra').setAttribute('aria-valuenow', pct);
+    $('asis-barra-fill').style.width = pct + '%';
+    $('asis-barra-fill').className = pct >= 80 ? 'alto' : '';
+    $('asis-detalle').textContent = (rs[2].count || 0) + ' llamadas a Claude este mes. Se reinicia el día 1 (hora de Chile).';
+
+    var lr = $('asis-reuniones');
+    lr.textContent = '';
+    if (rs[3].error) lr.appendChild(el('li', { text: textoError(rs[3].error) }));
+    else if (!rs[3].data.length) lr.appendChild(el('li', { class: 'muted', text: 'No hay reuniones agendadas.' }));
+    else rs[3].data.forEach(function (m) {
+      lr.appendChild(el('li', null, [
+        el('div', null, [el('strong', { text: fechaHora(m.fecha) }), el('span', { class: 'muted', text: (m.confirmada ? ' · confirmada' : ' · sin confirmar') })]),
+        m.leads ? el('p', null, [el('a', { href: '#/lead/' + m.leads.id, text: m.leads.nombre + (m.leads.empresa ? ' · ' + m.leads.empresa : '') })]) : null,
+        m.meet_url ? el('p', null, [el('a', { href: m.meet_url, target: '_blank', rel: 'noopener', text: 'Google Meet' })]) : null
+      ]));
+    });
+
+    var lc = $('asis-conversaciones');
+    lc.textContent = '';
+    if (rs[4].error) { lc.appendChild(el('li', { text: textoError(rs[4].error) })); return; }
+    var vistos = {}, n = 0;
+    rs[4].data.forEach(function (m) {
+      if (vistos[m.lead_id] || n >= 12 || !m.leads) return;
+      vistos[m.lead_id] = true; n++;
+      lc.appendChild(el('li', null, [
+        el('div', null, [
+          el('a', { href: '#/lead/' + m.lead_id, text: m.leads.nombre + (m.leads.empresa ? ' · ' + m.leads.empresa : '') }),
+          el('span', { class: 'muted', text: ' · ' + fechaHora(m.created_at) + (m.leads.agente_activo === false ? ' · pausada' : '') })
+        ]),
+        el('p', { class: 'muted', text: (AUTORES_CHAT[m.autor] || m.autor) + ': ' + String(m.texto || '').slice(0, 140) })
+      ]));
+    });
+    if (!n) lc.appendChild(el('li', { class: 'muted', text: 'Sin conversaciones todavía.' }));
+  }
+
+  function inicioMesIso() {
+    var hoy = hoyYMD();
+    return inicioDia(hoy.slice(0, 8) + '01', 0);
+  }
+
+  formAsis.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var tope = Number(formAsis.tope_mensual_usd.value);
+    if (!(tope >= 1 && tope <= 500)) { mensaje('asistente-msg', 'El tope debe estar entre US$1 y US$500.', 'error'); return; }
+    var boton = formAsis.querySelector('button');
+    boton.disabled = true;
+    var r = await db.from('agente_config').update({
+      activo: formAsis.activo.checked, tope_mensual_usd: tope, modelo: formAsis.modelo.value
+    }).eq('id', 1);
+    boton.disabled = false;
+    if (r.error) { mensaje('asistente-msg', textoError(r.error), 'error'); return; }
+    await cargarAsistente();
+    mensaje('asistente-msg', 'Guardado.', 'ok');
+  });
 })();
