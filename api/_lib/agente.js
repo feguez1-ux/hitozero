@@ -346,6 +346,12 @@ async function responder(db, leadId, waId) {
   const c = { db, lead, config, derivado: false };
   const modelo = config.modelo;
   let respuesta = '';
+  // El system se arma una sola vez: si cambia entre vueltas (hora, datos del cliente recién
+  // guardados), la API rechaza los bloques de razonamiento de la vuelta anterior.
+  const sistema = [
+    { type: 'text', text: INSTRUCCIONES, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: contexto(lead, reunion) },
+  ];
 
   for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
     const r = await client.beta.messages.create({
@@ -354,10 +360,7 @@ async function responder(db, leadId, waId) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'low' },
-      system: [
-        { type: 'text', text: INSTRUCCIONES, cache_control: { type: 'ephemeral' } },
-        { type: 'text', text: contexto(lead, reunion) },
-      ],
+      system: sistema,
       tools: HERRAMIENTAS,
       messages: mensajes,
     });
