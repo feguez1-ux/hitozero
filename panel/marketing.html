@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Marketing · Hito Zero</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/panel.css?v=6">
+  <link rel="stylesheet" href="/panel/marketing.css?v=1">
+</head>
+<body>
+  <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
+
+  <div id="vista-mkt" hidden>
+    <header class="top">
+      <a href="/panel/#/" class="top-brand"><img src="/assets/logo-hitozero.png" alt="Hito Zero"><span>Leads</span></a>
+      <nav class="top-nav" aria-label="Secciones">
+        <a href="/panel/resumen.html">Resumen</a>
+        <a href="/panel/#/">Listado</a>
+        <a href="/panel/#/embudo">Embudo</a>
+        <a href="/panel/documentos.html">Documentos</a>
+        <a href="/panel/marketing.html" class="activo" aria-current="page">Marketing</a>
+        <a href="/panel/#/asistente">Asistente</a>
+      </nav>
+      <div class="top-user"><span id="usuario"></span><button type="button" id="btn-salir" class="btn-link">Salir</button></div>
+    </header>
+
+    <main class="wrap">
+      <h1>Marketing</h1>
+      <p class="sub">Revisa y aprueba lo que prepara el agente para @hitozero_ia. Aprobar no publica ni gasta: la publicación en Instagram la haces tú.</p>
+
+      <nav class="pestanas" aria-label="Vistas de Marketing">
+        <a href="#/piezas" data-vista="piezas">Piezas</a>
+        <a href="#/calendario" data-vista="calendario">Calendario</a>
+        <a href="#/skills" data-vista="skills">Skills y metas</a>
+      </nav>
+      <p class="msg" id="mkt-msg" role="status"></p>
+
+      <!-- Piezas -->
+      <section id="v-piezas" hidden>
+        <div class="barra">
+          <div class="chips" id="chips" role="group" aria-label="Filtrar por estado"></div>
+          <div class="barra-der">
+            <select id="filtro-tipo" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option></select>
+            <button type="button" class="btn btn-sm" id="btn-nueva">+ Nueva pieza</button>
+          </div>
+        </div>
+        <div class="piezas" id="piezas"></div>
+      </section>
+
+      <!-- Calendario -->
+      <section id="v-calendario" hidden>
+        <div class="cal-head">
+          <button type="button" class="btn-link" id="cal-antes" aria-label="Mes anterior">←</button>
+          <h2 id="cal-titulo" aria-live="polite"></h2>
+          <button type="button" class="btn-link" id="cal-despues" aria-label="Mes siguiente">→</button>
+          <button type="button" class="btn-link" id="cal-hoy">Hoy</button>
+        </div>
+        <div class="calendario" id="calendario"></div>
+        <p class="muted" id="cal-nota"></p>
+      </section>
+
+      <!-- Skills y metas -->
+      <section id="v-skills" hidden>
+        <div class="skills">
+          <div class="stack">
+            <section class="card">
+              <h2>Metas</h2>
+              <form id="form-metas" class="stack" novalidate>
+                <label>Publicaciones por semana<input name="publicaciones_semana" type="number" min="1" max="21" step="1" placeholder="Por definir"></label>
+                <label>Presupuesto mensual de anuncios (CLP)<input name="presupuesto_anuncios_clp" type="number" min="0" step="1000" placeholder="Por definir"></label>
+                <p class="muted">Son una guía para el agente. No activan anuncios ni cobros.</p>
+                <div class="acciones"><button type="submit" class="btn btn-sm">Guardar</button><span class="msg" id="metas-msg" role="status"></span></div>
+              </form>
+            </section>
+            <section class="card">
+              <div class="card-head"><h2>Skills</h2><button type="button" class="btn-link" id="btn-skill-nueva">+ Nueva</button></div>
+              <p class="muted">Son las instrucciones que sigue el agente al crear contenido.</p>
+              <ul class="lista" id="lista-skills"></ul>
+            </section>
+          </div>
+          <section class="card" id="card-skill">
+            <p class="muted" id="skill-vacia">Elige una skill para verla o editarla.</p>
+            <form id="form-skill" class="stack" novalidate hidden>
+              <h2 id="skill-titulo"></h2>
+              <label>Nombre<input name="nombre" maxlength="80" required></label>
+              <label>Para qué sirve<input name="descripcion" maxlength="300"></label>
+              <fieldset class="usos">
+                <legend>Se usa en</legend>
+                <div id="skill-usos"></div>
+              </fieldset>
+              <label>Instrucciones<textarea name="contenido" rows="20" maxlength="12000" required></textarea></label>
+              <label class="check"><input type="checkbox" name="activa"> Activa</label>
+              <div class="acciones">
+                <button type="submit" class="btn btn-sm">Guardar</button>
+                <button type="button" class="btn-link" id="btn-restaurar">Volver al texto original</button>
+                <button type="button" class="btn-link btn-peligro" id="btn-skill-eliminar">Eliminar</button>
+              </div>
+              <span class="msg" id="skill-msg" role="status"></span>
+            </form>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Detalle de una pieza -->
+  <dialog id="dlg-pieza" class="dialogo dialogo-ancho" aria-labelledby="pieza-titulo">
+    <div class="card-head">
+      <div><span id="pieza-tipo" class="muted"></span> <span id="pieza-estado" class="badge"></span></div>
+      <button type="button" class="btn-link" id="pieza-cerrar">Cerrar</button>
+    </div>
+    <h2 id="pieza-titulo"></h2>
+    <div id="pieza-lectura">
+      <p class="sub" id="pieza-meta"></p>
+      <div id="pieza-desarrollo" class="prosa"></div>
+      <div id="pieza-texto-caja">
+        <div class="card-head"><h3>Texto para Instagram</h3><button type="button" class="btn-link" id="btn-copiar">Copiar</button></div>
+        <p id="pieza-texto" class="texto-ig"></p>
+      </div>
+      <label>Comentarios para Claude (qué cambiar)<textarea id="pieza-comentario" rows="2" maxlength="2000" placeholder="Ej.: más corto y con un ejemplo de factoring"></textarea></label>
+      <div class="acciones acciones-pieza" id="pieza-acciones"></div>
+    </div>
+    <form id="form-pieza" class="grid-form" novalidate hidden>
+      <fieldset>
+        <label class="span2">Título<input name="titulo" maxlength="200" required></label>
+        <label>Tipo<select name="tipo"></select></label>
+        <label>Fecha<input name="fecha" type="date"></label>
+        <label>Formato<input name="formato" maxlength="80" placeholder="Ej.: Carrusel de 6 láminas"></label>
+        <label>Pilar<input name="pilar" maxlength="120"></label>
+        <label class="span2">Objetivo<input name="objetivo" maxlength="500"></label>
+        <label class="span2">Desarrollo (láminas, guion, campaña o plan)<textarea name="desarrollo" rows="12" maxlength="30000"></textarea></label>
+        <label class="span2">Texto para Instagram<textarea name="texto" rows="7" maxlength="2200"></textarea></label>
+      </fieldset>
+      <div class="acciones"><button type="submit" class="btn btn-sm">Guardar</button><button type="button" class="btn-link" id="btn-cancelar-edicion">Cancelar</button></div>
+    </form>
+    <p class="msg" id="pieza-msg" role="status"></p>
+  </dialog>
+
+  <dialog id="dlg-confirmar" class="dialogo">
+    <form method="dialog" class="stack">
+      <h2>Confirmar</h2>
+      <p id="confirmar-texto"></p>
+      <div class="acciones">
+        <button type="submit" value="ok" class="btn btn-sm" id="confirmar-ok"></button>
+        <button type="submit" value="cancelar" class="btn-link">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/panel/vendor/supabase-2.120.1.js"></script>
+  <script src="/panel/marketing.js?v=1"></script>
+</body>
+</html>
