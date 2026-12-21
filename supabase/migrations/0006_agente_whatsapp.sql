@@ -60,8 +60,8 @@ revoke all on public.whatsapp_conversacion from anon;
 create table public.agente_config (
   id                 smallint primary key default 1 check (id = 1),
   activo             boolean not null default true,          -- apaga el agente para todos los leads
-  tope_mensual_usd   numeric(8, 2) not null default 20 check (tope_mensual_usd >= 0),
-  modelo             text not null default 'claude-opus-5-5' check (char_length(modelo) <= 60),
+  tope_mensual_usd   numeric(8, 2) not null default 15 check (tope_mensual_usd >= 0),
+  modelo             text not null default 'claude-sonnet-5-5' check (char_length(modelo) <= 60),
   duracion_min       smallint not null default 30 check (duracion_min between 10 and 240),
   -- Horario de reuniones por día ISO (1 = lunes … 7 = domingo), hora de Santiago.
   horario            jsonb not null default
