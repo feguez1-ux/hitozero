@@ -121,11 +121,13 @@ textarea{resize:vertical}
 .dialogo{border:0;border-radius:16px;padding:24px;width:min(420px,92vw);box-shadow:var(--shadow)}
 .dialogo::backdrop{background:rgba(6,20,67,.45)}
 
-@media (max-width:1000px){
-  .filtros-embudo{grid-template-columns:1fr 1fr}
+@media (max-width:1200px){
   .top{flex-wrap:wrap}
   .top-nav{order:3;width:100%;margin:0;overflow-x:auto}
   .top-nav a{white-space:nowrap}
+}
+@media (max-width:1000px){
+  .filtros-embudo{grid-template-columns:1fr 1fr}
   .filtros{grid-template-columns:1fr 1fr}
   .filtros label:first-child{grid-column:span 2}
   .ficha{grid-template-columns:1fr}
