@@ -10,8 +10,8 @@
 //
 // Variables de entorno:
 //   CRON_SECRET                    (obligatoria) mismo valor guardado en Supabase Vault como "cron_secret".
-//   WHATSAPP_PLANTILLA_24H         (opcional) por defecto recordatorio_reunion_24h  ({{1}} nombre, {{2}} fecha)
-//   WHATSAPP_PLANTILLA_15M         (opcional) por defecto recordatorio_reunion_15m  ({{1}} nombre, {{2}} link o lugar)
+//   WHATSAPP_PLANTILLA_24H         (opcional) por defecto recordatorio_experto_24h  ({{1}} nombre, {{2}} fecha)
+//   WHATSAPP_PLANTILLA_15M         (opcional) por defecto recordatorio_experto_15m  ({{1}} nombre, {{2}} link o lugar)
 //   WHATSAPP_PLANTILLA_IDIOMA      (opcional) por defecto es
 //   más las de WhatsApp y Supabase que usa api/whatsapp.js.
 
@@ -64,17 +64,17 @@ function textos(tipo, lead, r) {
   const cuando = cal.etiqueta(new Date(r.fecha));
   if (tipo === '24h') {
     return {
-      plantilla: process.env.WHATSAPP_PLANTILLA_24H || 'recordatorio_reunion_24h',
+      plantilla: process.env.WHATSAPP_PLANTILLA_24H || 'recordatorio_experto_24h',
       variables: [nombre, cuando + ' (' + (r.tipo === 'presencial' ? 'presencial' : 'Google Meet') + ')'],
-      libre: 'Hola ' + nombre + ', te recuerdo tu reunión con Felipe Rodríguez de Hito Zero el ' + cuando + ' (' +
+      libre: 'Hola ' + nombre + ', te recordamos tu reunión con uno de nuestros expertos de Hito Zero el ' + cuando + ' (' +
         (r.tipo === 'presencial' ? 'presencial en ' + (r.lugar || 'Osorno') : 'por Google Meet') + ').\n\n' +
-        '¿Me confirmas tu asistencia? Si necesitas cambiar el horario, dime y lo reagendamos.',
+        '¿Nos confirmas tu asistencia? Si necesitas cambiar el horario, respóndenos y lo reagendamos.',
     };
   }
   return {
-    plantilla: process.env.WHATSAPP_PLANTILLA_15M || 'recordatorio_reunion_15m',
+    plantilla: process.env.WHATSAPP_PLANTILLA_15M || 'recordatorio_experto_15m',
     variables: [nombre, detalleReunion(r)],
-    libre: 'Hola ' + nombre + ', tu reunión con Felipe Rodríguez de Hito Zero ya está por comenzar.\n\n' +
+    libre: 'Hola ' + nombre + ', tu reunión con uno de nuestros expertos de Hito Zero ya está por comenzar.\n\n' +
       detalleReunion(r) + '\n\n¡Nos vemos!',
   };
 }

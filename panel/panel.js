@@ -267,6 +267,7 @@
     modoNuevo = nuevo;
     duplicadoConfirmado = false;
     $('ficha-lateral').hidden = nuevo;
+    $('btn-eliminar').hidden = nuevo;
     document.querySelector('#vista-ficha .ficha').classList.toggle('sola', nuevo);
     formLead.querySelector('button[type="submit"]').textContent = nuevo ? 'Crear lead' : 'Guardar cambios';
     var dup = $('duplicados');
@@ -700,6 +701,24 @@
     if (leadActual && !modoNuevo && !$('vista-ficha').hidden && document.visibilityState === 'visible') cargarWhatsapp();
   }, 15000);
 
+  // ---------- Eliminar lead (con confirmación) ----------
+  $('btn-eliminar').addEventListener('click', function () {
+    if (!leadActual) return;
+    var lead = leadActual, dlg = $('dlg-eliminar');
+    $('eliminar-lead').textContent = '¿Eliminar a ' + lead.nombre + (lead.empresa ? ' (' + lead.empresa + ')' : '') + '?';
+    dlg.returnValue = '';
+    dlg.addEventListener('close', async function cerrar() {
+      dlg.removeEventListener('close', cerrar);
+      if (dlg.returnValue !== 'ok') return;
+      mensaje('lead-msg', 'Eliminando…');
+      var r = await db.from('leads').delete().eq('id', lead.id);
+      if (r.error) { mensaje('lead-msg', textoError(r.error), 'error'); return; }
+      leadActual = null;
+      location.hash = '#/';
+    });
+    dlg.showModal();
+  });
+
   // ---------- Vista Asistente: gasto y controles ----------
   var fmtUsd = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var formAsis = $('form-asistente');
@@ -769,6 +788,58 @@
     var hoy = hoyYMD();
     return inicioDia(hoy.slice(0, 8) + '01', 0);
   }
+
+  // ---------- Simulador de la asistente (no envía nada por WhatsApp) ----------
+  var simHistorial = [];
+  function pintarSim() {
+    var chat = $('sim-chat');
+    chat.textContent = '';
+    if (!simHistorial.length) chat.appendChild(el('p', { class: 'muted', text: 'Escribe el primer mensaje del cliente.' }));
+    simHistorial.forEach(function (m) {
+      var hijos = [el('div', { class: 'burbuja-meta', text: m.autor === 'cliente' ? 'Cliente (tú)' : 'Asistente' }),
+        el('div', { class: 'burbuja-texto', text: m.texto })];
+      if (m.herramientas && m.herramientas.length) {
+        hijos.push(el('div', { class: 'burbuja-meta', text: 'Usó: ' + m.herramientas.map(function (h) { return h.nombre; }).join(', ') }));
+      }
+      chat.appendChild(el('div', { class: 'burbuja ' + (m.autor === 'cliente' ? 'b-cliente' : 'b-agente') }, hijos));
+    });
+    chat.scrollTop = chat.scrollHeight;
+  }
+  pintarSim();
+  $('sim-reiniciar').addEventListener('click', function () { simHistorial = []; pintarSim(); mensaje('sim-msg', ''); });
+
+  $('form-simular').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var f = e.target, texto = f.texto.value.trim();
+    if (!texto) { mensaje('sim-msg', 'Escribe el mensaje.', 'error'); return; }
+    var boton = f.querySelector('button');
+    boton.disabled = true;
+    simHistorial.push({ autor: 'cliente', texto: texto });
+    f.texto.value = '';
+    pintarSim();
+    mensaje('sim-msg', 'La asistente está escribiendo…');
+    try {
+      var s = await db.auth.getSession();
+      var token = s.data.session && s.data.session.access_token;
+      var resp = await fetch('/api/simular', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ mensajes: simHistorial.map(function (m) { return { autor: m.autor, texto: m.texto }; }) })
+      });
+      var datos = await resp.json().catch(function () { return {}; });
+      if (!resp.ok || !datos.ok) throw new Error(datos.error || ('Error ' + resp.status));
+      simHistorial.push({ autor: 'agente', texto: datos.respuesta, herramientas: datos.herramientas });
+      pintarSim();
+      mensaje('sim-msg', 'Costo de esta respuesta: ' + fmtUsd.format(datos.costo) + ' · ' + datos.modelo, 'ok');
+    } catch (err) {
+      simHistorial.pop();
+      f.texto.value = texto;
+      pintarSim();
+      mensaje('sim-msg', err.message, 'error');
+    } finally {
+      boton.disabled = false;
+    }
+  });
 
   formAsis.addEventListener('submit', async function (e) {
     e.preventDefault();
