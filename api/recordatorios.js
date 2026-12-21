@@ -66,15 +66,15 @@ function textos(tipo, lead, r) {
     return {
       plantilla: process.env.WHATSAPP_PLANTILLA_24H || 'recordatorio_reunion_24h',
       variables: [nombre, cuando + ' (' + (r.tipo === 'presencial' ? 'presencial' : 'Google Meet') + ')'],
-      libre: 'Hola ' + nombre + ', te recuerdo tu reunión con Felipe Rodríguez de Hito Zero el ' + cuando + ' (' +
+      libre: 'Hola ' + nombre + ', te recordamos tu reunión con uno de nuestros expertos de Hito Zero el ' + cuando + ' (' +
         (r.tipo === 'presencial' ? 'presencial en ' + (r.lugar || 'Osorno') : 'por Google Meet') + ').\n\n' +
-        '¿Me confirmas tu asistencia? Si necesitas cambiar el horario, dime y lo reagendamos.',
+        '¿Nos confirmas tu asistencia? Si necesitas cambiar el horario, respóndenos y lo reagendamos.',
     };
   }
   return {
     plantilla: process.env.WHATSAPP_PLANTILLA_15M || 'recordatorio_reunion_15m',
     variables: [nombre, detalleReunion(r)],
-    libre: 'Hola ' + nombre + ', tu reunión con Felipe Rodríguez de Hito Zero ya está por comenzar.\n\n' +
+    libre: 'Hola ' + nombre + ', tu reunión con uno de nuestros expertos de Hito Zero ya está por comenzar.\n\n' +
       detalleReunion(r) + '\n\n¡Nos vemos!',
   };
 }

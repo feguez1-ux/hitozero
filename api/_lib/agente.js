@@ -36,7 +36,7 @@ const nulo = (tipo, desc) => ({ type: [tipo, 'null'], description: desc });
 const HERRAMIENTAS = [
   {
     name: 'ver_horarios_disponibles',
-    description: 'Consulta el calendario de Felipe y devuelve horarios libres para la reunión de 30 minutos. Sin fecha: próximos días hábiles (3 opciones por día). Con fecha (YYYY-MM-DD): todos los horarios libres de ese día. Úsala siempre antes de ofrecer horarios.',
+    description: 'Consulta el calendario del equipo de Hito Zero y devuelve horarios libres para la reunión de 30 minutos. Sin fecha: próximos días hábiles (3 opciones por día). Con fecha (YYYY-MM-DD): todos los horarios libres de ese día. Úsala siempre antes de ofrecer horarios.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -47,7 +47,7 @@ const HERRAMIENTAS = [
   },
   {
     name: 'agendar_reunion',
-    description: 'Agenda la consultoría gratuita en el calendario de Felipe, la registra en el sistema y devuelve la confirmación (con link de Google Meet si es online). Usa como inicio el valor exacto entregado por ver_horarios_disponibles.',
+    description: 'Agenda el diagnóstico gratuito en el calendario del equipo, la registra en el sistema y devuelve la confirmación (con link de Google Meet si es online). Usa como inicio el valor exacto entregado por ver_horarios_disponibles.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -99,14 +99,14 @@ const HERRAMIENTAS = [
     },
   },
   {
-    name: 'derivar_a_felipe',
-    description: 'Pasa la conversación a Felipe: el agente deja de responder a este cliente y Felipe recibe un correo. Úsala en los casos indicados en las instrucciones.',
+    name: 'derivar_a_experto',
+    description: 'Pasa la conversación a un experto del equipo: la asistente deja de responder a este cliente y el equipo recibe un correo. Úsala en los casos indicados en las instrucciones.',
     strict: true,
     input_schema: {
       type: 'object',
       properties: {
         motivo: { type: 'string', description: 'Por qué se deriva (una frase).' },
-        resumen: { type: 'string', description: 'Resumen para Felipe: quién es, qué necesita y qué se conversó.' },
+        resumen: { type: 'string', description: 'Resumen para el equipo: quién es, qué necesita y qué se conversó.' },
       },
       required: ['motivo', 'resumen'],
       additionalProperties: false,
@@ -156,7 +156,7 @@ function armarMensajes(filas) {
   for (const f of filas) {
     const rol = f.autor === 'cliente' ? 'user' : 'assistant';
     let texto = f.texto;
-    if (f.autor === 'felipe') texto = '[Felipe] ' + texto;
+    if (f.autor === 'felipe') texto = '[Experto del equipo] ' + texto;
     if (f.autor === 'sistema') texto = '[Mensaje automático] ' + texto;
     const ultimo = mensajes[mensajes.length - 1];
     if (ultimo && ultimo.role === rol) ultimo.content += '\n' + texto;
@@ -194,7 +194,7 @@ async function ejecutar(nombre, entrada, c) {
   const { db, lead, config } = c;
   switch (nombre) {
     case 'ver_horarios_disponibles': {
-      if (!cal.configurado()) return 'El calendario aún no está conectado. Pide al cliente 2 o 3 días y rangos horarios que le acomoden y deriva a Felipe para que confirme.';
+      if (!cal.configurado()) return 'El calendario aún no está conectado. Pide al cliente 2 o 3 días y rangos horarios que le acomoden y deriva a un experto para que confirme.';
       if (entrada.fecha && !/^\d{4}-\d{2}-\d{2}$/.test(entrada.fecha)) return 'Fecha inválida: usa YYYY-MM-DD.';
       const lista = await cal.horariosLibres({ horario: config.horario, duracionMin: config.duracion_min, fecha: entrada.fecha });
       if (!lista.length) return entrada.fecha ? 'No hay horarios libres ese día.' : 'No hay horarios libres en los próximos 14 días.';
@@ -202,7 +202,7 @@ async function ejecutar(nombre, entrada, c) {
     }
 
     case 'agendar_reunion': {
-      if (!cal.configurado()) return 'El calendario aún no está conectado: deriva a Felipe.';
+      if (!cal.configurado()) return 'El calendario aún no está conectado: deriva a un experto.';
       const inicio = new Date(entrada.inicio);
       if (isNaN(inicio)) return 'Inicio inválido.';
       if (entrada.modalidad === 'presencial' && !entrada.direccion) return 'Para una reunión presencial necesito la dirección exacta en Osorno.';
@@ -293,7 +293,7 @@ async function ejecutar(nombre, entrada, c) {
       return 'Datos guardados.';
     }
 
-    case 'derivar_a_felipe': {
+    case 'derivar_a_experto': {
       c.derivado = true;
       await actualizarLead(db, lead.id, { agente_activo: false, agente_motivo: entrada.motivo.slice(0, 500) });
       await actividad(db, lead.id, 'sistema', 'La asistente derivó la conversación a Felipe: ' + entrada.motivo);
@@ -304,7 +304,7 @@ async function ejecutar(nombre, entrada, c) {
           ['Motivo', entrada.motivo], ['Resumen', entrada.resumen]],
         leadId: lead.id,
       }).catch(() => {});
-      return 'Derivado. Despídete diciendo que Felipe le escribirá personalmente y no sigas la conversación.';
+      return 'Derivado. Despídete diciendo que uno de nuestros expertos le escribirá personalmente a la brevedad y no sigas la conversación.';
     }
 
     default:
@@ -418,9 +418,9 @@ async function responder(db, leadId, waId) {
   if (!respuesta) {
     // Sin respuesta útil: se deriva para que nadie quede sin atender.
     if (!c.derivado) {
-      await ejecutar('derivar_a_felipe', { motivo: 'La asistente no logró generar una respuesta', resumen: 'Revisa la conversación en el panel.' }, c).catch(() => {});
+      await ejecutar('derivar_a_experto', { motivo: 'La asistente no logró generar una respuesta', resumen: 'Revisa la conversación en el panel.' }, c).catch(() => {});
     }
-    respuesta = '¡Gracias por tu mensaje! Felipe te escribirá personalmente a la brevedad.';
+    respuesta = '¡Gracias por tu mensaje! Uno de nuestros expertos te escribirá personalmente a la brevedad.';
   }
 
   const wamid = await enviarTexto(waId, respuesta);
@@ -451,8 +451,8 @@ async function simular(db, historial) {
         return 'Asistencia confirmada (SIMULACIÓN).';
       case 'guardar_datos_cliente':
         return 'Datos guardados (SIMULACIÓN).';
-      case 'derivar_a_felipe':
-        return 'Derivado a Felipe (SIMULACIÓN, no se envió correo). Despídete y no sigas la conversación.';
+      case 'derivar_a_experto':
+        return 'Derivado (SIMULACIÓN, no se envió correo). Despídete diciendo que uno de nuestros expertos le escribirá personalmente y no sigas la conversación.';
       default:
         return 'Herramienta desconocida.';
     }
