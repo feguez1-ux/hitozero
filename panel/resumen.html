@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Resumen del negocio · Hito Zero</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/panel.css?v=4">
+  <link rel="stylesheet" href="/panel/resumen.css?v=1">
+</head>
+<body>
+  <!-- Mientras valida la sesión. Si no hay sesión, vuelve al ingreso del panel. -->
+  <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
+
+  <div id="vista-resumen" hidden>
+    <header class="top">
+      <a href="/panel/#/" class="top-brand"><img src="/assets/logo-hitozero.png" alt="Hito Zero"><span>Leads</span></a>
+      <nav class="top-nav" aria-label="Secciones">
+        <a href="/panel/resumen.html" class="activo" aria-current="page">Resumen</a>
+        <a href="/panel/#/">Listado</a>
+        <a href="/panel/#/embudo">Embudo</a>
+        <a href="/panel/#/asistente">Asistente</a>
+      </nav>
+      <div class="top-user"><span id="usuario"></span><button type="button" id="btn-salir" class="btn-link">Salir</button></div>
+    </header>
+
+    <main class="wrap">
+      <div class="rs-cabecera">
+        <div>
+          <h1>Resumen del negocio</h1>
+          <p class="sub" id="rs-actualizado">Cargando datos…</p>
+        </div>
+        <label class="rs-periodo">Periodo
+          <select id="periodo">
+            <option value="7">Últimos 7 días</option>
+            <option value="30" selected>Últimos 30 días</option>
+            <option value="90">Últimos 90 días</option>
+            <option value="mes">Este mes</option>
+          </select>
+        </label>
+      </div>
+      <p class="msg error" id="rs-error" role="alert"></p>
+
+      <!-- Indicadores principales -->
+      <section class="kpis" aria-label="Indicadores principales">
+        <article class="kpi"><h3>Leads nuevos</h3><p class="kpi-valor" id="k-leads">—</p><p class="kpi-nota" id="k-leads-nota"></p></article>
+        <article class="kpi"><h3>Reuniones hoy</h3><p class="kpi-valor" id="k-reuniones">—</p><p class="kpi-nota" id="k-reuniones-nota"></p></article>
+        <article class="kpi"><h3>Tasa de cierre</h3><p class="kpi-valor" id="k-cierre">—</p><p class="kpi-nota" id="k-cierre-nota"></p></article>
+        <article class="kpi"><h3>Pipeline abierto</h3><p class="kpi-valor" id="k-pipeline">—</p><p class="kpi-nota" id="k-pipeline-nota"></p></article>
+        <article class="kpi"><h3>Gasto asistente IA (mes)</h3><p class="kpi-valor" id="k-ia">—</p>
+          <div class="gasto-barra" aria-hidden="true"><span id="k-ia-barra"></span></div><p class="kpi-nota" id="k-ia-nota"></p></article>
+        <article class="kpi"><h3>Costos fijos (mes)</h3><p class="kpi-valor" id="k-costos">—</p><p class="kpi-nota" id="k-costos-nota"></p></article>
+      </section>
+
+      <div class="rs-grid">
+        <!-- Hoy -->
+        <section class="card">
+          <h2>Reuniones de hoy</h2>
+          <ul class="lista rs-lista" id="reuniones-hoy"></ul>
+          <h2 class="rs-sub">Próximos 7 días</h2>
+          <ul class="lista rs-lista" id="reuniones-semana"></ul>
+        </section>
+
+        <!-- Seguimiento -->
+        <section class="card">
+          <h2>Seguimiento pendiente</h2>
+          <p class="sub">Próximas acciones vencidas o para hoy, y leads nuevos sin contactar hace más de 24 horas.</p>
+          <ul class="lista rs-lista" id="seguimiento"></ul>
+        </section>
+
+        <!-- Embudo -->
+        <section class="card">
+          <h2>Embudo comercial</h2>
+          <p class="sub">Leads abiertos por etapa (todos, sin filtro de periodo) y monto estimado.</p>
+          <div class="barras" id="embudo" role="list"></div>
+          <p class="kpi-nota" id="perdidas"></p>
+        </section>
+
+        <!-- Origen -->
+        <section class="card">
+          <h2>¿De dónde llegan los leads?</h2>
+          <p class="sub">Leads nuevos del periodo por origen y por campaña.</p>
+          <div class="barras" id="origenes" role="list"></div>
+          <h2 class="rs-sub">Campañas</h2>
+          <div class="barras" id="campanas" role="list"></div>
+        </section>
+
+        <!-- WhatsApp -->
+        <section class="card">
+          <h2>WhatsApp</h2>
+          <p class="sub">Actividad del periodo en tu número de empresa.</p>
+          <dl class="cifras">
+            <div><dt>Mensajes recibidos</dt><dd id="w-recibidos">—</dd></div>
+            <div><dt>Respuestas de la asistente</dt><dd id="w-agente">—</dd></div>
+            <div><dt>Tus respuestas</dt><dd id="w-felipe">—</dd></div>
+            <div><dt>Conversaciones</dt><dd id="w-conversaciones">—</dd></div>
+            <div><dt>Clics en el botón de la web</dt><dd id="w-clics">—</dd></div>
+            <div><dt>Reuniones agendadas por la asistente</dt><dd id="w-agendadas">—</dd></div>
+          </dl>
+        </section>
+
+        <!-- Pendientes de conectar -->
+        <section class="card">
+          <h2>Web, Instagram y campañas</h2>
+          <p class="sub">Estas métricas se agregan en las próximas etapas.</p>
+          <ul class="lista rs-lista">
+            <li><strong>Visitas a hitozero.cl</strong><p class="muted">Etapa 8.3: contador propio sin cookies, por página y origen.</p></li>
+            <li><strong>Instagram @hitozero_ia y Facebook</strong><p class="muted">Etapa 8.4: seguidores, alcance e interacciones (API de Meta).</p></li>
+            <li><strong>Campañas de Meta Ads</strong><p class="muted">Etapa 8.4: gasto, alcance, clics y costo por lead. Se activa con la primera campaña.</p></li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- Costos -->
+      <section class="card rs-ancho">
+        <div class="card-head">
+          <h2>Costos operativos y suscripciones</h2>
+          <span class="kpi-nota" id="costos-resumen"></span>
+        </div>
+        <p class="sub">De la tarjeta solo se guardan la marca y los últimos 4 dígitos. Se actualiza con tus correos de cobro.</p>
+        <div class="tabla-wrap">
+          <table class="tabla tabla-fija">
+            <thead><tr><th>Servicio</th><th>Plan</th><th>Modalidad</th><th class="num">Monto</th><th>Tarjeta</th><th>Próximo cobro</th><th>Estado</th></tr></thead>
+            <tbody id="suscripciones"></tbody>
+          </table>
+        </div>
+        <h2 class="rs-sub">Últimos cargos</h2>
+        <div class="tabla-wrap">
+          <table class="tabla tabla-fija">
+            <thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Monto</th><th>Tarjeta</th><th>Estado</th></tr></thead>
+            <tbody id="cargos"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/panel/vendor/supabase-2.120.1.js"></script>
+  <script src="/panel/resumen.js?v=1"></script>
+</body>
+</html>
