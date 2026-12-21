@@ -13,12 +13,27 @@
 //   SUPABASE_SERVICE_ROLE_KEY (obligatoria) la misma del formulario web.
 //   SUPABASE_URL              (opcional) por defecto https://oyrveduzpclurohzqfsp.supabase.co
 //
+// Paso 6.3, bienvenida y aviso (cuando alguien escribe por primera vez en 24 horas):
+//   WHATSAPP_TOKEN            (para la bienvenida) token permanente del usuario del sistema
+//                             de Meta. Sin él no se envía la bienvenida, pero el lead se guarda igual.
+//   WHATSAPP_PHONE_NUMBER_ID  (opcional) por defecto 1555796987617739 (+56 9 2189 0707).
+//   RESEND_API_KEY            (para el aviso por correo) la misma del formulario web.
+//   CONTACT_TO / CONTACT_FROM / PANEL_URL (opcionales) iguales que en api/contacto.js.
+//
 // Meta reintenta el aviso si no recibe 200, así que siempre se responde 200 una vez
 // validada la firma, y los mensajes repetidos se descartan por su id (wamid).
 
 const crypto = require('crypto');
 
 const MAX_TEXTO = 4000;
+const GRAPH = 'https://graph.facebook.com/v27.0/';
+const VENTANA_HORAS = 24; // una "conversación nueva" = sin mensajes de ese número en 24 h
+
+// Texto de bienvenida. {nombre} se reemplaza por el primer nombre del perfil de WhatsApp.
+const BIENVENIDA =
+  '¡Hola{nombre}! Gracias por escribir a Hito Zero. ' +
+  'Recibimos tu mensaje y te responderemos personalmente a la brevedad.\n\n' +
+  'Para avanzar más rápido, cuéntanos el nombre de tu empresa y qué te gustaría mejorar en tu proceso comercial.';
 
 function encabezadosSupabase(key) {
   const h = { apikey: key, 'Content-Type': 'application/json' };
@@ -118,17 +133,114 @@ async function crearLead(db, { nombre, telefono, texto }) {
   return filas[0].id;
 }
 
-async function registrarActividad(db, leadId, texto) {
+async function registrarActividad(db, leadId, descripcion) {
   const r = await rest(db, 'actividades', {
     method: 'POST',
     headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({
-      lead_id: leadId,
-      tipo: 'whatsapp',
-      descripcion: ('Mensaje recibido por WhatsApp: ' + texto).slice(0, 5000),
-    }),
+    body: JSON.stringify({ lead_id: leadId, tipo: 'whatsapp', descripcion: descripcion.slice(0, 5000) }),
   });
   if (!r.ok) throw new Error('actividades ' + r.status + ' ' + (await r.text()));
+}
+
+// ¿Este número ya había escrito en las últimas 24 horas (sin contar este mensaje)?
+async function escribioHacePoco(db, waId, wamid) {
+  const desde = new Date(Date.now() - VENTANA_HORAS * 3600 * 1000).toISOString();
+  const r = await rest(db,
+    'whatsapp_mensajes?select=wamid&limit=1' +
+    '&wa_id=eq.' + encodeURIComponent(waId) +
+    '&wamid=neq.' + encodeURIComponent(wamid) +
+    '&created_at=gte.' + encodeURIComponent(desde));
+  if (!r.ok) throw new Error('whatsapp_mensajes ' + r.status + ' ' + (await r.text()));
+  return (await r.json()).length > 0;
+}
+
+function escapar(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Envía la bienvenida por WhatsApp. Devuelve true si Meta la aceptó.
+async function enviarBienvenida(waId, nombre) {
+  const token = process.env.WHATSAPP_TOKEN;
+  if (!token) {
+    console.error('WHATSAPP_TOKEN no configurado: no se envió la bienvenida');
+    return false;
+  }
+  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || '1555796987617739';
+  const primerNombre = (nombre || '').trim().split(/\s+/)[0];
+  const texto = BIENVENIDA.replace('{nombre}', primerNombre ? ' ' + primerNombre : '');
+  const r = await fetch(GRAPH + phoneId + '/messages', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: waId,
+      type: 'text',
+      text: { body: texto, preview_url: false },
+    }),
+  });
+  if (!r.ok) {
+    console.error('Error al enviar bienvenida de WhatsApp', r.status, await r.text());
+    return false;
+  }
+  return true;
+}
+
+// Aviso por correo a Hito Zero con link a la ficha del lead y al chat.
+async function enviarAviso({ leadId, nombre, telefono, texto, nuevo }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.error('RESEND_API_KEY no configurada: no se envió el aviso de WhatsApp');
+    return false;
+  }
+  const to = process.env.CONTACT_TO || 'contacto@hitozero.cl';
+  const from = process.env.CONTACT_FROM || 'Hito Zero <web@hitozero.cl>';
+  const panel = (process.env.PANEL_URL || 'https://hitozero.cl/panel/').replace(/\/?$/, '/');
+  const linkLead = panel + '#/lead/' + leadId;
+  const wa = 'https://wa.me/' + telefono.replace(/\D/g, '');
+  const titulo = nuevo ? 'Nuevo lead por WhatsApp' : 'Mensaje de WhatsApp de un lead existente';
+
+  const textoCorreo =
+    titulo + '\n\n' +
+    'Nombre: ' + nombre + '\n' +
+    'Teléfono: ' + telefono + '\n\n' +
+    'Mensaje:\n' + texto + '\n\n' +
+    'Ver en el panel: ' + linkLead + '\n';
+  const html =
+    '<div style="font-family:Arial,sans-serif;font-size:15px;color:#061443">' +
+    '<h2 style="margin:0 0 12px">' + titulo + '</h2>' +
+    '<p><b>Nombre:</b> ' + escapar(nombre) + '<br><b>Teléfono:</b> ' + escapar(telefono) + '</p>' +
+    '<p><b>Mensaje:</b><br>' + escapar(texto).replace(/\n/g, '<br>') + '</p>' +
+    '<p style="margin:18px 0"><a href="' + escapar(linkLead) + '" style="background:#061443;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Ver en el panel</a></p>' +
+    '<p style="color:#6b7a99;font-size:12px">Para responder, usa el número de Hito Zero (no tu WhatsApp personal). ' +
+    'Contacto directo: <a href="' + escapar(wa) + '">' + escapar(telefono) + '</a></p></div>';
+
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from, to: [to], subject: titulo + ': ' + nombre, text: textoCorreo, html }),
+  });
+  if (!r.ok) {
+    console.error('Resend error (aviso WhatsApp)', r.status, await r.text());
+    return false;
+  }
+  return true;
+}
+
+// Bienvenida + aviso cuando empieza una conversación. Nunca lanza error:
+// si fallara, Meta reintentaría y el cliente recibiría la bienvenida dos veces.
+async function alEmpezarConversacion(db, datos) {
+  try {
+    const [bienvenida] = await Promise.all([
+      enviarBienvenida(datos.waId, datos.nombrePerfil),
+      enviarAviso(datos).catch((err) => console.error('Aviso WhatsApp', err)),
+    ]);
+    if (bienvenida) {
+      await registrarActividad(db, datos.leadId, 'Respuesta automática de bienvenida enviada por WhatsApp');
+    }
+  } catch (err) {
+    console.error('Error en bienvenida/aviso de WhatsApp', err);
+  }
 }
 
 async function enlazarMensaje(db, wamid, leadId) {
@@ -144,21 +256,32 @@ async function procesarMensaje(db, m, nombres) {
   if (!m.id || !waId) return;
   if (!(await marcarProcesado(db, m.id, waId))) return;
 
+  let datos;
   try {
     const telefono = '+' + waId;
     const texto = textoDelMensaje(m).replace(/\r/g, '').trim().slice(0, MAX_TEXTO) || '[mensaje vacío]';
+    const nombrePerfil = (nombres[waId] || '').trim();
+    const nombre = nombrePerfil || 'WhatsApp ' + telefono;
     let leadId = await buscarLead(db, telefono);
-    if (!leadId) {
-      const nombre = (nombres[waId] || '').trim() || 'WhatsApp ' + telefono;
-      leadId = await crearLead(db, { nombre, telefono, texto });
-    }
-    await registrarActividad(db, leadId, texto);
+    const nuevo = !leadId;
+    if (nuevo) leadId = await crearLead(db, { nombre, telefono, texto });
+    await registrarActividad(db, leadId, 'Mensaje recibido por WhatsApp: ' + texto);
     await enlazarMensaje(db, m.id, leadId);
+    datos = { leadId, waId, telefono, nombre, nombrePerfil, texto, nuevo };
   } catch (err) {
     // Si falla después de marcarlo, se libera para que el reintento de Meta lo procese.
     await rest(db, 'whatsapp_mensajes?wamid=eq.' + encodeURIComponent(m.id), { method: 'DELETE' }).catch(() => {});
     throw err;
   }
+
+  // El mensaje ya quedó guardado: desde aquí nada provoca reintentos.
+  let reciente = true;
+  try {
+    reciente = await escribioHacePoco(db, waId, m.id);
+  } catch (err) {
+    console.error('No se pudo revisar la conversación previa', err);
+  }
+  if (!reciente) await alEmpezarConversacion(db, datos);
 }
 
 module.exports = async function handler(req, res) {
