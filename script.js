@@ -14,7 +14,7 @@
 
   // Formulario de contacto.
   var CONTACT_EMAIL = 'contacto@hitozero.cl';
-  var WHATSAPP_NUMBER = ''; // formato internacional sin signos, ej.: '56912345678'
+  var WHATSAPP_NUMBER = '56921890707'; // +56 9 2189 0707, formato internacional sin signos
   var INSTAGRAM_URL = ''; // el enlace a Instagram ya está fijo en index.html   // ej.: 'https://www.instagram.com/hitozero'
   // Origen de la visita (UTM). Se guarda 30 días en el navegador para que el lead
   // conserve la campaña aunque la persona vuelva otro día a completar el formulario.
@@ -101,7 +101,24 @@
     wa.className = 'wa-float';
     wa.href = 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent('Hola, quiero agendar una consultoría gratuita.');
     wa.target = '_blank'; wa.rel = 'noopener';
-    wa.textContent = 'Escríbenos por WhatsApp';
+    wa.setAttribute('aria-label', 'Escríbenos por WhatsApp');
+    wa.innerHTML = '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 3C8.8 3 3 8.7 3 15.8c0 2.5.7 4.9 2 7L3 29l6.4-2c2 1.1 4.3 1.7 6.6 1.7 7.2 0 13-5.7 13-12.8S23.2 3 16 3zm0 23.4c-2.1 0-4.1-.6-5.9-1.7l-.4-.3-3.8 1.2 1.2-3.7-.3-.4c-1.2-1.8-1.8-3.8-1.8-5.9C5 9.9 9.9 5.2 16 5.2s11 4.7 11 10.6-4.9 10.6-11 10.6zm6-7.9c-.3-.2-2-1-2.3-1.1-.3-.1-.5-.2-.8.2-.2.3-.9 1.1-1.1 1.3-.2.2-.4.3-.7.1-.3-.2-1.4-.5-2.7-1.7-1-.9-1.7-2-1.9-2.3-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6l-1.1-2.6c-.3-.7-.6-.6-.8-.6h-.7c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.4c.2.2 2.4 3.6 5.8 5 .8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 2-.8 2.2-1.6.3-.8.3-1.4.2-1.6-.1-.1-.3-.2-.6-.4z"/></svg><span>Escríbenos por WhatsApp</span>';
+    // Registro del clic (no bloquea la apertura de WhatsApp).
+    wa.addEventListener('click', function () {
+      var datos = JSON.stringify({
+        tipo: 'whatsapp_click',
+        pagina: window.location.pathname + window.location.hash,
+        referencia: document.referrer || '',
+        utm: leerUtm()
+      });
+      try {
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/evento', new Blob([datos], { type: 'application/json' }));
+        } else {
+          fetch('/api/evento', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: datos, keepalive: true });
+        }
+      } catch (e) {}
+    });
     document.body.appendChild(wa);
   }
   var social = document.getElementById('social');
