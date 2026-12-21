@@ -123,7 +123,9 @@ textarea{resize:vertical}
 
 @media (max-width:1000px){
   .filtros-embudo{grid-template-columns:1fr 1fr}
-  .top-nav{margin-left:8px}
+  .top{flex-wrap:wrap}
+  .top-nav{order:3;width:100%;margin:0;overflow-x:auto}
+  .top-nav a{white-space:nowrap}
   .filtros{grid-template-columns:1fr 1fr}
   .filtros label:first-child{grid-column:span 2}
   .ficha{grid-template-columns:1fr}

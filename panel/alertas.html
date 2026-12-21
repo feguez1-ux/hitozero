@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Alertas · Hito Zero</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/panel.css?v=7">
+  <link rel="stylesheet" href="/panel/resumen.css?v=2">
+  <link rel="stylesheet" href="/panel/alertas.css?v=1">
+</head>
+<body>
+  <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
+
+  <div id="vista-alertas" hidden>
+    <header class="top">
+      <a href="/panel/#/" class="top-brand"><img src="/assets/logo-hitozero.png" alt="Hito Zero"><span>Leads</span></a>
+      <nav class="top-nav" aria-label="Secciones">
+        <a href="/panel/resumen.html">Resumen</a>
+        <a href="/panel/alertas.html" class="activo" aria-current="page">Alertas</a>
+        <a href="/panel/#/">Listado</a>
+        <a href="/panel/#/embudo">Embudo</a>
+        <a href="/panel/documentos.html">Documentos</a>
+        <a href="/panel/#/asistente">Asistente</a>
+      </nav>
+      <div class="top-user"><span id="usuario"></span><button type="button" id="btn-salir" class="btn-link">Salir</button></div>
+    </header>
+
+    <main class="wrap">
+      <div class="rs-cabecera">
+        <div>
+          <h1>Alertas</h1>
+          <p class="sub" id="al-resumen">Cargando…</p>
+        </div>
+        <button type="button" class="btn-link" id="btn-actualizar">Actualizar</button>
+      </div>
+      <p class="msg" id="al-msg" role="status"></p>
+
+      <div id="grupos" class="al-grupos"></div>
+
+      <details class="card al-pospuestas" id="pospuestas" hidden>
+        <summary id="pospuestas-titulo"></summary>
+        <ul class="lista" id="lista-pospuestas"></ul>
+      </details>
+
+      <section class="card">
+        <h2>Cuándo avisarte</h2>
+        <form id="form-config" class="al-config">
+          <label>Lead nuevo sin contactar después de (horas)
+            <input type="number" name="horas_sin_contactar" min="1" max="720" step="1" required>
+          </label>
+          <label>Cotización sin respuesta después de (días)
+            <input type="number" name="dias_cotizacion" min="1" max="90" step="1" required>
+          </label>
+          <label>Reuniones que ocurren en las próximas (horas)
+            <input type="number" name="horas_reunion" min="1" max="168" step="1" required>
+          </label>
+          <label class="check al-correo"><input type="checkbox" name="correo_diario"> Recibir un correo con los pendientes, de lunes a viernes a las 8:30 (si no hay pendientes, no llega)</label>
+          <div class="acciones">
+            <button type="submit" class="btn btn-sm" disabled>Guardar</button>
+            <span class="msg" id="config-msg" role="status"></span>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script src="/panel/vendor/supabase-2.120.1.js"></script>
+  <script src="/panel/aviso-alertas.js?v=1"></script>
+  <script src="/panel/alertas.js?v=1"></script>
+</body>
+</html>
