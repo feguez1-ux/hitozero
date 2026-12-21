@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=2">
+  <link rel="stylesheet" href="/panel/panel.css?v=3">
 </head>
 <body>
   <!-- Ingreso -->
@@ -49,7 +49,7 @@
         <label>Hasta<input type="date" name="hasta"></label>
         <button type="reset" class="btn-link">Limpiar</button>
       </form>
-      <p class="resumen" id="resumen" role="status"></p>
+      <div class="barra"><p class="resumen" id="resumen" role="status"></p><a href="#/nuevo" class="btn btn-sm">+ Nuevo lead</a></div>
       <div class="tabla-wrap">
         <table class="tabla">
           <thead>
@@ -67,7 +67,7 @@
         <label>Origen<select name="origen"><option value="">Todos</option></select></label>
         <label class="check"><input type="checkbox" name="cerrados"> Mostrar ganados y perdidos de más de 90 días</label>
       </form>
-      <p class="resumen" id="resumen-embudo" role="status"></p>
+      <div class="barra"><p class="resumen" id="resumen-embudo" role="status"></p><a href="#/nuevo" class="btn btn-sm">+ Nuevo lead</a></div>
       <div class="kanban" id="kanban"></div>
     </main>
 
@@ -130,7 +130,7 @@
           <dl class="utm" id="ficha-utm"></dl>
         </section>
 
-        <aside class="lateral">
+        <aside class="lateral" id="ficha-lateral">
           <section class="card">
             <h2>Registrar seguimiento</h2>
             <form id="form-actividad" class="stack" novalidate>
@@ -172,6 +172,6 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/panel.js?v=2"></script>
+  <script src="/panel/panel.js?v=3"></script>
 </body>
 </html>

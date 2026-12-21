@@ -87,6 +87,13 @@ textarea{resize:vertical}
 .timeline li:last-child{padding-bottom:0}
 .timeline p{margin:2px 0 0;white-space:pre-wrap}
 
+/* Barra con resumen y botón */
+.barra{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 2px 10px}
+.barra .resumen{margin:0}
+.ficha.sola{grid-template-columns:minmax(0,900px)}
+.duplicados{margin:10px 0 0;padding:10px 14px;border:1px solid #f3c98b;background:#fff8ec;border-radius:10px;font-size:13.5px}
+.duplicados ul{margin:6px 0 0;padding-left:18px}
+
 /* Navegación */
 .top-nav{display:flex;gap:6px;margin-right:auto;margin-left:24px}
 .top-nav a{color:#dbe5f3;text-decoration:none;font-weight:600;font-size:14px;padding:6px 12px;border-radius:999px}

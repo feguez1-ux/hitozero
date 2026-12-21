@@ -33,6 +33,8 @@
 
   var usuario = null;     // usuario autenticado y administrador
   var leadActual = null;  // lead abierto en la ficha
+  var modoNuevo = false;  // la ficha está en modo alta de lead (Paso 3.5)
+  var duplicadoConfirmado = false;
 
   // ---------- Utilidades ----------
   var $ = function (id) { return document.getElementById(id); };
@@ -152,6 +154,7 @@
     if (!usuario) return;
     var m = location.hash.match(/^#\/lead\/([0-9a-f-]{36})$/i);
     if (m) { mostrar('ficha'); cargarFicha(m[1]); }
+    else if (location.hash === '#/nuevo') { mostrar('ficha'); prepararNuevo(); }
     else if (location.hash === '#/embudo') { mostrar('embudo'); cargarEmbudo(); }
     else { mostrar('lista'); cargarLista(); }
   }
@@ -246,9 +249,69 @@
     $('campo-motivo').hidden = formLead.estado.value !== 'perdido';
   }
   formLead.estado.addEventListener('change', actualizarMotivo);
+  ['correo', 'telefono'].forEach(function (c) {
+    formLead[c].addEventListener('input', function () {
+      if (!modoNuevo || !duplicadoConfirmado) return;
+      duplicadoConfirmado = false;
+      var dup = $('duplicados');
+      if (dup) dup.remove();
+      formLead.querySelector('button[type="submit"]').textContent = 'Crear lead';
+    });
+  });
+
+  function modoFicha(nuevo) {
+    modoNuevo = nuevo;
+    duplicadoConfirmado = false;
+    $('ficha-lateral').hidden = nuevo;
+    document.querySelector('#vista-ficha .ficha').classList.toggle('sola', nuevo);
+    formLead.querySelector('button[type="submit"]').textContent = nuevo ? 'Crear lead' : 'Guardar cambios';
+    var dup = $('duplicados');
+    if (dup) dup.remove();
+  }
+
+  function prepararNuevo() {
+    leadActual = null;
+    modoFicha(true);
+    formLead.reset();
+    $('ficha-titulo').textContent = 'Nuevo lead';
+    var b = $('ficha-estado');
+    b.className = 'badge e-nuevo';
+    b.textContent = 'Nuevo';
+    $('ficha-sub').textContent = 'Para referidos y contactos directos. Obligatorio: nombre y al menos teléfono o correo.';
+    $('ficha-utm').textContent = '';
+    formLead.estado.value = 'nuevo';
+    formLead.origen.value = 'referido';
+    formLead.tamano_empresa.value = '';
+    actualizarMotivo();
+    mensaje('lead-msg', '');
+    formLead.nombre.focus();
+  }
+
+  // Busca leads existentes con el mismo correo o teléfono.
+  async function buscarDuplicados(correo, telefono) {
+    var encontrados = {};
+    var consultas = [];
+    if (correo) consultas.push(db.from('leads').select('id,nombre,empresa,estado').ilike('correo', correo.replace(/[%_\\]/g, '\\$&')).limit(5));
+    if (telefono) consultas.push(db.from('leads').select('id,nombre,empresa,estado').eq('telefono', telefono).limit(5));
+    var rs = await Promise.all(consultas);
+    rs.forEach(function (r) { (r.data || []).forEach(function (l) { encontrados[l.id] = l; }); });
+    return Object.keys(encontrados).map(function (k) { return encontrados[k]; });
+  }
+
+  function mostrarDuplicados(lista) {
+    var dup = el('div', { class: 'duplicados', id: 'duplicados', role: 'alert' }, [
+      el('strong', { text: 'Ya existe un lead con el mismo correo o teléfono:' }),
+      el('ul', null, lista.map(function (l) {
+        return el('li', null, [el('a', { href: '#/lead/' + l.id, text: l.nombre + (l.empresa ? ' · ' + l.empresa : '') }), ' (' + etiqueta(ESTADOS, l.estado) + ')']);
+      })),
+      el('div', { class: 'muted', text: 'Abre el existente para actualizarlo, o presiona otra vez para crearlo de todas formas.' })
+    ]);
+    formLead.querySelector('.acciones').before(dup);
+  }
 
   async function cargarFicha(id) {
     leadActual = null;
+    modoFicha(false);
     $('ficha-titulo').textContent = 'Cargando…';
     $('ficha-sub').textContent = '';
     $('ficha-estado').textContent = '';
@@ -286,7 +349,7 @@
 
   formLead.addEventListener('submit', async function (e) {
     e.preventDefault();
-    if (!leadActual) return;
+    if (!leadActual && !modoNuevo) return;
     var datos = {};
     CAMPOS_LEAD.forEach(function (c) {
       var v = formLead[c].value.trim();
@@ -300,6 +363,27 @@
     if (datos.estado !== 'perdido') datos.motivo_perdida = null;
     var boton = formLead.querySelector('button[type="submit"]');
     boton.disabled = true;
+    if (modoNuevo) {
+      if (!duplicadoConfirmado) {
+        mensaje('lead-msg', 'Revisando duplicados…');
+        var dups = await buscarDuplicados(datos.correo, datos.telefono);
+        if (dups.length) {
+          duplicadoConfirmado = true;
+          if (!$('duplicados')) mostrarDuplicados(dups);
+          boton.textContent = 'Crear de todas formas';
+          boton.disabled = false;
+          mensaje('lead-msg', '');
+          return;
+        }
+      }
+      mensaje('lead-msg', 'Creando…');
+      datos.responsable = usuario.id;
+      var nuevo = await db.from('leads').insert(datos).select('id').single();
+      boton.disabled = false;
+      if (nuevo.error) { mensaje('lead-msg', textoError(nuevo.error), 'error'); return; }
+      location.hash = '#/lead/' + nuevo.data.id;
+      return;
+    }
     mensaje('lead-msg', 'Guardando…');
     var r = await db.from('leads').update(datos).eq('id', leadActual.id).select('*').single();
     boton.disabled = false;
