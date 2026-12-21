@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=4">
+  <link rel="stylesheet" href="/panel/panel.css?v=5">
 </head>
 <body>
   <!-- Ingreso -->
@@ -103,6 +103,21 @@
             </div>
           </form>
           <p class="muted">Al llegar al tope, la asistente se apaga sola y te avisa por correo. Además, la consola de Claude tiene un límite mensual de US$20.</p>
+        </section>
+        <section class="card">
+          <div class="ficha-head">
+            <h2>Probar la asistente</h2>
+            <button type="button" class="btn-link" id="sim-reiniciar">Nueva conversación</button>
+          </div>
+          <p class="sub">Escribe como si fueras un cliente. Es una simulación: no se envía nada por WhatsApp, no se agenda ni se guardan datos (los horarios sí salen de tu calendario real). Funciona aunque la asistente esté apagada. Cada mensaje cuesta lo mismo que una respuesta real.</p>
+          <div class="chat" id="sim-chat" aria-live="polite"></div>
+          <form id="form-simular" class="stack" novalidate>
+            <label>Mensaje del cliente<textarea name="texto" rows="2" maxlength="2000" placeholder="Ej.: Hola, quiero mejorar mi área comercial"></textarea></label>
+            <div class="acciones">
+              <button type="submit" class="btn btn-sm">Enviar</button>
+              <span class="msg" id="sim-msg" role="status"></span>
+            </div>
+          </form>
         </section>
         <aside class="lateral">
           <section class="card">
@@ -233,6 +248,6 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/panel.js?v=4"></script>
+  <script src="/panel/panel.js?v=5"></script>
 </body>
 </html>

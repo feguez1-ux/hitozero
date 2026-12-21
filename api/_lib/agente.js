@@ -312,6 +312,76 @@ async function ejecutar(nombre, entrada, c) {
   }
 }
 
+// --- Conversación con Claude ----------------------------------------------------------------
+// Bucle de herramientas. ejecutarHerramienta(nombre, entrada) devuelve el texto del resultado.
+// Devuelve { respuesta, herramientas: [{nombre, entrada, salida}], costo }.
+async function conversar({ db, config, lead, reunion, mensajes, ejecutarHerramienta, leadId }) {
+  const client = new Anthropic();
+  const modelo = config.modelo;
+  const herramientas = [];
+  let respuesta = '';
+  let total = 0;
+  // El system se arma una sola vez: si cambia entre vueltas (hora, datos del cliente recién
+  // guardados), la API rechaza los bloques de razonamiento de la vuelta anterior.
+  const sistema = [
+    { type: 'text', text: INSTRUCCIONES, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: contexto(lead, reunion) },
+  ];
+
+  for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
+    const r = await client.beta.messages.create({
+      model: modelo,
+      max_tokens: 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low' },
+      system: sistema,
+      tools: HERRAMIENTAS,
+      messages: mensajes,
+    });
+
+    const u = r.usage || {};
+    const c$ = costo(modelo, u);
+    total += c$;
+    await pedir(db, 'agente_uso', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        lead_id: leadId || null, modelo: r.model || modelo,
+        input_tokens: u.input_tokens || 0, output_tokens: u.output_tokens || 0,
+        cache_read: u.cache_read_input_tokens || 0, cache_write: u.cache_creation_input_tokens || 0,
+        costo_usd: c$.toFixed(5),
+      }),
+    }).catch((e) => console.error('agente_uso', e.message));
+
+    const texto = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    if (r.stop_reason === 'refusal') break;
+    if (r.stop_reason !== 'tool_use') {
+      respuesta = texto;
+      break;
+    }
+
+    mensajes.push({ role: 'assistant', content: r.content });
+    const resultados = [];
+    for (const b of r.content) {
+      if (b.type !== 'tool_use') continue;
+      let salida;
+      let error = false;
+      try {
+        salida = await ejecutarHerramienta(b.name, b.input || {});
+      } catch (err) {
+        console.error('Herramienta ' + b.name, err);
+        salida = 'Error al ejecutar ' + b.name + ': ' + err.message.slice(0, 300);
+        error = true;
+      }
+      herramientas.push({ nombre: b.name, entrada: b.input || {}, salida: String(salida).slice(0, 1500) });
+      resultados.push({ type: 'tool_result', tool_use_id: b.id, content: String(salida), is_error: error });
+    }
+    mensajes.push({ role: 'user', content: resultados });
+  }
+  return { respuesta, herramientas, costo: total };
+}
+
 // --- Bucle principal --------------------------------------------------------------------
 // Devuelve true si el agente se hizo cargo (respondió o decidió no responder);
 // false si no está disponible (sin llave, apagado o pausado en este lead).
@@ -342,65 +412,8 @@ async function responder(db, leadId, waId) {
   if (!mensajes.length || mensajes[mensajes.length - 1].role !== 'user') return true; // nada nuevo que responder
 
   const reunion = await proximaReunion(db, leadId);
-  const client = new Anthropic();
   const c = { db, lead, config, derivado: false };
-  const modelo = config.modelo;
-  let respuesta = '';
-  // El system se arma una sola vez: si cambia entre vueltas (hora, datos del cliente recién
-  // guardados), la API rechaza los bloques de razonamiento de la vuelta anterior.
-  const sistema = [
-    { type: 'text', text: INSTRUCCIONES, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: contexto(lead, reunion) },
-  ];
-
-  for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
-    const r = await client.beta.messages.create({
-      model: modelo,
-      max_tokens: 4000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'low' },
-      system: sistema,
-      tools: HERRAMIENTAS,
-      messages: mensajes,
-    });
-
-    const u = r.usage || {};
-    await pedir(db, 'agente_uso', {
-      method: 'POST',
-      headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({
-        lead_id: leadId, modelo: r.model || modelo,
-        input_tokens: u.input_tokens || 0, output_tokens: u.output_tokens || 0,
-        cache_read: u.cache_read_input_tokens || 0, cache_write: u.cache_creation_input_tokens || 0,
-        costo_usd: costo(modelo, u).toFixed(5),
-      }),
-    }).catch((e) => console.error('agente_uso', e.message));
-
-    const texto = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-    if (r.stop_reason === 'refusal') break;
-    if (r.stop_reason !== 'tool_use') {
-      respuesta = texto;
-      break;
-    }
-
-    mensajes.push({ role: 'assistant', content: r.content });
-    const resultados = [];
-    for (const b of r.content) {
-      if (b.type !== 'tool_use') continue;
-      let salida;
-      let error = false;
-      try {
-        salida = await ejecutar(b.name, b.input || {}, c);
-      } catch (err) {
-        console.error('Herramienta ' + b.name, err);
-        salida = 'Error al ejecutar ' + b.name + ': ' + err.message.slice(0, 300);
-        error = true;
-      }
-      resultados.push({ type: 'tool_result', tool_use_id: b.id, content: String(salida), is_error: error });
-    }
-    mensajes.push({ role: 'user', content: resultados });
-  }
+  let { respuesta } = await conversar({ db, config, lead, reunion, mensajes, ejecutarHerramienta: (n, e) => ejecutar(n, e, c), leadId });
 
   if (!respuesta) {
     // Sin respuesta útil: se deriva para que nadie quede sin atender.
@@ -416,4 +429,36 @@ async function responder(db, leadId, waId) {
   return true;
 }
 
-module.exports = { responder, armarMensajes, HERRAMIENTAS, costo };
+// --- Simulación (panel) ------------------------------------------------------------------
+// Prueba la asistente sin WhatsApp: consulta el calendario real (solo lectura) pero no agenda,
+// no cancela, no guarda datos ni envía correos. Funciona aunque la asistente esté apagada.
+async function simular(db, historial) {
+  if (!process.env.ANTHROPIC_API_KEY) throw new Error('Falta ANTHROPIC_API_KEY');
+  const config = await configuracion(db);
+  const mensajes = armarMensajes(historial);
+  if (!mensajes.length || mensajes[mensajes.length - 1].role !== 'user') throw new Error('El último mensaje debe ser del cliente.');
+  const lead = { nombre: 'Cliente de prueba', estado: 'nuevo' };
+  const sim = async (nombre, entrada) => {
+    switch (nombre) {
+      case 'ver_horarios_disponibles':
+        return ejecutar(nombre, entrada, { db, lead, config });
+      case 'agendar_reunion':
+        return 'Reunión agendada (SIMULACIÓN, no se creó en el calendario) para ' + entrada.inicio +
+          '. Link de Meet: https://meet.google.com/simulacion-de-prueba';
+      case 'cancelar_reunion':
+        return 'Reunión cancelada (SIMULACIÓN).';
+      case 'confirmar_asistencia':
+        return 'Asistencia confirmada (SIMULACIÓN).';
+      case 'guardar_datos_cliente':
+        return 'Datos guardados (SIMULACIÓN).';
+      case 'derivar_a_felipe':
+        return 'Derivado a Felipe (SIMULACIÓN, no se envió correo). Despídete y no sigas la conversación.';
+      default:
+        return 'Herramienta desconocida.';
+    }
+  };
+  const r = await conversar({ db, config, lead, reunion: null, mensajes, ejecutarHerramienta: sim, leadId: null });
+  return { respuesta: r.respuesta || '(la asistente no generó respuesta)', herramientas: r.herramientas, costo: r.costo, modelo: config.modelo };
+}
+
+module.exports = { responder, simular, armarMensajes, HERRAMIENTAS, costo };
