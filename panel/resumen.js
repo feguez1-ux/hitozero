@@ -114,7 +114,8 @@
       db.from('agente_config').select('tope_mensual_usd,activo').maybeSingle(),
       db.from('suscripciones').select('*').order('estado').order('servicio'),
       db.from('cargos').select('*').order('fecha', { ascending: false }).limit(12),
-      db.from('reuniones').select('id', { count: 'exact', head: true }).eq('agendada_por', 'agente').gte('created_at', desdeIso)
+      db.from('reuniones').select('id', { count: 'exact', head: true }).eq('agendada_por', 'agente').gte('created_at', desdeIso),
+      db.from('eventos_web').select('created_at,nueva,dispositivo,referencia,utm_source,utm_medium').eq('tipo', 'visita').gte('created_at', desdeIso).limit(50000)
     ]);
     var fallo = consultas.filter(function (c) { return c.error; })[0];
     if (fallo) {
@@ -129,6 +130,7 @@
     pintarWhatsApp(consultas[2].data || [], consultas[3].count, consultas[8].count);
     pintarIA(consultas[4].data, consultas[5].data);
     pintarCostos(consultas[6].data || [], consultas[7].data || [], ahora);
+    pintarVisitas(consultas[9].data || [], leads, r, ahora);
     texto('rs-actualizado', 'Periodo: ' + r.etiqueta + ' · actualizado ' + fmtFechaHora.format(ahora));
   }
 
@@ -323,6 +325,59 @@
     });
   }
 
+  // Origen legible de una visita: campaña/UTM, sitio de referencia o directo.
+  function origenVisita(v) {
+    var s = (v.utm_source || '').toLowerCase();
+    if (!s && v.referencia) {
+      try { s = new URL(v.referencia).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { s = ''; }
+      if (s.indexOf('hitozero.cl') >= 0) s = '';
+    }
+    if (!s) return 'Directo';
+    if (s.indexOf('instagram') >= 0) return 'Instagram';
+    if (s.indexOf('facebook') >= 0 || s === 'fb' || s.indexOf('fb.') === 0 || s === 'l.facebook.com') return 'Facebook';
+    if (s.indexOf('google') >= 0) return 'Google';
+    if (s.indexOf('linkedin') >= 0 || s === 'lnkd.in') return 'LinkedIn';
+    if (s.indexOf('whatsapp') >= 0 || s === 'wa.me') return 'WhatsApp';
+    return s;
+  }
+
+  function pintarVisitas(visitas, leads, r, ahora) {
+    var nuevas = 0, movil = 0, porOrigen = {}, porDia = {};
+    visitas.forEach(function (v) {
+      if (v.nueva) nuevas++;
+      if (v.dispositivo === 'movil') movil++;
+      var o = origenVisita(v);
+      porOrigen[o] = (porOrigen[o] || 0) + 1;
+      var d = ymd(new Date(v.created_at));
+      porDia[d] = (porDia[d] || 0) + 1;
+    });
+    var leadsWeb = leads.filter(function (l) { return l.origen === 'web' && new Date(l.created_at) >= r.desde; }).length;
+    texto('v-visitas', fmtNum.format(visitas.length));
+    texto('v-nuevas', fmtNum.format(nuevas));
+    texto('v-movil', pct(movil, visitas.length));
+    texto('v-conversion', visitas.length ? pct(leadsWeb, visitas.length) + ' (' + leadsWeb + ')' : '—');
+    barras($('v-origenes'), Object.keys(porOrigen).sort(function (a, b) { return porOrigen[b] - porOrigen[a]; }).slice(0, 6)
+      .map(function (o) { return { etiqueta: o, valor: porOrigen[o], texto: porOrigen[o] + ' · ' + pct(porOrigen[o], visitas.length) }; }),
+      'Aún no hay visitas registradas en el periodo.');
+
+    // Columnas por día (hasta 30 días): una barra por día, mismo color.
+    var cont = vaciar($('v-dias'));
+    var dias = Math.min(30, Math.max(1, Math.ceil((ahora - r.desde) / DIA)));
+    var serie = [];
+    for (var i = dias - 1; i >= 0; i--) {
+      var f = new Date(ahora - i * DIA), k = ymd(f);
+      serie.push({ k: k, n: porDia[k] || 0, f: f });
+    }
+    var max = Math.max.apply(null, serie.map(function (x) { return x.n; })) || 1;
+    var fmtCorto = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, day: 'numeric', month: 'short' });
+    serie.forEach(function (x) {
+      cont.appendChild(el('div', { class: 'dia', role: 'listitem', title: fmtCorto.format(x.f) + ': ' + x.n + ' visitas', 'aria-label': fmtCorto.format(x.f) + ': ' + x.n + ' visitas' }, [
+        el('span', { class: 'dia-barra', style: 'height:' + (x.n ? Math.max(4, Math.round((x.n / max) * 100)) : 0) + '%' })
+      ]));
+    });
+    cont.appendChild(el('p', { class: 'kpi-nota dias-pie', text: fmtCorto.format(serie[0].f) + ' – ' + fmtCorto.format(serie[serie.length - 1].f) + ' · máximo ' + max + ' en un día' }));
+  }
+
   // ---------- Sesión ----------
   async function iniciar() {
     var s = await db.auth.getSession();
@@ -331,6 +386,8 @@
     var admin = await db.from('administradores').select('user_id').eq('user_id', session.user.id).maybeSingle();
     if (admin.error || !admin.data) { location.replace('/panel/'); return; }
     texto('usuario', session.user.email);
+    // Este navegador es de Felipe: el contador de visitas de la web no lo cuenta.
+    try { localStorage.setItem('hz_no_contar', '1'); } catch (e) {}
     $('cargando').hidden = true;
     $('vista-resumen').hidden = false;
     await cargar();
