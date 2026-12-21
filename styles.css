@@ -275,3 +275,5 @@ label.check a{color:var(--cyan)}
 .foot-links{margin-right:16px}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .opcional{font-weight:400;opacity:.7;font-size:.9em}
+.wa-float svg{flex:none}
+@media (max-width:640px){.wa-float{padding:14px;right:16px;bottom:16px}.wa-float span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
