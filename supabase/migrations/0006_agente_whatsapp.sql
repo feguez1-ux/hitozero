@@ -41,6 +41,7 @@ alter table public.reuniones
   add column duracion_min      smallint not null default 30 check (duracion_min between 10 and 240),
   add column google_event_id   text check (char_length(google_event_id) <= 200),
   add column meet_url          text check (char_length(meet_url) <= 300),
+  add column lugar             text check (char_length(lugar) <= 300),     -- presencial (solo Osorno)
   add column agendada_por      text not null default 'felipe' check (agendada_por in ('felipe', 'agente')),
   add column confirmada        boolean not null default false,
   add column recordatorio_24h  timestamptz,   -- cuándo se envió
