@@ -36,12 +36,31 @@
     return n;
   }
   function mensaje(id, t, tipo) { var m = $(id); m.textContent = t || ''; m.className = 'msg' + (tipo ? ' ' + tipo : ''); }
+  // El navegador no alcanzó a hablar con la base (internet, VPN, antivirus o extensión): no hay respuesta que leer.
+  function sinConexion(e) { return !e.code && /failed to fetch|networkerror|load failed|fetch failed/i.test(e.message || ''); }
   function textoError(e) {
+    if (sinConexion(e)) return 'No hubo conexión con la base de datos. Revisa tu internet y vuelve a intentarlo.';
     if (e.code === '42501' || e.status === 401 || e.status === 403) return 'Tu sesión no tiene permiso. Vuelve a ingresar.';
     if (e.code === '23514') return 'Hay un dato fuera de rango o demasiado largo.';
     if (e.code === 'PGRST116') return 'Ya no existe. Recarga la página.';
     return 'No se pudo completar: ' + (e.message || e);
   }
+  // Repite una operación si se cortó la conexión. Solo para cambios que se pueden repetir sin duplicar.
+  async function conReintento(operacion, alReintentar) {
+    var r = await operacion();
+    for (var i = 0; i < 2 && r.error && sinConexion(r.error); i++) {
+      alReintentar();
+      await new Promise(function (listo) { setTimeout(listo, i ? 3000 : 1000); });
+      r = await operacion();
+    }
+    return r;
+  }
+  // Respaldo en este navegador de lo escrito y aún no guardado.
+  var respaldo = {
+    leer: function (k) { try { return JSON.parse(localStorage.getItem('hz_mkt_' + k)); } catch (e) { return null; } },
+    guardar: function (k, v) { try { localStorage.setItem('hz_mkt_' + k, JSON.stringify(v)); } catch (e) {} },
+    borrar: function (k) { try { localStorage.removeItem('hz_mkt_' + k); } catch (e) {} }
+  };
   function hoy() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()); }
   function dia(f) { return fmtDia.format(new Date(f + 'T00:00:00Z')); }
   function iso(d) { return d.toISOString().slice(0, 10); }
@@ -178,6 +197,11 @@
     actual = p;
     mensaje('pieza-msg', '');
     pintarDetalle();
+    var pendiente = respaldo.leer('comentario_' + p.id);
+    if (pendiente != null && pendiente !== p.comentario) {
+      $('pieza-comentario').value = pendiente;
+      mensaje('pieza-msg', 'Recuperamos un comentario que no se había guardado. Presiona “Guardar comentario”.');
+    }
     if (!$('dlg-pieza').open) $('dlg-pieza').showModal();
     $('dlg-pieza').scrollTop = 0;
   }
@@ -195,6 +219,7 @@
     $('pieza-texto-caja').hidden = !p.texto;
     $('pieza-texto').textContent = p.texto;
     $('pieza-comentario').value = p.comentario;
+    $('pieza-comentario').readOnly = false;
 
     var cont = $('pieza-acciones');
     cont.textContent = '';
@@ -212,14 +237,27 @@
     if (p.estado === 'borrador' || p.estado === 'aprobada') boton('Descartar', 'btn-link btn-peligro', function () { cambiarEstado('descartada'); });
     if (p.estado === 'descartada') boton('Eliminar', 'btn-link btn-peligro', eliminar);
   }
+  $('pieza-comentario').addEventListener('input', function () { respaldo.guardar('comentario_' + actual.id, this.value); });
+  function bloquear(si) {
+    $('pieza-comentario').readOnly = si;
+    $('pieza-acciones').querySelectorAll('button').forEach(function (b) { b.disabled = si; });
+  }
   async function guardar(cambios, aviso) {
-    mensaje('pieza-msg', 'Guardando…');
     var id = actual.id;
-    var r = await db.from('marketing_piezas').update(cambios).eq('id', id).select().single();
-    if (r.error) { mensaje('pieza-msg', textoError(r.error), 'error'); return false; }
+    var enPantalla = function () { return actual && actual.id === id; };
+    mensaje('pieza-msg', 'Guardando…');
+    bloquear(true);
+    var r = await conReintento(function () {
+      return db.from('marketing_piezas').update(cambios).eq('id', id).select().single();
+    }, function () { if (enPantalla()) mensaje('pieza-msg', 'Se cortó la conexión. Reintentando…'); });
+    if (r.error) {
+      if (enPantalla()) { bloquear(false); mensaje('pieza-msg', textoError(r.error) + ' No se guardó, pero lo que escribiste sigue aquí.', 'error'); }
+      return false;
+    }
+    if ('comentario' in cambios) respaldo.borrar('comentario_' + id);
     piezas = piezas.map(function (x) { return x.id === id ? r.data : x; });
     repintar();
-    if (actual && actual.id === id) { actual = r.data; pintarDetalle(); mensaje('pieza-msg', aviso, 'ok'); }
+    if (enPantalla()) { actual = r.data; pintarDetalle(); mensaje('pieza-msg', aviso, 'ok'); }
     return true;
   }
   function cambiarEstado(estado) {
@@ -235,12 +273,16 @@
     $('dlg-pieza').close();
     repintar();
   }
+  function claveForm() { return 'edicion_' + (actual.id || 'nueva'); }
+  formPieza.addEventListener('input', function () { respaldo.guardar(claveForm(), Object.fromEntries(new FormData(formPieza))); });
   function editar() {
     if (actual.id) actual.comentario = $('pieza-comentario').value.trim();
     ['titulo', 'tipo', 'fecha', 'formato', 'pilar', 'objetivo', 'desarrollo', 'texto'].forEach(function (k) { formPieza[k].value = actual[k] || ''; });
+    var pendiente = respaldo.leer(claveForm());
+    if (pendiente) Object.keys(pendiente).forEach(function (k) { if (formPieza[k]) formPieza[k].value = pendiente[k]; });
     $('pieza-lectura').hidden = true;
     formPieza.hidden = false;
-    mensaje('pieza-msg', '');
+    mensaje('pieza-msg', pendiente ? 'Recuperamos cambios que no se habían guardado. Presiona “Guardar” para conservarlos o “Cancelar” para descartarlos.' : '');
     formPieza.titulo.focus();
   }
   $('btn-nueva').addEventListener('click', function () {
@@ -257,18 +299,20 @@
     ['titulo', 'formato', 'pilar', 'objetivo', 'desarrollo', 'texto'].forEach(function (k) { datos[k] = formPieza[k].value.trim(); });
     if (!datos.titulo) { mensaje('pieza-msg', 'Escribe un título.', 'error'); return; }
     var boton = formPieza.querySelector('[type=submit]');
+    var clave = claveForm();
     boton.disabled = true;
     if (actual.id) {
       datos.comentario = actual.comentario;
-      await guardar(datos, 'Cambios guardados.');
+      if (await guardar(datos, 'Cambios guardados.')) respaldo.borrar(clave);
     } else {
       var r = await db.from('marketing_piezas').insert(datos).select().single();
       if (r.error) mensaje('pieza-msg', textoError(r.error), 'error');
-      else { piezas.push(r.data); actual = r.data; repintar(); pintarDetalle(); mensaje('pieza-msg', 'Pieza creada.', 'ok'); }
+      else { respaldo.borrar(clave); piezas.push(r.data); actual = r.data; repintar(); pintarDetalle(); mensaje('pieza-msg', 'Pieza creada.', 'ok'); }
     }
     boton.disabled = false;
   });
   $('btn-cancelar-edicion').addEventListener('click', function () {
+    respaldo.borrar(claveForm());
     if (actual.id) { pintarDetalle(); mensaje('pieza-msg', ''); } else $('dlg-pieza').close();
   });
   $('pieza-cerrar').addEventListener('click', function () { $('dlg-pieza').close(); });
