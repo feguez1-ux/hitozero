@@ -10,8 +10,8 @@
 //
 // Variables de entorno:
 //   CRON_SECRET                    (obligatoria) mismo valor guardado en Supabase Vault como "cron_secret".
-//   WHATSAPP_PLANTILLA_24H         (opcional) por defecto recordatorio_reunion_24h  ({{1}} nombre, {{2}} fecha)
-//   WHATSAPP_PLANTILLA_15M         (opcional) por defecto recordatorio_reunion_15m  ({{1}} nombre, {{2}} link o lugar)
+//   WHATSAPP_PLANTILLA_24H         (opcional) por defecto recordatorio_experto_24h  ({{1}} nombre, {{2}} fecha)
+//   WHATSAPP_PLANTILLA_15M         (opcional) por defecto recordatorio_experto_15m  ({{1}} nombre, {{2}} link o lugar)
 //   WHATSAPP_PLANTILLA_IDIOMA      (opcional) por defecto es
 //   más las de WhatsApp y Supabase que usa api/whatsapp.js.
 
