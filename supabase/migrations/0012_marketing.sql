@@ -124,7 +124,9 @@ Máximo 2 emojis por texto, y solo si aportan.
 Azul marino #061443, azul #0055FF y celeste #00DFF5 sobre fondos blancos o muy claros. Títulos en Montserrat, textos en Inter. Estilo limpio, con espacio y una idea por lámina.
 
 # Llamado a la acción
-Principal: agendar el diagnóstico gratuito, por mensaje directo en @hitozero_ia, por WhatsApp o en hitozero.cl. Uno solo por pieza.$skill$),
+Uno solo por pieza, según su objetivo:
+- Dar a conocer la cuenta: seguir a @hitozero_ia, compartir, guardar o comentar.
+- Generar clientes: agendar el diagnóstico gratuito, por mensaje directo, por WhatsApp o en hitozero.cl.$skill$),
 
 ('Publicaciones de Instagram', 'Cómo se arma un carrusel o una imagen con su texto.',
  '{publicacion}', 20,
@@ -165,7 +167,7 @@ El texto de la publicación es breve: 150 a 400 caracteres más 3 a 5 hashtags.$
 ('Campañas', 'Cómo se propone una campaña: objetivo, público, mensaje, canal y medición.',
  '{campana}', 40,
 $skill$# Marco: objetivo, público, mensaje, canal y medición
-1. Objetivo: uno solo, medible y con plazo. Para esta etapa, conversaciones y diagnósticos agendados valen más que seguidores.
+1. Objetivo: uno solo, medible y con plazo. Puede ser dar a conocer la cuenta y sumar seguidores del público correcto, o agendar diagnósticos, que es el resultado de negocio. No garantices cifras.
 2. Público: cargo, tipo de empresa, zona y dolor principal. En qué etapa está: no conoce el problema, busca soluciones o está listo para conversar.
 3. Mensaje: idea central en una frase y 3 mensajes de apoyo. Por qué me importa, cuál es la solución, por qué Hito Zero, qué hago ahora.
 4. Canal: Instagram orgánico primero. Anuncios solo si ya hay contenido publicado que respalde el perfil.
@@ -188,7 +190,7 @@ Un plan que una sola persona pueda cumplir con apoyo del agente. Menos acciones,
 
 # Desarrollo que debes entregar
 1. Punto de partida: qué se sabe y qué falta saber. Los supuestos se marcan como supuestos.
-2. Objetivo de 90 días y metas por mes. Las metas numéricas son propuestas por validar.
+2. Objetivos de 90 días: dar a conocer la cuenta y sumar seguidores del público correcto, y convertir esa atención en diagnósticos agendados. Metas por mes. Las metas numéricas son propuestas por validar.
 3. Público prioritario: elige 1 o 2 segmentos para comenzar y explica por qué.
 4. Posicionamiento y mensajes: idea central y mensaje por segmento.
 5. Pilares de contenido con el porcentaje de publicaciones de cada uno.
@@ -199,6 +201,7 @@ Un plan que una sola persona pueda cumplir con apoyo del agente. Menos acciones,
 10. Riesgos y próximos 5 pasos.
 
 # Criterios
+- Para crecer: reels para quienes no conocen la cuenta, colaboraciones con otras cuentas y contenido para guardar y compartir. Nunca comprar seguidores.
 - Deja libre cerca del 20% del calendario para temas de actualidad.
 - Reutiliza: un carrusel puede convertirse en un reel y en historias.
 - Primero 9 a 12 publicaciones que den respaldo al perfil, después anuncios.$skill$);
