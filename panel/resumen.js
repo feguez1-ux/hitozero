@@ -1,0 +1,410 @@
+// Resumen del negocio (hitozero.cl/panel/resumen.html) · Fase 8.
+// Página aparte del panel: usa la misma sesión de Supabase (mismo origen) y el
+// mismo control de acceso (RLS: solo administradores). Si no hay sesión, vuelve
+// al ingreso del panel.
+(function () {
+  'use strict';
+
+  var SUPABASE_URL = 'https://oyrveduzpclurohzqfsp.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_oZMUcBuuPNbNmFetXhnsKw_rrSyWz8q';
+  var TZ = 'America/Santiago';
+  var DIA = 86400000;
+
+  var ESTADOS = [
+    ['nuevo', 'Nuevo'], ['contactado', 'Contactado'], ['reunion_agendada', 'Reunión agendada'],
+    ['diagnostico', 'Diagnóstico'], ['propuesta', 'Propuesta'], ['negociacion', 'Negociación'],
+    ['ganado', 'Ganado'], ['perdido', 'Perdido']
+  ];
+  var ABIERTOS = ['nuevo', 'contactado', 'reunion_agendada', 'diagnostico', 'propuesta', 'negociacion'];
+  var ORIGENES = {
+    web: 'Web', whatsapp: 'WhatsApp', meta_lead_ads: 'Meta Lead Ads',
+    referido: 'Referido', contacto_directo: 'Contacto directo', otro: 'Otro'
+  };
+  var MODALIDADES = { mensual: 'Mensual', anual: 'Anual', por_uso: 'Por uso', gratis: 'Gratis' };
+  var ESTADOS_SUS = { activa: 'Activa', prueba: 'En prueba', pausada: 'Pausada', cancelada: 'Cancelada' };
+  var ESTADOS_CARGO = { pagado: 'Pagado', rechazado: 'Rechazado', reembolsado: 'Reembolsado' };
+
+  var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true }
+  });
+
+  // ---------- Utilidades ----------
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, attrs, hijos) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k === 'class') n.className = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    });
+    (hijos || []).forEach(function (h) { if (h != null) n.appendChild(typeof h === 'string' ? document.createTextNode(h) : h); });
+    return n;
+  }
+  function texto(id, t) { $(id).textContent = t; }
+  function vaciar(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+  var etiquetaEstado = function (v) {
+    for (var i = 0; i < ESTADOS.length; i++) if (ESTADOS[i][0] === v) return ESTADOS[i][1];
+    return v;
+  };
+  var fmtPesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
+  var fmtUsd = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var fmtNum = new Intl.NumberFormat('es-CL');
+  var fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+  var fmtDiaHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  var fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, dateStyle: 'medium' });
+  var fmtFechaHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' });
+  function dinero(monto, moneda) {
+    if (monto == null) return 'Por confirmar';
+    return moneda === 'USD' ? fmtUsd.format(monto) : fmtPesos.format(monto);
+  }
+  function ymd(fecha) { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(fecha); }
+  function fechaSimple(s) {
+    if (!s) return '—';
+    var p = s.split('-');
+    return fmtFecha.format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], 12)));
+  }
+  function pct(a, b) { return b ? Math.round((a / b) * 100) + '%' : '—'; }
+  function tarjeta(marca, u4) {
+    if (!marca && !u4) return 'Sin tarjeta';
+    return (marca || 'Tarjeta') + (u4 ? ' ····' + u4 : '');
+  }
+
+  // Inicio del periodo elegido y del periodo anterior (para comparar).
+  function rango() {
+    var v = $('periodo').value, ahora = new Date();
+    if (v === 'mes') {
+      var hoy = ymd(ahora).split('-');
+      // Primer día del mes a las 00:00 en Santiago (aprox. vía UTC-3/-4: se toma el día completo).
+      var desde = new Date(Date.UTC(+hoy[0], +hoy[1] - 1, 1, 4));
+      var largo = ahora - desde;
+      return { desde: desde, previo: new Date(desde - largo), etiqueta: 'este mes' };
+    }
+    var dias = +v;
+    return { desde: new Date(ahora - dias * DIA), previo: new Date(ahora - 2 * dias * DIA), etiqueta: 'últimos ' + dias + ' días' };
+  }
+
+  // Barras horizontales simples: un solo color (magnitud), etiqueta y valor en texto.
+  function barras(cont, filas, vacio) {
+    vaciar(cont);
+    if (!filas.length) { cont.appendChild(el('p', { class: 'muted', text: vacio })); return; }
+    var max = Math.max.apply(null, filas.map(function (f) { return f.valor; })) || 1;
+    filas.forEach(function (f) {
+      var ancho = Math.max(f.valor ? 2 : 0, Math.round((f.valor / max) * 100));
+      cont.appendChild(el('div', { class: 'barra-fila', role: 'listitem', title: f.titulo || (f.etiqueta + ': ' + f.valor) }, [
+        el('span', { class: 'barra-etiqueta', text: f.etiqueta }),
+        el('span', { class: 'barra-pista' }, [el('span', { class: 'barra-valor' + (f.clase ? ' ' + f.clase : ''), style: 'width:' + ancho + '%' })]),
+        el('span', { class: 'barra-num', text: f.texto != null ? f.texto : fmtNum.format(f.valor) })
+      ]));
+    });
+  }
+
+  // ---------- Carga de datos ----------
+  async function cargar() {
+    var r = rango(), ahora = new Date();
+    texto('rs-error', '');
+    var desdeIso = r.desde.toISOString();
+
+    var consultas = await Promise.all([
+      db.from('leads').select('id,nombre,empresa,estado,origen,campana,utm_source,utm_campaign,monto_estimado,probabilidad,proxima_accion,fecha_proxima_accion,motivo_perdida,created_at'),
+      db.from('reuniones').select('id,fecha,tipo,estado,meet_url,lugar,agendada_por,created_at,leads(id,nombre,empresa)')
+        .gte('fecha', new Date(ahora - DIA).toISOString()).lte('fecha', new Date(+ahora + 8 * DIA).toISOString()).order('fecha'),
+      db.from('whatsapp_conversacion').select('lead_id,direccion,autor').gte('created_at', desdeIso).limit(10000),
+      db.from('eventos_web').select('id', { count: 'exact', head: true }).eq('tipo', 'whatsapp_click').gte('created_at', desdeIso),
+      db.rpc('agente_gasto_mes'),
+      db.from('agente_config').select('tope_mensual_usd,activo').maybeSingle(),
+      db.from('suscripciones').select('*').order('estado').order('servicio'),
+      db.from('cargos').select('*').order('fecha', { ascending: false }).limit(12),
+      db.from('reuniones').select('id', { count: 'exact', head: true }).eq('agendada_por', 'agente').gte('created_at', desdeIso),
+      db.from('eventos_web').select('created_at,nueva,dispositivo,referencia,utm_source,utm_medium').eq('tipo', 'visita').gte('created_at', desdeIso).limit(50000)
+    ]);
+    var fallo = consultas.filter(function (c) { return c.error; })[0];
+    if (fallo) {
+      texto('rs-error', 'No se pudieron cargar todos los datos: ' + fallo.error.message);
+    }
+    var leads = consultas[0].data || [];
+    var reuniones = consultas[1].data || [];
+
+    pintarLeads(leads, r, ahora);
+    pintarReuniones(reuniones, ahora);
+    pintarSeguimiento(leads, ahora);
+    pintarWhatsApp(consultas[2].data || [], consultas[3].count, consultas[8].count);
+    pintarIA(consultas[4].data, consultas[5].data);
+    pintarCostos(consultas[6].data || [], consultas[7].data || [], ahora);
+    pintarVisitas(consultas[9].data || [], leads, r, ahora);
+    texto('rs-actualizado', 'Periodo: ' + r.etiqueta + ' · actualizado ' + fmtFechaHora.format(ahora));
+  }
+
+  function pintarLeads(leads, r, ahora) {
+    var enPeriodo = leads.filter(function (l) { return new Date(l.created_at) >= r.desde; });
+    var previos = leads.filter(function (l) { var d = new Date(l.created_at); return d >= r.previo && d < r.desde; });
+    texto('k-leads', fmtNum.format(enPeriodo.length));
+    var dif = enPeriodo.length - previos.length;
+    texto('k-leads-nota', (dif === 0 ? 'Igual' : (dif > 0 ? '+' + dif : dif)) + ' vs periodo anterior · ' + fmtNum.format(leads.length) + ' en total');
+
+    // Cierre: ganados sobre leads cerrados (ganados + perdidos), todo el historial.
+    var ganados = leads.filter(function (l) { return l.estado === 'ganado'; });
+    var perdidos = leads.filter(function (l) { return l.estado === 'perdido'; });
+    texto('k-cierre', pct(ganados.length, ganados.length + perdidos.length));
+    texto('k-cierre-nota', ganados.length + ' ganados · ' + perdidos.length + ' perdidos');
+
+    var abiertos = leads.filter(function (l) { return ABIERTOS.indexOf(l.estado) >= 0; });
+    var total = 0, ponderado = 0;
+    abiertos.forEach(function (l) {
+      var m = +l.monto_estimado || 0;
+      total += m;
+      ponderado += m * ((l.probabilidad == null ? 0 : l.probabilidad) / 100);
+    });
+    texto('k-pipeline', fmtPesos.format(total));
+    texto('k-pipeline-nota', abiertos.length + ' abiertos · ponderado ' + fmtPesos.format(Math.round(ponderado)));
+
+    // Embudo por etapa (estado actual).
+    var filas = ABIERTOS.concat(['ganado']).map(function (e) {
+      var grupo = leads.filter(function (l) { return l.estado === e; });
+      var monto = grupo.reduce(function (s, l) { return s + (+l.monto_estimado || 0); }, 0);
+      return {
+        etiqueta: etiquetaEstado(e), valor: grupo.length, clase: e === 'ganado' ? 'b-ganado' : '',
+        texto: grupo.length + (monto ? ' · ' + fmtPesos.format(monto) : ''),
+        titulo: etiquetaEstado(e) + ': ' + grupo.length + ' leads, ' + fmtPesos.format(monto)
+      };
+    });
+    barras($('embudo'), filas, 'Aún no hay leads.');
+    var motivos = {};
+    perdidos.forEach(function (l) { var m = (l.motivo_perdida || 'Sin motivo').trim(); motivos[m] = (motivos[m] || 0) + 1; });
+    var top = Object.keys(motivos).sort(function (a, b) { return motivos[b] - motivos[a]; }).slice(0, 3);
+    texto('perdidas', perdidos.length ? 'Principales motivos de pérdida: ' + top.map(function (m) { return m + ' (' + motivos[m] + ')'; }).join(' · ') : '');
+
+    // Origen y campaña de los leads del periodo.
+    var porOrigen = {}, porCampana = {};
+    enPeriodo.forEach(function (l) {
+      porOrigen[l.origen] = (porOrigen[l.origen] || 0) + 1;
+      var c = l.campana || l.utm_campaign || (l.utm_source ? 'Sin campaña (' + l.utm_source + ')' : null);
+      if (c) porCampana[c] = (porCampana[c] || 0) + 1;
+    });
+    barras($('origenes'), Object.keys(porOrigen).sort(function (a, b) { return porOrigen[b] - porOrigen[a]; })
+      .map(function (o) { return { etiqueta: ORIGENES[o] || o, valor: porOrigen[o], texto: porOrigen[o] + ' · ' + pct(porOrigen[o], enPeriodo.length) }; }),
+      'Sin leads nuevos en el periodo.');
+    barras($('campanas'), Object.keys(porCampana).sort(function (a, b) { return porCampana[b] - porCampana[a]; }).slice(0, 6)
+      .map(function (c) { return { etiqueta: c, valor: porCampana[c] }; }),
+      'Ningún lead del periodo llegó con campaña o UTM.');
+  }
+
+  function itemReunion(re, conDia) {
+    var lead = re.leads;
+    var nombre = lead ? lead.nombre + (lead.empresa ? ' · ' + lead.empresa : '') : 'Lead';
+    var donde = re.meet_url
+      ? el('a', { href: re.meet_url, target: '_blank', rel: 'noopener', text: 'Abrir Meet' })
+      : el('span', { class: 'muted', text: re.lugar || (re.tipo === 'presencial' ? 'Presencial' : 'Online') });
+    return el('li', null, [
+      el('strong', { text: (conDia ? fmtDiaHora : fmtHora).format(new Date(re.fecha)) }), ' ',
+      lead ? el('a', { href: '/panel/#/lead/' + lead.id, text: nombre }) : nombre,
+      el('p', null, [donde, re.agendada_por === 'agente' ? el('span', { class: 'muted', text: ' · agendó la asistente' }) : null])
+    ]);
+  }
+
+  function pintarReuniones(reuniones, ahora) {
+    var hoy = ymd(ahora);
+    var activas = reuniones.filter(function (r) { return r.estado !== 'cancelada'; });
+    var deHoy = activas.filter(function (r) { return ymd(new Date(r.fecha)) === hoy; });
+    var proximas = activas.filter(function (r) { return ymd(new Date(r.fecha)) > hoy; });
+    texto('k-reuniones', fmtNum.format(deHoy.length));
+    var siguiente = deHoy.filter(function (r) { return new Date(r.fecha) >= ahora; })[0];
+    texto('k-reuniones-nota', siguiente ? 'Próxima a las ' + fmtHora.format(new Date(siguiente.fecha)) : proximas.length + ' en los próximos 7 días');
+    var lh = vaciar($('reuniones-hoy')), ls = vaciar($('reuniones-semana'));
+    if (!deHoy.length) lh.appendChild(el('li', { class: 'vacio', text: 'No tienes reuniones hoy.' }));
+    deHoy.forEach(function (r) { lh.appendChild(itemReunion(r, false)); });
+    if (!proximas.length) ls.appendChild(el('li', { class: 'vacio', text: 'Sin reuniones agendadas.' }));
+    proximas.forEach(function (r) { ls.appendChild(itemReunion(r, true)); });
+  }
+
+  function pintarSeguimiento(leads, ahora) {
+    var hoy = ymd(ahora);
+    var vencidas = leads.filter(function (l) {
+      return ABIERTOS.indexOf(l.estado) >= 0 && l.fecha_proxima_accion && l.fecha_proxima_accion <= hoy;
+    }).sort(function (a, b) { return a.fecha_proxima_accion < b.fecha_proxima_accion ? -1 : 1; });
+    var sinContactar = leads.filter(function (l) {
+      return l.estado === 'nuevo' && (ahora - new Date(l.created_at)) > DIA;
+    });
+    var lista = vaciar($('seguimiento'));
+    if (!vencidas.length && !sinContactar.length) {
+      lista.appendChild(el('li', { class: 'vacio', text: 'Todo al día.' }));
+      return;
+    }
+    vencidas.forEach(function (l) {
+      var atrasada = l.fecha_proxima_accion < hoy;
+      lista.appendChild(el('li', null, [
+        el('a', { href: '/panel/#/lead/' + l.id, text: l.nombre + (l.empresa ? ' · ' + l.empresa : '') }),
+        el('p', null, [
+          el('span', { class: atrasada ? 'vencida' : '', text: (atrasada ? 'Vencida ' : 'Hoy ') + fechaSimple(l.fecha_proxima_accion) }),
+          ' · ' + (l.proxima_accion || 'Sin detalle')
+        ])
+      ]));
+    });
+    sinContactar.forEach(function (l) {
+      lista.appendChild(el('li', null, [
+        el('a', { href: '/panel/#/lead/' + l.id, text: l.nombre + (l.empresa ? ' · ' + l.empresa : '') }),
+        el('p', null, [el('span', { class: 'vencida', text: 'Sin contactar' }), ' · ingresó ' + fmtFechaHora.format(new Date(l.created_at)) + ' (' + (ORIGENES[l.origen] || l.origen) + ')'])
+      ]));
+    });
+  }
+
+  function pintarWhatsApp(mensajes, clics, agendadas) {
+    var recibidos = 0, agente = 0, felipe = 0, conv = {};
+    mensajes.forEach(function (m) {
+      conv[m.lead_id] = true;
+      if (m.direccion === 'entrante') recibidos++;
+      else if (m.autor === 'agente') agente++;
+      else if (m.autor === 'felipe') felipe++;
+    });
+    texto('w-recibidos', fmtNum.format(recibidos));
+    texto('w-agente', fmtNum.format(agente));
+    texto('w-felipe', fmtNum.format(felipe));
+    texto('w-conversaciones', fmtNum.format(Object.keys(conv).length));
+    texto('w-clics', clics == null ? '—' : fmtNum.format(clics));
+    texto('w-agendadas', agendadas == null ? '—' : fmtNum.format(agendadas));
+  }
+
+  function pintarIA(gasto, config) {
+    var g = +gasto || 0, tope = config ? +config.tope_mensual_usd : 0;
+    texto('k-ia', fmtUsd.format(g));
+    var uso = tope ? Math.min(100, (g / tope) * 100) : 0;
+    var barra = $('k-ia-barra');
+    barra.style.width = uso + '%';
+    barra.className = uso >= 80 ? 'alto' : '';
+    texto('k-ia-nota', 'de ' + fmtUsd.format(tope) + ' de tope (' + Math.round(uso) + '%)' + (config && !config.activo ? ' · asistente apagada' : ''));
+  }
+
+  function pintarCostos(subs, cargos, ahora) {
+    // Costo fijo mensual: mensuales completos + anuales prorrateados (activas o en prueba).
+    var fijo = { CLP: 0, USD: 0 }, pendientes = 0;
+    subs.forEach(function (s) {
+      if (s.estado === 'cancelada' || s.estado === 'pausada') return;
+      if (s.modalidad === 'mensual' || s.modalidad === 'anual') {
+        if (s.monto == null) { pendientes++; return; }
+        fijo[s.moneda] += s.modalidad === 'anual' ? s.monto / 12 : +s.monto;
+      }
+    });
+    var partes = [];
+    if (fijo.CLP) partes.push(fmtPesos.format(Math.round(fijo.CLP)));
+    if (fijo.USD) partes.push(fmtUsd.format(fijo.USD));
+    texto('k-costos', partes.length ? partes.join(' + ') : fmtPesos.format(0));
+    texto('k-costos-nota', (pendientes ? pendientes + ' por confirmar · ' : '') + 'anuales prorrateados');
+
+    var mes = ymd(ahora).slice(0, 7), mesCLP = 0, mesUSD = 0;
+    cargos.forEach(function (c) {
+      if (c.estado === 'pagado' && c.fecha.slice(0, 7) === mes) { if (c.moneda === 'USD') mesUSD += +c.monto; else mesCLP += +c.monto; }
+    });
+    texto('costos-resumen', 'Pagado este mes: ' + [fmtPesos.format(mesCLP), fmtUsd.format(mesUSD)].join(' + '));
+
+    var tb = vaciar($('suscripciones'));
+    if (!subs.length) tb.appendChild(el('tr', null, [el('td', { colspan: '7', class: 'vacio', text: 'Sin servicios registrados.' })]));
+    subs.forEach(function (s) {
+      var monto = s.modalidad === 'gratis' ? 'Gratis'
+        : s.modalidad === 'por_uso' ? (s.tope_mensual != null ? 'Tope ' + dinero(s.tope_mensual, s.moneda) + '/mes' : 'Según uso')
+        : dinero(s.monto, s.moneda);
+      tb.appendChild(el('tr', { title: s.notas || '' }, [
+        el('td', null, [el('span', { class: 'nombre', text: s.servicio }), s.notas ? el('div', { class: 'muted', text: s.notas }) : null]),
+        el('td', { text: s.plan || '—' }),
+        el('td', { text: MODALIDADES[s.modalidad] || s.modalidad }),
+        el('td', { class: 'num', text: monto }),
+        el('td', { text: tarjeta(s.tarjeta_marca, s.tarjeta_ultimos4) }),
+        el('td', { text: fechaSimple(s.proximo_cobro) }),
+        el('td', null, [el('span', { class: 'badge s-' + s.estado, text: ESTADOS_SUS[s.estado] || s.estado })])
+      ]));
+    });
+
+    var tc = vaciar($('cargos'));
+    if (!cargos.length) tc.appendChild(el('tr', null, [el('td', { colspan: '5', class: 'vacio', text: 'Sin cargos registrados.' })]));
+    cargos.forEach(function (c) {
+      tc.appendChild(el('tr', null, [
+        el('td', { text: fechaSimple(c.fecha) }),
+        el('td', { text: c.descripcion }),
+        el('td', { class: 'num', text: dinero(+c.monto, c.moneda) }),
+        el('td', { text: tarjeta(c.tarjeta_marca, c.tarjeta_ultimos4) }),
+        el('td', null, [el('span', { class: 'badge c-' + c.estado, text: ESTADOS_CARGO[c.estado] || c.estado })])
+      ]));
+    });
+  }
+
+  // Origen legible de una visita: campaña/UTM, sitio de referencia o directo.
+  function origenVisita(v) {
+    var s = (v.utm_source || '').toLowerCase();
+    if (!s && v.referencia) {
+      try { s = new URL(v.referencia).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { s = ''; }
+      if (s.indexOf('hitozero.cl') >= 0) s = '';
+    }
+    if (!s) return 'Directo';
+    if (s.indexOf('instagram') >= 0) return 'Instagram';
+    if (s.indexOf('facebook') >= 0 || s === 'fb' || s.indexOf('fb.') === 0 || s === 'l.facebook.com') return 'Facebook';
+    if (s.indexOf('google') >= 0) return 'Google';
+    if (s.indexOf('linkedin') >= 0 || s === 'lnkd.in') return 'LinkedIn';
+    if (s.indexOf('whatsapp') >= 0 || s === 'wa.me') return 'WhatsApp';
+    return s;
+  }
+
+  function pintarVisitas(visitas, leads, r, ahora) {
+    var nuevas = 0, movil = 0, porOrigen = {}, porDia = {};
+    visitas.forEach(function (v) {
+      if (v.nueva) nuevas++;
+      if (v.dispositivo === 'movil') movil++;
+      var o = origenVisita(v);
+      porOrigen[o] = (porOrigen[o] || 0) + 1;
+      var d = ymd(new Date(v.created_at));
+      porDia[d] = (porDia[d] || 0) + 1;
+    });
+    var leadsWeb = leads.filter(function (l) { return l.origen === 'web' && new Date(l.created_at) >= r.desde; }).length;
+    texto('v-visitas', fmtNum.format(visitas.length));
+    texto('v-nuevas', fmtNum.format(nuevas));
+    texto('v-movil', pct(movil, visitas.length));
+    texto('v-conversion', visitas.length ? pct(leadsWeb, visitas.length) + ' (' + leadsWeb + ')' : '—');
+    barras($('v-origenes'), Object.keys(porOrigen).sort(function (a, b) { return porOrigen[b] - porOrigen[a]; }).slice(0, 6)
+      .map(function (o) { return { etiqueta: o, valor: porOrigen[o], texto: porOrigen[o] + ' · ' + pct(porOrigen[o], visitas.length) }; }),
+      'Aún no hay visitas registradas en el periodo.');
+
+    // Columnas por día (hasta 30 días): una barra por día, mismo color.
+    var cont = vaciar($('v-dias'));
+    var dias = Math.min(30, Math.max(1, Math.ceil((ahora - r.desde) / DIA)));
+    var serie = [];
+    for (var i = dias - 1; i >= 0; i--) {
+      var f = new Date(ahora - i * DIA), k = ymd(f);
+      serie.push({ k: k, n: porDia[k] || 0, f: f });
+    }
+    var max = Math.max.apply(null, serie.map(function (x) { return x.n; })) || 1;
+    var fmtCorto = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, day: 'numeric', month: 'short' });
+    serie.forEach(function (x) {
+      cont.appendChild(el('div', { class: 'dia', role: 'listitem', title: fmtCorto.format(x.f) + ': ' + x.n + ' visitas', 'aria-label': fmtCorto.format(x.f) + ': ' + x.n + ' visitas' }, [
+        el('span', { class: 'dia-barra', style: 'height:' + (x.n ? Math.max(4, Math.round((x.n / max) * 100)) : 0) + '%' })
+      ]));
+    });
+    cont.appendChild(el('p', { class: 'kpi-nota dias-pie', text: fmtCorto.format(serie[0].f) + ' – ' + fmtCorto.format(serie[serie.length - 1].f) + ' · máximo ' + max + ' en un día' }));
+  }
+
+  // ---------- Sesión ----------
+  async function iniciar() {
+    var s = await db.auth.getSession();
+    var session = s.data && s.data.session;
+    if (!session) { location.replace('/panel/'); return; }
+    var admin = await db.from('administradores').select('user_id').eq('user_id', session.user.id).maybeSingle();
+    if (admin.error || !admin.data) { location.replace('/panel/'); return; }
+    texto('usuario', session.user.email);
+    // Este navegador es de Felipe: el contador de visitas de la web no lo cuenta.
+    try { localStorage.setItem('hz_no_contar', '1'); } catch (e) {}
+    $('cargando').hidden = true;
+    $('vista-resumen').hidden = false;
+    await cargar();
+  }
+
+  $('periodo').addEventListener('change', cargar);
+  $('btn-salir').addEventListener('click', async function () {
+    await db.auth.signOut();
+    location.replace('/panel/');
+  });
+  db.auth.onAuthStateChange(function (evento) {
+    if (evento === 'SIGNED_OUT') location.replace('/panel/');
+  });
+
+  iniciar().catch(function (e) {
+    $('cargando').hidden = true;
+    $('vista-resumen').hidden = false;
+    texto('rs-error', 'Error al cargar el resumen: ' + e.message);
+  });
+})();

@@ -1,0 +1,356 @@
+// Documentos y correos tipo de Hito Zero (formato y marca fijos).
+// Cada plantilla arma, a partir del lead, el asunto, el correo (HTML + texto) y,
+// si corresponde, un PDF adjunto. Felipe no redacta: solo elige la plantilla y
+// confirma el correo del cliente.
+
+const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
+const LOGO_B64 = require('./logo');
+
+const TZ = 'America/Santiago';
+const NAVY = rgb(6 / 255, 20 / 255, 67 / 255);
+const AZUL = rgb(0, 85 / 255, 1);
+const GRIS = rgb(0.29, 0.34, 0.45);
+const LINEA = rgb(0.86, 0.89, 0.96);
+
+const FIRMA = {
+  nombre: 'Felipe Rodríguez Fredes',
+  cargo: 'Fundador · Hito Zero',
+  rut: '15.348.087-7',
+  domicilio: 'calle Manuel Baquedano N° 890, comuna de Osorno',
+  correo: 'contacto@hitozero.cl',
+  web: 'hitozero.cl',
+  whatsapp: '56921890707',
+};
+const SITIO = 'https://hitozero.cl';
+
+// ---------- Utilidades ----------
+function escapar(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function primerNombre(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+function fechaLarga(d) {
+  return new Intl.DateTimeFormat('es-CL', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+}
+function fechaCorta(d) {
+  return new Intl.DateTimeFormat('es-CL', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
+}
+const pesos = (n) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
+
+// ---------- Correo con la marca ----------
+// parrafos: arreglo de strings (texto plano) o { boton: {texto, url} }.
+function correoMarca({ titulo, saludo, parrafos, cierre }) {
+  const cuerpoHtml = parrafos.map((p) => {
+    if (p && p.boton) {
+      return '<p style="margin:22px 0"><a href="' + escapar(p.boton.url) + '" style="display:inline-block;background:#0055FF;color:#ffffff;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:bold;font-family:Arial,sans-serif">' + escapar(p.boton.texto) + '</a></p>';
+    }
+    if (p && p.lista) {
+      return '<ul style="margin:0 0 14px;padding-left:20px">' + p.lista.map((i) => '<li style="margin:4px 0">' + escapar(i) + '</li>').join('') + '</ul>';
+    }
+    return '<p style="margin:0 0 14px">' + escapar(p) + '</p>';
+  }).join('');
+  const html =
+    '<!DOCTYPE html><html lang="es"><body style="margin:0;padding:0;background:#f3f7fe">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f7fe;padding:24px 0"><tr><td align="center">' +
+    '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dbe4f5">' +
+    '<tr><td style="background:#061443;padding:20px 28px"><img src="' + SITIO + '/assets/logo-firma.png" alt="Hito Zero" width="200" style="display:block;width:200px;height:auto"></td></tr>' +
+    '<tr><td style="height:4px;background:#0055FF;background:linear-gradient(90deg,#0055FF,#00DFF5)"></td></tr>' +
+    '<tr><td style="padding:28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#0d1a3d">' +
+    '<h1 style="margin:0 0 18px;font-size:21px;color:#061443">' + escapar(titulo) + '</h1>' +
+    '<p style="margin:0 0 14px">' + escapar(saludo) + '</p>' + cuerpoHtml +
+    '<p style="margin:0 0 4px">' + escapar(cierre || 'Saludos cordiales,') + '</p>' +
+    '<p style="margin:18px 0 0;line-height:1.4"><b style="color:#061443">' + escapar(FIRMA.nombre) + '</b><br>' +
+    '<span style="color:#4a5672;font-size:13px">' + escapar(FIRMA.cargo) + '<br>' +
+    '<a href="mailto:' + FIRMA.correo + '" style="color:#0055FF">' + FIRMA.correo + '</a> · ' +
+    '<a href="https://wa.me/' + FIRMA.whatsapp + '" style="color:#0055FF">WhatsApp +56 9 2189 0707</a> · ' +
+    '<a href="' + SITIO + '" style="color:#0055FF">' + FIRMA.web + '</a></span></p>' +
+    '</td></tr>' +
+    '<tr><td style="padding:14px 28px;background:#f8faff;border-top:1px solid #dbe4f5;font-family:Arial,sans-serif;font-size:12px;color:#4a5672">Hito Zero · Consultoría comercial y sistemas a medida con inteligencia artificial · Osorno, Chile</td></tr>' +
+    '</table></td></tr></table></body></html>';
+  const texto = [titulo, '', saludo, ''].concat(parrafos.map((p) => {
+    if (p && p.boton) return p.boton.texto + ': ' + p.boton.url;
+    if (p && p.lista) return p.lista.map((i) => '- ' + i).join('\n');
+    return p;
+  })).concat(['', cierre || 'Saludos cordiales,', '', FIRMA.nombre, FIRMA.cargo, FIRMA.correo + ' · +56 9 2189 0707 · ' + FIRMA.web]).join('\n');
+  return { html, texto };
+}
+
+// ---------- PDF con la marca ----------
+// Documento simple: logo, título, bloques de texto con ajuste de línea y pie.
+async function pdfMarca(construir) {
+  const doc = await PDFDocument.create();
+  const fuente = await doc.embedFont(StandardFonts.Helvetica);
+  const negrita = await doc.embedFont(StandardFonts.HelveticaBold);
+  const cursiva = await doc.embedFont(StandardFonts.HelveticaOblique);
+  const logo = await doc.embedPng(Buffer.from(LOGO_B64, 'base64'));
+  const A4 = [595.28, 841.89], M = 56, ANCHO = A4[0] - 2 * M;
+  let pagina, y, nPag = 0;
+
+  function nuevaPagina() {
+    pagina = doc.addPage(A4);
+    nPag++;
+    y = A4[1] - M;
+    if (nPag === 1) {
+      const w = 190, h = w * logo.height / logo.width;
+      pagina.drawImage(logo, { x: (A4[0] - w) / 2, y: y - h, width: w, height: h });
+      y -= h + 26;
+    }
+  }
+  function pie() {
+    const paginas = doc.getPages();
+    paginas.forEach((p, i) => {
+      p.drawLine({ start: { x: M, y: 46 }, end: { x: A4[0] - M, y: 46 }, thickness: 0.6, color: LINEA });
+      const t = 'Hito Zero · Consultoría & Tecnología · ' + FIRMA.correo + ' · ' + FIRMA.web;
+      p.drawText(t, { x: M, y: 32, size: 8.5, font: cursiva, color: GRIS });
+      const n = (i + 1) + ' / ' + paginas.length;
+      p.drawText(n, { x: A4[0] - M - fuente.widthOfTextAtSize(n, 8.5), y: 32, size: 8.5, font: fuente, color: GRIS });
+    });
+  }
+  function espacio(alto) { if (y - alto < 70) nuevaPagina(); }
+
+  // Texto con trozos de distinto estilo: [{t, b}] (b = negrita). Ajuste de línea por palabras.
+  function parrafo(trozos, opt) {
+    opt = opt || {};
+    const size = opt.size || 10.5, alto = size * 1.5, color = opt.color || NAVY;
+    const centrado = !!opt.centrado;
+    if (typeof trozos === 'string') trozos = [{ t: trozos }];
+    const palabras = [];
+    trozos.forEach((tr) => {
+      const f = tr.b ? negrita : (tr.i ? cursiva : fuente);
+      String(tr.t).split(/(\s+)/).forEach((w) => { if (w) palabras.push({ w, f }); });
+    });
+    let linea = [], ancho = 0;
+    const lineas = [];
+    palabras.forEach((p) => {
+      const esp = /^\s+$/.test(p.w);
+      const w = p.f.widthOfTextAtSize(esp ? ' ' : p.w, size);
+      if (!esp && ancho + w > ANCHO && linea.length) {
+        while (linea.length && /^\s+$/.test(linea[linea.length - 1].w)) linea.pop();
+        lineas.push(linea); linea = []; ancho = 0;
+      }
+      if (esp && !linea.length) return;
+      linea.push({ w: esp ? ' ' : p.w, f: p.f, ancho: w });
+      ancho += w;
+    });
+    if (linea.length) lineas.push(linea);
+    lineas.forEach((l) => {
+      espacio(alto);
+      const total = l.reduce((s, p) => s + p.ancho, 0);
+      let x = centrado ? M + (ANCHO - total) / 2 : M;
+      l.forEach((p) => { pagina.drawText(p.w, { x, y: y - size, size, font: p.f, color }); x += p.ancho; });
+      y -= alto;
+    });
+    y -= opt.despues == null ? 8 : opt.despues;
+  }
+  function titulo(t) {
+    espacio(40);
+    const size = 22, w = negrita.widthOfTextAtSize(t, size);
+    pagina.drawText(t, { x: (A4[0] - w) / 2, y: y - size, size, font: negrita, color: NAVY });
+    y -= size + 12;
+  }
+  function seccion(t) {
+    espacio(40);
+    y -= 6;
+    pagina.drawText(t, { x: M, y: y - 14, size: 14, font: negrita, color: NAVY });
+    y -= 22;
+    pagina.drawRectangle({ x: M, y, width: 36, height: 2.5, color: AZUL });
+    y -= 12;
+  }
+  // Tabla de dos columnas [[izq, der]]; la primera fila es encabezado.
+  function tabla(filas, opt) {
+    opt = opt || {};
+    const size = 10, alto = 22, c1 = opt.col1 || ANCHO / 2;
+    espacio(alto * filas.length + 10);
+    filas.forEach((f, i) => {
+      const enc = i === 0 && opt.encabezado !== false;
+      if (enc) pagina.drawRectangle({ x: M, y: y - alto, width: ANCHO, height: alto, color: rgb(0.95, 0.96, 0.99) });
+      pagina.drawLine({ start: { x: M, y: y - alto }, end: { x: M + ANCHO, y: y - alto }, thickness: 0.6, color: LINEA });
+      const f1 = enc || f[2] ? negrita : fuente;
+      pagina.drawText(String(f[0]), { x: M + 8, y: y - 15, size, font: f1, color: enc ? GRIS : NAVY });
+      const der = String(f[1]);
+      const xd = opt.derechaNum ? M + ANCHO - 8 - f1.widthOfTextAtSize(der, size) : M + c1 + 8;
+      pagina.drawText(der, { x: xd, y: y - 15, size, font: f1, color: enc ? GRIS : NAVY });
+      y -= alto;
+    });
+    pagina.drawLine({ start: { x: M + c1, y: y }, end: { x: M + c1, y: y + alto * filas.length }, thickness: opt.derechaNum ? 0 : 0.6, color: LINEA });
+    y -= 14;
+  }
+
+  nuevaPagina();
+  await construir({ parrafo, titulo, seccion, tabla, espacio, nuevaPagina });
+  pie();
+  return Buffer.from(await doc.save());
+}
+
+// ---------- Plantillas ----------
+const PLANTILLAS = {
+  reunion: {
+    nombre: 'Agendar reunión de diagnóstico',
+    descripcion: 'Invita al cliente a una reunión de 30 minutos, sin costo, por Google Meet.',
+    async armar(lead) {
+      const nombre = primerNombre(lead.nombre);
+      const asunto = 'Agendemos una conversación · Hito Zero';
+      const wa = 'https://wa.me/' + FIRMA.whatsapp + '?text=' + encodeURIComponent('Hola, quiero agendar la reunión de diagnóstico con Hito Zero.');
+      const correo = correoMarca({
+        titulo: 'Agendemos una conversación',
+        saludo: 'Hola ' + nombre + ':',
+        parrafos: [
+          'Gracias por tu interés en Hito Zero. Me gustaría invitarte a una reunión de diagnóstico de 30 minutos, sin costo ni compromiso, para conocer ' + (lead.empresa ? lead.empresa : 'tu empresa') + ' y ver juntos cómo ordenar y acelerar tu proceso comercial con tecnología e inteligencia artificial.',
+          'En la reunión revisaremos:',
+          { lista: ['Cómo llegan hoy tus clientes y cómo les haces seguimiento.', 'Dónde se pierden oportunidades o tiempo.', 'Qué mejoras rápidas y qué sistema a medida podrían ayudarte.'] },
+          'Es por Google Meet (o presencial, si estás en Osorno). Para coordinar, responde este correo con dos o tres horarios que te acomoden entre lunes y jueves de 9:00 a 17:00 o el viernes de 9:00 a 14:00, o escríbeme directamente por WhatsApp:',
+          { boton: { texto: 'Coordinar por WhatsApp', url: wa } },
+        ],
+        cierre: 'Quedo atento. Saludos cordiales,',
+      });
+      return { asunto, ...correo, adjuntos: [] };
+    },
+  },
+
+  seguimiento: {
+    nombre: 'Seguimiento de propuesta',
+    descripcion: 'Recordatorio cordial para saber si revisó la propuesta y resolver dudas.',
+    async armar(lead) {
+      const nombre = primerNombre(lead.nombre);
+      const asunto = 'Seguimiento de nuestra propuesta · Hito Zero';
+      const correo = correoMarca({
+        titulo: 'Seguimiento de nuestra propuesta',
+        saludo: 'Hola ' + nombre + ':',
+        parrafos: [
+          'Te escribo para saber si pudiste revisar la propuesta que te enviamos' + (lead.empresa ? ' para ' + lead.empresa : '') + ' y si tienes alguna duda o comentario.',
+          'Si te sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesites. Solo responde este correo o escríbeme por WhatsApp.',
+          { boton: { texto: 'Escribir por WhatsApp', url: 'https://wa.me/' + FIRMA.whatsapp } },
+        ],
+        cierre: 'Quedo atento. Saludos cordiales,',
+      });
+      return { asunto, ...correo, adjuntos: [] };
+    },
+  },
+
+  cotizacion: {
+    nombre: 'Cotización',
+    descripcion: 'Correo con la cotización en PDF. Usa el monto estimado del lead.',
+    requiere: (lead) => (lead.monto_estimado > 0 ? null : 'Para enviar una cotización, primero ingresa el "Monto estimado" en la ficha del lead.'),
+    async armar(lead, extra) {
+      const hoy = new Date();
+      const numero = extra && extra.numero ? 'HZ-' + new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric' }).format(hoy) + '-' + String(extra.numero).padStart(4, '0') : 'HZ-BORRADOR';
+      const vence = new Date(hoy.getTime() + 15 * 86400000);
+      const monto = Number(lead.monto_estimado) || 0;
+      const nombre = primerNombre(lead.nombre);
+      const asunto = 'Cotización ' + numero + ' · Hito Zero';
+      const pdf = await pdfMarca(async ({ parrafo, titulo, seccion, tabla }) => {
+        titulo('Cotización');
+        parrafo([{ t: 'N° ' + numero, b: true }, { t: '  ·  Osorno, ' + fechaLarga(hoy) }], { centrado: true, despues: 16 });
+        seccion('Cliente');
+        tabla([
+          ['Empresa', lead.empresa || '—'],
+          ['Contacto', lead.nombre || '—'],
+          ['Correo', lead.correo || '—'],
+          ['Teléfono', lead.telefono || '—'],
+        ], { encabezado: false, col1: 120 });
+        seccion('Servicio propuesto');
+        parrafo('Consultoría comercial y desarrollo de un sistema a medida con inteligencia artificial, orientado a ordenar la captación, el seguimiento y el cierre de clientes.');
+        parrafo([{ t: 'Etapas incluidas:', b: true }], { despues: 2 });
+        ['1. Diagnóstico del proceso comercial y de las herramientas actuales.',
+          '2. Diseño de la solución y plan de implementación.',
+          '3. Implementación y puesta en marcha del sistema.',
+          '4. Capacitación del equipo y acompañamiento durante 30 días.'].forEach((l) => parrafo(l, { despues: 0 }));
+        seccion('Valor');
+        tabla([
+          ['Detalle', 'Monto'],
+          ['Consultoría y sistema a medida (etapas 1 a 4)', pesos(monto)],
+          ['Total', pesos(monto), true],
+        ], { derechaNum: true });
+        seccion('Condiciones');
+        ['Valores en pesos chilenos. Se emite boleta de honorarios.',
+          'Forma de pago: 50% al aceptar la cotización y 50% a la entrega.',
+          'Validez de la cotización: 15 días, hasta el ' + fechaLarga(vence) + '.',
+          'Plazos de implementación según el diagnóstico; se informan antes de iniciar.',
+          'Los servicios de terceros (licencias, hosting, mensajería, publicidad) no están incluidos, salvo que se indique.'].forEach((l) => parrafo('• ' + l, { despues: 2 }));
+        seccion('Aceptación');
+        parrafo('Para aceptar, basta con responder el correo de envío confirmando la cotización N° ' + numero + '.');
+        parrafo([{ t: FIRMA.nombre, b: true }], { despues: 0 });
+        parrafo('Hito Zero · ' + FIRMA.correo + ' · +56 9 2189 0707', { color: GRIS, size: 9.5 });
+      });
+      const correo = correoMarca({
+        titulo: 'Tu cotización está lista',
+        saludo: 'Hola ' + nombre + ':',
+        parrafos: [
+          'Gracias por la conversación. Te adjunto la cotización N° ' + numero + (lead.empresa ? ' para ' + lead.empresa : '') + ', con el detalle del servicio, el valor y las condiciones.',
+          'La cotización tiene una validez de 15 días. Si quieres ajustar algo o revisarla juntos, responde este correo o escríbeme por WhatsApp.',
+          { boton: { texto: 'Conversar por WhatsApp', url: 'https://wa.me/' + FIRMA.whatsapp } },
+        ],
+      });
+      return { asunto, ...correo, adjuntos: [{ nombre: 'Cotizacion-' + numero + '-Hito-Zero.pdf', contenido: pdf }], numero, monto };
+    },
+  },
+
+  nda: {
+    nombre: 'Acuerdo de confidencialidad',
+    descripcion: 'Correo con el acuerdo de confidencialidad recíproco en PDF, firmado por Hito Zero.',
+    async armar(lead) {
+      const hoy = new Date();
+      const nombre = primerNombre(lead.nombre);
+      const blanco = '______________________________';
+      const corto = '______________';
+      const asunto = 'Acuerdo de confidencialidad · Hito Zero';
+      const pdf = await pdfMarca(async ({ parrafo, titulo, seccion, tabla }) => {
+        titulo('Acuerdo de confidencialidad');
+        parrafo([{ t: 'Hito Zero', b: true }, { t: ' y ' }, { t: lead.empresa || 'La Empresa', b: true }], { centrado: true, despues: 2 });
+        parrafo([{ t: 'Acuerdo recíproco · Instrumento privado para firma electrónica conforme a la Ley N° 19.799', i: true }], { centrado: true, size: 10, despues: 14 });
+        seccion('Comparecencia');
+        parrafo('En Osorno, a ' + fechaLarga(hoy) + ', comparecen:');
+        parrafo([{ t: 'Por una parte', b: true }, { t: ', don ' + FIRMA.nombre + ', chileno, cédula nacional de identidad N° ' + FIRMA.rut + ', con domicilio en ' + FIRMA.domicilio + ', quien actúa bajo el nombre de fantasía ' }, { t: 'Hito Zero', b: true }, { t: ', consultoría comercial y sistemas a medida con inteligencia artificial (en adelante, “Hito Zero” o “el Consultor”).' }]);
+        parrafo([{ t: 'Y por otra parte', b: true }, { t: ', ' + (lead.empresa || blanco) + ' (razón social), rol único tributario N° ' + corto + ', representada por don/doña ' + blanco + ', cédula nacional de identidad N° ' + corto + ', ambos con domicilio en ' + blanco + ', comuna de ' + corto + ' (en adelante, “la Empresa”).' }]);
+        parrafo('Hito Zero y la Empresa se denominarán conjuntamente “las Partes” e individualmente “la Parte”. Las Partes, mayores de edad y con plena capacidad para obligarse, acuerdan el siguiente acuerdo de confidencialidad (en adelante, “el Acuerdo”).');
+        seccion('Antecedentes');
+        parrafo('Las Partes se encuentran evaluando y desarrollando una relación de colaboración consistente en el diagnóstico de sus procesos comerciales y operativos y, eventualmente, la asesoría, el diseño y el desarrollo de soluciones tecnológicas a medida (en adelante, “el Proyecto”).');
+        parrafo('Para ello, cada Parte podrá entregar a la otra información de carácter reservado. Las Partes suscriben este Acuerdo con el objeto de proteger dicha información y establecer las condiciones bajo las cuales podrá ser utilizada.');
+        seccion('Cláusulas');
+        CLAUSULAS_NDA.forEach(([t, c]) => parrafo([{ t: t + ' ', b: true }, { t: c }]));
+        seccion('Firmas');
+        parrafo('En señal de aceptación, las Partes firman el presente Acuerdo.', { despues: 10 });
+        tabla([
+          ['Hito Zero', 'La Empresa'],
+          ['Firmado electrónicamente por ' + FIRMA.nombre, blanco],
+          [FIRMA.nombre, 'Nombre: ' + '____________________'],
+          ['C.I. N° ' + FIRMA.rut, 'C.I. N° ' + '____________________'],
+          ['En representación de Hito Zero', 'p.p. ' + '____________________'],
+          ['Fecha: ' + fechaCorta(hoy), 'Fecha: ____/____/________'],
+        ], { col1: 260 });
+      });
+      const correo = correoMarca({
+        titulo: 'Acuerdo de confidencialidad',
+        saludo: 'Hola ' + nombre + ':',
+        parrafos: [
+          'Para avanzar con tranquilidad en el diagnóstico, te adjunto nuestro acuerdo de confidencialidad recíproco, ya firmado por Hito Zero. Protege la información que ambas partes compartan durante el proyecto, incluido el uso responsable de herramientas de inteligencia artificial.',
+          'Para firmarlo:',
+          { lista: ['Completa los datos de la empresa y del representante.', 'Fírmalo de forma electrónica o a mano y escanéalo.', 'Respóndeme este correo con el documento firmado.'] },
+          'Si tienes cualquier duda sobre el acuerdo, conversemos.',
+        ],
+      });
+      return { asunto, ...correo, adjuntos: [{ nombre: 'Acuerdo-de-confidencialidad-Hito-Zero.pdf', contenido: pdf }] };
+    },
+  },
+};
+
+const CLAUSULAS_NDA = [
+  ['Primera. Información Confidencial.', 'Se entenderá por Información Confidencial toda información, cualquiera sea su forma o soporte, que una Parte (“Parte Reveladora”) entregue o ponga a disposición de la otra (“Parte Receptora”) con ocasión del Proyecto. Incluye, sin que la enumeración sea taxativa: información financiera, comercial, contable y tributaria; bases de datos de clientes y proveedores; precios, márgenes, tasas y condiciones comerciales; procesos, metodologías y estrategias; documentos, planillas, correos y grabaciones; y desarrollos de software, código fuente, diseños y arquitectura de sistemas.'],
+  ['Segunda. Exclusiones.', 'No se considerará Información Confidencial aquella que la Parte Receptora pueda acreditar que: (a) era de dominio público al momento de su entrega o lo sea posteriormente sin culpa de la Parte Receptora; (b) ya obraba legítimamente en su poder antes de recibirla; (c) fue recibida de un tercero sin obligación de reserva; o (d) fue desarrollada en forma independiente, sin uso de la Información Confidencial.'],
+  ['Tercera. Obligaciones de la Parte Receptora.', 'La Parte Receptora se obliga a: (a) mantener la Información Confidencial en estricta reserva; (b) utilizarla exclusivamente para los fines del Proyecto; (c) no divulgarla, copiarla ni reproducirla sino en la medida necesaria para el Proyecto; (d) darla a conocer solo a aquellos dependientes, asesores o colaboradores que necesiten conocerla para el Proyecto, quienes deberán estar sujetos a obligaciones de confidencialidad equivalentes, respondiendo la Parte Receptora por su cumplimiento; y (e) aplicar medidas de seguridad razonables, no inferiores a las que utiliza para proteger su propia información reservada.'],
+  ['Cuarta. Uso de herramientas tecnológicas e inteligencia artificial.', 'La Empresa reconoce que Hito Zero presta sus servicios utilizando plataformas tecnológicas en la nube y herramientas de inteligencia artificial. Hito Zero podrá procesar Información Confidencial en dichas herramientas únicamente para ejecutar el Proyecto, y se obliga a: (a) utilizar proveedores que mantengan compromisos de confidencialidad y seguridad de la información; (b) no autorizar que la Información Confidencial sea utilizada por dichos proveedores para entrenar modelos de inteligencia artificial, en la medida en que el proveedor permita esa configuración; (c) mantener la información en cuentas con acceso restringido y protegido; y (d) no grabar reuniones sin el consentimiento previo y expreso de la Empresa.'],
+  ['Quinta. Datos personales.', 'Si la Información Confidencial contiene datos personales, la Parte Receptora los tratará conforme a la Ley N° 19.628 sobre Protección de la Vida Privada y sus modificaciones, únicamente para los fines del Proyecto, y adoptará las medidas de seguridad necesarias para evitar su pérdida, uso indebido o acceso no autorizado.'],
+  ['Sexta. Requerimiento de autoridad.', 'Si la Parte Receptora es requerida por resolución judicial o de autoridad competente para revelar Información Confidencial, deberá informarlo a la Parte Reveladora a la brevedad, en cuanto la ley lo permita, y revelar solo la información estrictamente requerida.'],
+  ['Séptima. Propiedad.', 'Toda la Información Confidencial es y seguirá siendo de propiedad de la Parte Reveladora. Este Acuerdo no otorga licencia ni derecho alguno sobre ella, ni sobre marcas, metodologías o desarrollos de la otra Parte, salvo lo que las Partes pacten expresamente por escrito.'],
+  ['Octava. Vigencia.', 'Este Acuerdo rige desde su firma y se mantendrá vigente mientras dure la relación entre las Partes. Las obligaciones de confidencialidad subsistirán por un plazo de tres (3) años contados desde el término de dicha relación, cualquiera sea su causa.'],
+  ['Novena. Devolución y eliminación.', 'Al término del Proyecto, o en cualquier momento a solicitud escrita de la Parte Reveladora, la Parte Receptora deberá devolver o eliminar la Información Confidencial y sus copias, incluidas las almacenadas en medios digitales y servicios en la nube, dentro de diez (10) días hábiles, y confirmarlo por escrito. Se exceptúan las copias que deban conservarse por obligación legal, las que seguirán sujetas a este Acuerdo.'],
+  ['Décima. Incumplimiento.', 'El incumplimiento de este Acuerdo facultará a la Parte afectada para exigir la indemnización de los perjuicios causados, conforme a las reglas generales, sin perjuicio de las demás acciones que correspondan.'],
+  ['Undécima. Ausencia de otras obligaciones.', 'Este Acuerdo no obliga a las Partes a celebrar ningún contrato posterior ni constituye sociedad, mandato o relación laboral entre ellas.'],
+  ['Duodécima. Ley aplicable y domicilio.', 'Este Acuerdo se rige por las leyes de la República de Chile. Para todos los efectos legales, las Partes fijan domicilio en la comuna de Osorno y se someten a la competencia de sus tribunales ordinarios de justicia.'],
+  ['Decimotercera. Firma electrónica y ejemplares.', 'Las Partes acuerdan que este Acuerdo podrá suscribirse mediante firma electrónica, simple o avanzada, conforme a la Ley N° 19.799 sobre documentos electrónicos, firma electrónica y servicios de certificación de dicha firma, la que tendrá la misma validez que la firma manuscrita. Podrá firmarse en ejemplares separados, que en conjunto constituirán un solo instrumento.'],
+];
+
+function catalogo() {
+  return Object.keys(PLANTILLAS).map((id) => ({ id, nombre: PLANTILLAS[id].nombre, descripcion: PLANTILLAS[id].descripcion, adjunto: id === 'cotizacion' || id === 'nda' }));
+}
+
+module.exports = { PLANTILLAS, catalogo, escapar };

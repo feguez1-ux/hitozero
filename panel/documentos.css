@@ -1,0 +1,17 @@
+/* Documentos para clientes. Usa las variables y componentes de panel.css. */
+.docs{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:20px;align-items:start;margin:8px 0 20px}
+#lead{padding:4px;font-size:14px}
+#lead option{padding:6px 8px;border-radius:6px}
+.plantillas{border:0;padding:0;margin:4px 0 0;display:flex;flex-direction:column;gap:8px}
+.plantillas legend{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.plantilla{flex-direction:row;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:400;color:var(--ink)}
+.plantilla:hover{border-color:#b8c8ea}
+.plantilla:has(input:checked){border-color:var(--blue);background:#f3f7ff}
+.plantilla input{width:auto;margin-top:3px}
+.plantilla span{display:flex;flex-direction:column;gap:2px;font-size:13.5px}
+.plantilla strong{color:var(--navy)}
+.vista iframe{width:100%;height:720px;border:1px solid var(--line);border-radius:10px;background:#f3f7fe;margin-top:10px}
+.adjuntos{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+.adjunto{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;font-weight:600;font-size:13px}
+.adjuntos p{margin:0;width:100%}
+@media (max-width:900px){.docs{grid-template-columns:1fr}.vista iframe{height:560px}}
