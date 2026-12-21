@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=5">
+  <link rel="stylesheet" href="/panel/panel.css?v=6">
 </head>
 <body>
   <!-- Ingreso -->
@@ -145,6 +145,19 @@
       </form>
     </dialog>
 
+    <!-- Confirmación para eliminar un lead -->
+    <dialog id="dlg-eliminar" class="dialogo">
+      <form method="dialog" class="stack">
+        <h2>Eliminar lead</h2>
+        <p id="eliminar-lead"></p>
+        <p class="muted">Se borran también su conversación de WhatsApp, reuniones y actividades. No se puede deshacer. Si tenía una reunión agendada, el evento de tu Google Calendar no se borra: elimínalo allá si corresponde.</p>
+        <div class="acciones">
+          <button type="submit" value="ok" class="btn btn-sm btn-rojo">Eliminar definitivamente</button>
+          <button type="submit" value="cancelar" class="btn-link">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- Ficha del lead -->
     <main id="vista-ficha" class="wrap" hidden>
       <a href="#/" class="volver">← Volver al listado</a>
@@ -186,6 +199,7 @@
             <div class="acciones">
               <button type="submit" class="btn">Guardar cambios</button>
               <span class="msg" id="lead-msg" role="status"></span>
+              <button type="button" class="btn-link btn-peligro" id="btn-eliminar">Eliminar lead</button>
             </div>
           </form>
           <dl class="utm" id="ficha-utm"></dl>
@@ -248,6 +262,6 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/panel.js?v=5"></script>
+  <script src="/panel/panel.js?v=6"></script>
 </body>
 </html>

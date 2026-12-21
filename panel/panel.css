@@ -151,3 +151,5 @@ textarea{resize:vertical}
 .gasto-barra{height:10px;border-radius:999px;background:#e6ecf7;overflow:hidden;margin:8px 0 6px}
 .gasto-barra span{display:block;height:100%;width:0;background:var(--grad);transition:width .3s}
 .gasto-barra span.alto{background:linear-gradient(90deg,#f39c12,var(--danger))}
+.btn-peligro{color:var(--danger);margin-left:auto}
+.btn.btn-rojo{background:var(--danger)}

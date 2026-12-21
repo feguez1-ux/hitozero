@@ -267,6 +267,7 @@
     modoNuevo = nuevo;
     duplicadoConfirmado = false;
     $('ficha-lateral').hidden = nuevo;
+    $('btn-eliminar').hidden = nuevo;
     document.querySelector('#vista-ficha .ficha').classList.toggle('sola', nuevo);
     formLead.querySelector('button[type="submit"]').textContent = nuevo ? 'Crear lead' : 'Guardar cambios';
     var dup = $('duplicados');
@@ -699,6 +700,24 @@
   setInterval(function () {
     if (leadActual && !modoNuevo && !$('vista-ficha').hidden && document.visibilityState === 'visible') cargarWhatsapp();
   }, 15000);
+
+  // ---------- Eliminar lead (con confirmación) ----------
+  $('btn-eliminar').addEventListener('click', function () {
+    if (!leadActual) return;
+    var lead = leadActual, dlg = $('dlg-eliminar');
+    $('eliminar-lead').textContent = '¿Eliminar a ' + lead.nombre + (lead.empresa ? ' (' + lead.empresa + ')' : '') + '?';
+    dlg.returnValue = '';
+    dlg.addEventListener('close', async function cerrar() {
+      dlg.removeEventListener('close', cerrar);
+      if (dlg.returnValue !== 'ok') return;
+      mensaje('lead-msg', 'Eliminando…');
+      var r = await db.from('leads').delete().eq('id', lead.id);
+      if (r.error) { mensaje('lead-msg', textoError(r.error), 'error'); return; }
+      leadActual = null;
+      location.hash = '#/';
+    });
+    dlg.showModal();
+  });
 
   // ---------- Vista Asistente: gasto y controles ----------
   var fmtUsd = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
