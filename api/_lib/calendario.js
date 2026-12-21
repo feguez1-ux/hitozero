@@ -25,9 +25,10 @@ async function token() {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET,
-      refresh_token: process.env.GOOGLE_REFRESH_TOKEN,
+      // trim(): un espacio o salto de línea al pegar en Vercel provoca 401 invalid_client.
+      client_id: process.env.GOOGLE_CLIENT_ID.trim(),
+      client_secret: process.env.GOOGLE_CLIENT_SECRET.trim(),
+      refresh_token: process.env.GOOGLE_REFRESH_TOKEN.trim(),
       grant_type: 'refresh_token',
     }),
   });
