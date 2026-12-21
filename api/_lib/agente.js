@@ -91,7 +91,7 @@ const HERRAMIENTAS = [
         industria: nulo('string', 'Rubro o industria.'),
         ciudad: nulo('string', 'Ciudad.'),
         comuna: nulo('string', 'Comuna.'),
-        tamano_empresa: { type: ['string', 'null'], enum: ['micro', 'pequena', 'mediana', 'grande', null], description: 'Tamaño estimado de la empresa.' },
+        tamano_empresa: { anyOf: [{ type: 'string', enum: ['micro', 'pequena', 'mediana', 'grande'] }, { type: 'null' }], description: 'Tamaño estimado de la empresa, o null si no se sabe.' },
         necesidad: nulo('string', 'Resumen breve de lo que necesita o quiere mejorar.'),
       },
       required: ['nombre', 'empresa', 'correo', 'industria', 'ciudad', 'comuna', 'tamano_empresa', 'necesidad'],
