@@ -64,7 +64,7 @@ function textos(tipo, lead, r) {
   const cuando = cal.etiqueta(new Date(r.fecha));
   if (tipo === '24h') {
     return {
-      plantilla: process.env.WHATSAPP_PLANTILLA_24H || 'recordatorio_reunion_24h',
+      plantilla: process.env.WHATSAPP_PLANTILLA_24H || 'recordatorio_experto_24h',
       variables: [nombre, cuando + ' (' + (r.tipo === 'presencial' ? 'presencial' : 'Google Meet') + ')'],
       libre: 'Hola ' + nombre + ', te recordamos tu reunión con uno de nuestros expertos de Hito Zero el ' + cuando + ' (' +
         (r.tipo === 'presencial' ? 'presencial en ' + (r.lugar || 'Osorno') : 'por Google Meet') + ').\n\n' +
@@ -72,7 +72,7 @@ function textos(tipo, lead, r) {
     };
   }
   return {
-    plantilla: process.env.WHATSAPP_PLANTILLA_15M || 'recordatorio_reunion_15m',
+    plantilla: process.env.WHATSAPP_PLANTILLA_15M || 'recordatorio_experto_15m',
     variables: [nombre, detalleReunion(r)],
     libre: 'Hola ' + nombre + ', tu reunión con uno de nuestros expertos de Hito Zero ya está por comenzar.\n\n' +
       detalleReunion(r) + '\n\n¡Nos vemos!',
