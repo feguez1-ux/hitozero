@@ -1,0 +1,73 @@
+/* Marketing. Usa las variables y componentes de panel.css. */
+.pestanas{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:8px 0 6px}
+.pestanas a{padding:9px 14px;text-decoration:none;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+.pestanas a.activo{color:var(--navy);border-color:var(--blue)}
+.barra{flex-wrap:wrap}
+.barra-der{display:flex;gap:10px;align-items:center}
+.barra-der select{width:auto}
+.barra-der .btn{align-self:center;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font:600 13px "Inter",sans-serif;color:var(--muted);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+
+/* Tarjetas de piezas */
+.piezas{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.pieza{display:flex;flex-direction:column;gap:8px;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);cursor:pointer}
+.pieza:hover{border-color:#b8c8ea}
+.pieza-fila{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pieza strong{font:600 15.5px/1.35 "Montserrat",sans-serif;color:var(--navy)}
+.pieza-resumen{font-size:13.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pieza .pieza-fila:last-child{margin-top:auto}
+.vacio-caja{grid-column:1/-1;text-align:center;color:var(--muted);padding:40px 20px;background:#fff;border:1px dashed var(--line);border-radius:14px}
+.m-borrador{background:#fff3dc;color:#8a5a00}
+.m-aprobada{background:#e6efff;color:#0046d6}
+.m-publicada{background:#e1f5e9;color:var(--ok)}
+.m-descartada{background:#f1f1f4;color:#5f6475}
+
+/* Calendario */
+.cal-head{display:flex;align-items:center;gap:8px;margin:14px 0 10px}
+.cal-head h2{margin:0;min-width:170px;text-align:center}
+.calendario{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.cal-dia-nombre{padding:8px 10px;font-size:12px;font-weight:600;color:var(--muted);background:#f8faff;border-bottom:1px solid var(--line)}
+.cal-dia{min-height:104px;padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px;min-width:0}
+.cal-dia:nth-child(7n){border-right:0}
+.cal-dia.fuera{background:#f8faff}
+.cal-num{font-size:12.5px;color:var(--muted);padding:0 2px}
+.cal-dia.hoy .cal-num{align-self:flex-start;background:var(--blue);color:#fff;border-radius:999px;padding:0 7px;font-weight:600}
+.cal-item{border:0;text-align:left;border-radius:7px;padding:4px 7px;font:500 12.5px/1.3 "Inter",sans-serif;cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cal-movil{display:none}
+
+/* Skills */
+.skills{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:20px;align-items:start;margin-top:14px}
+.skills>.stack{gap:20px}
+.skill-item{display:block;width:100%;text-align:left;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+#lista-skills li.elegida{border-color:var(--blue);background:#f3f7ff}
+.usos{border:0;padding:0;margin:0}
+.usos legend{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.usos div{display:flex;flex-wrap:wrap;gap:6px 16px}
+.check.uso{align-self:auto}
+
+/* Detalle */
+.dialogo-ancho{width:min(760px,94vw);max-height:90vh;overflow:auto}
+#pieza-titulo{font-size:20px;margin:8px 0 4px}
+.prosa{font-size:14.5px;border-top:1px solid var(--line);padding-top:6px}
+.prosa h3,.dialogo h3{font:700 14.5px "Montserrat",sans-serif;color:var(--navy);margin:16px 0 4px}
+.prosa p{margin:6px 0}
+.prosa ul{margin:6px 0;padding-left:20px}
+.texto-ig{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:14px;margin:6px 0 16px;font-size:14.5px}
+.acciones-pieza{flex-wrap:wrap;margin-top:14px}
+.acciones-pieza .btn{align-self:center}
+
+@media (max-width:1000px){.skills{grid-template-columns:1fr}.top{flex-wrap:wrap}.top-nav{order:3;width:100%;margin:0;overflow-x:auto}}
+@media (max-width:700px){
+  .barra-der{width:100%}
+  .barra-der select{flex:1}
+  .calendario{display:block}
+  .cal-dia-nombre,.cal-dia.sin-piezas{display:none}
+  .cal-dia{min-height:0;border-right:0;padding:10px 12px}
+  .cal-num{display:none}
+  .cal-movil{display:block;font-size:12.5px;font-weight:600;color:var(--muted)}
+  .cal-item{padding:8px 10px;font-size:14px}
+}
+/* Textos largos en peso normal, aunque la etiqueta vaya en negrita. */
+label input,label textarea,label select{font-weight:400}
