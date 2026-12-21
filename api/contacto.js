@@ -16,6 +16,18 @@ const MAX = { nombre: 120, empresa: 160, correo: 200, telefono: 30, mensaje: 500
 const TIEMPO_MINIMO_MS = 3000; // menos que esto entre que carga la página y envía = bot
 const MAX_ENLACES = 3;
 const VENTANA_DUPLICADO_MIN = 10;
+const UTM_CLAVES = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+
+// Toma los UTM que envía el navegador, solo las claves conocidas y con largo acotado.
+function leerUtm(v) {
+  const out = {};
+  if (!v || typeof v !== 'object') return out;
+  UTM_CLAVES.forEach((k) => {
+    const x = limpiar(v[k], 150).replace(/[\u0000-\u001f]/g, '');
+    if (x) out[k] = x;
+  });
+  return out;
+}
 
 function limpiar(v, max) {
   return String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, max);
@@ -70,7 +82,7 @@ async function guardarLead(lead) {
 }
 
 // Envía el aviso por correo. Devuelve true si salió.
-async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje }) {
+async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm }) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.error('RESEND_API_KEY no configurada: no se envió el correo');
@@ -79,12 +91,19 @@ async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje }) {
   const to = process.env.CONTACT_TO || 'contacto@hitozero.cl';
   const from = process.env.CONTACT_FROM || 'Hito Zero <web@hitozero.cl>';
 
+  const fuente = utm.utm_source
+    ? utm.utm_source + (utm.utm_medium ? ' / ' + utm.utm_medium : '')
+    : 'Directo';
+  const campana = utm.utm_campaign || '—';
+
   const texto =
     'Nueva solicitud de consultoría gratuita desde hitozero.cl\n\n' +
     'Nombre: ' + nombre + '\n' +
     'Empresa: ' + (empresa || '—') + '\n' +
     'Correo: ' + correo + '\n' +
-    'Teléfono: ' + (telefono || '—') + '\n\n' +
+    'Teléfono: ' + (telefono || '—') + '\n' +
+    'Fuente: ' + fuente + '\n' +
+    'Campaña: ' + campana + '\n\n' +
     'Mensaje:\n' + mensaje + '\n';
 
   const html =
@@ -94,6 +113,8 @@ async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje }) {
     '<b>Empresa:</b> ' + escapar(empresa || '—') + '<br>' +
     '<b>Correo:</b> <a href="mailto:' + escapar(correo) + '">' + escapar(correo) + '</a><br>' +
     '<b>Teléfono:</b> ' + escapar(telefono || '—') + '</p>' +
+    '<p><b>Fuente:</b> ' + escapar(fuente) + '<br>' +
+    '<b>Campaña:</b> ' + escapar(campana) + '</p>' +
     '<p><b>Mensaje:</b><br>' + escapar(mensaje).replace(/\n/g, '<br>') + '</p>' +
     '<p style="color:#6b7a99;font-size:12px">Enviado desde el formulario de hitozero.cl</p></div>';
 
@@ -157,7 +178,8 @@ module.exports = async function handler(req, res) {
   const enlaces = (mensaje.match(/https?:\/\/|www\./gi) || []).length;
   if (enlaces > MAX_ENLACES) return res.status(200).json({ ok: true });
 
-  const datos = { nombre, empresa, correo, telefono, mensaje };
+  const utm = leerUtm(body.utm);
+  const datos = { nombre, empresa, correo, telefono, mensaje, utm };
 
   const [resultado, correoEnviado] = await Promise.all([
     guardarLead({
@@ -167,6 +189,12 @@ module.exports = async function handler(req, res) {
       telefono: telefono || null,
       mensaje,
       origen: 'web',
+      campana: utm.utm_campaign || null,
+      utm_source: utm.utm_source || null,
+      utm_medium: utm.utm_medium || null,
+      utm_campaign: utm.utm_campaign || null,
+      utm_content: utm.utm_content || null,
+      utm_term: utm.utm_term || null,
     }),
     enviarCorreo(datos),
   ]);

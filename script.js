@@ -16,6 +16,39 @@
   var CONTACT_EMAIL = 'contacto@hitozero.cl';
   var WHATSAPP_NUMBER = ''; // formato internacional sin signos, ej.: '56912345678'
   var INSTAGRAM_URL = ''; // el enlace a Instagram ya está fijo en index.html   // ej.: 'https://www.instagram.com/hitozero'
+  // Origen de la visita (UTM). Se guarda 30 días en el navegador para que el lead
+  // conserve la campaña aunque la persona vuelva otro día a completar el formulario.
+  var UTM_CLAVES = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+  var UTM_DIAS = 30;
+  function leerUtm() {
+    try {
+      var g = JSON.parse(localStorage.getItem('hz_utm') || 'null');
+      if (g && g.ts && Date.now() - g.ts < UTM_DIAS * 864e5) return g.v || {};
+    } catch (e) {}
+    return {};
+  }
+  function guardarUtm(v) {
+    try { localStorage.setItem('hz_utm', JSON.stringify({ ts: Date.now(), v: v })); } catch (e) {}
+  }
+  (function capturarUtm() {
+    var q = new URLSearchParams(window.location.search);
+    var v = {};
+    UTM_CLAVES.forEach(function (k) { var x = q.get(k); if (x) v[k] = x.slice(0, 150); });
+    // Anuncios sin UTM: identificadores de clic de Meta y Google.
+    if (!v.utm_source && q.get('fbclid')) { v.utm_source = 'facebook'; v.utm_medium = v.utm_medium || 'paid'; }
+    if (!v.utm_source && q.get('gclid')) { v.utm_source = 'google'; v.utm_medium = v.utm_medium || 'cpc'; }
+    if (v.utm_source) { guardarUtm(v); return; }
+    // Sin UTM: si viene de otro sitio (Instagram, Google, etc.) se registra como referencia.
+    var actual = leerUtm();
+    if (actual.utm_source) return; // no pisar una campaña ya registrada
+    try {
+      var ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : '';
+      if (ref && ref !== window.location.hostname.replace(/^www\./, '')) {
+        guardarUtm({ utm_source: ref, utm_medium: 'referral' });
+      }
+    } catch (e) {}
+  })();
+
   var formEl = document.getElementById('form-contacto');
   var cargaPagina = Date.now(); // anti-spam: los bots envían al instante
   if (formEl) formEl.addEventListener('submit', function (e) {
@@ -27,7 +60,8 @@
       nombre: f.nombre.value, empresa: f.empresa.value, correo: f.correo.value,
       telefono: f.telefono ? f.telefono.value : '',
       mensaje: f.mensaje.value, sitio: f.sitio ? f.sitio.value : '',
-      t: Date.now() - cargaPagina
+      t: Date.now() - cargaPagina,
+      utm: leerUtm()
     };
     function respaldoMailto() {
       var cuerpo = 'Nombre: ' + datos.nombre + '\nEmpresa: ' + datos.empresa +
