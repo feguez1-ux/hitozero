@@ -50,3 +50,10 @@
   .barra-fila{grid-template-columns:minmax(90px,110px) 1fr auto}
   .cifras{grid-template-columns:1fr}
 }
+
+/* Visitas por día: columnas finas, un solo color */
+.dias{position:relative;display:flex;align-items:flex-end;gap:2px;height:90px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.dia{flex:1;height:100%;display:flex;align-items:flex-end;cursor:default}
+.dia:hover .dia-barra{background:var(--navy)}
+.dia-barra{display:block;width:100%;background:var(--blue);border-radius:4px 4px 0 0}
+.dias-pie{position:absolute;left:0;bottom:2px}

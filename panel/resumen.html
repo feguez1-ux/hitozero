@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=4">
-  <link rel="stylesheet" href="/panel/resumen.css?v=1">
+  <link rel="stylesheet" href="/panel/resumen.css?v=2">
 </head>
 <body>
   <!-- Mientras valida la sesión. Si no hay sesión, vuelve al ingreso del panel. -->
@@ -23,6 +23,7 @@
         <a href="/panel/resumen.html" class="activo" aria-current="page">Resumen</a>
         <a href="/panel/#/">Listado</a>
         <a href="/panel/#/embudo">Embudo</a>
+        <a href="/panel/documentos.html">Documentos</a>
         <a href="/panel/#/asistente">Asistente</a>
       </nav>
       <div class="top-user"><span id="usuario"></span><button type="button" id="btn-salir" class="btn-link">Salir</button></div>
@@ -103,14 +104,29 @@
           </dl>
         </section>
 
+        <!-- Visitas web -->
+        <section class="card">
+          <h2>Visitas a hitozero.cl</h2>
+          <p class="sub">Contador propio sin cookies. No cuenta robots ni tus visitas desde este navegador.</p>
+          <dl class="cifras">
+            <div><dt>Visitas</dt><dd id="v-visitas">—</dd></div>
+            <div><dt>Visitantes nuevos</dt><dd id="v-nuevas">—</dd></div>
+            <div><dt>Desde celular</dt><dd id="v-movil">—</dd></div>
+            <div><dt>Visitas que dejaron sus datos</dt><dd id="v-conversion">—</dd></div>
+          </dl>
+          <h2 class="rs-sub">¿Desde dónde llegan?</h2>
+          <div class="barras" id="v-origenes" role="list"></div>
+          <h2 class="rs-sub">Visitas por día</h2>
+          <div class="dias" id="v-dias" role="list"></div>
+        </section>
+
         <!-- Pendientes de conectar -->
         <section class="card">
-          <h2>Web, Instagram y campañas</h2>
-          <p class="sub">Estas métricas se agregan en las próximas etapas.</p>
+          <h2>Instagram y campañas</h2>
+          <p class="sub">Estas métricas se agregan en la próxima etapa (API de Meta).</p>
           <ul class="lista rs-lista">
-            <li><strong>Visitas a hitozero.cl</strong><p class="muted">Etapa 8.3: contador propio sin cookies, por página y origen.</p></li>
-            <li><strong>Instagram @hitozero_ia y Facebook</strong><p class="muted">Etapa 8.4: seguidores, alcance e interacciones (API de Meta).</p></li>
-            <li><strong>Campañas de Meta Ads</strong><p class="muted">Etapa 8.4: gasto, alcance, clics y costo por lead. Se activa con la primera campaña.</p></li>
+            <li><strong>Instagram @hitozero_ia y Facebook</strong><p class="muted">Seguidores, alcance e interacciones.</p></li>
+            <li><strong>Campañas de Meta Ads</strong><p class="muted">Gasto, alcance, clics y costo por lead. Se activa con la primera campaña.</p></li>
           </ul>
         </section>
       </div>
@@ -140,6 +156,6 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/resumen.js?v=1"></script>
+  <script src="/panel/resumen.js?v=2"></script>
 </body>
 </html>
