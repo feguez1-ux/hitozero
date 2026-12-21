@@ -58,7 +58,7 @@
 .acciones-pieza{flex-wrap:wrap;margin-top:14px}
 .acciones-pieza .btn{align-self:center}
 
-@media (max-width:1000px){.skills{grid-template-columns:1fr}.top{flex-wrap:wrap}.top-nav{order:3;width:100%;margin:0;overflow-x:auto}}
+@media (max-width:1000px){.skills{grid-template-columns:1fr}}
 @media (max-width:700px){
   .barra-der{width:100%}
   .barra-der select{flex:1}
