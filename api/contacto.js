@@ -1,11 +1,21 @@
-// Función de Vercel: recibe el formulario de contacto y lo envía por correo con Resend.
+// Función de Vercel: recibe el formulario de contacto, guarda el lead en Supabase
+// y envía el aviso por correo con Resend.
+//
 // Variables de entorno (Vercel → Settings → Environment Variables):
-//   RESEND_API_KEY  (obligatoria) clave de API de Resend
-//   CONTACT_TO      (opcional)    destino; por defecto contacto@hitozero.cl
-//   CONTACT_FROM    (opcional)    remitente; por defecto "Hito Zero <web@hitozero.cl>"
-//                                 (antes de verificar el dominio en Resend usar "Hito Zero <onboarding@resend.dev>")
+//   SUPABASE_SERVICE_ROLE_KEY (obligatoria para guardar) llave secreta de Supabase
+//                             (sb_secret_... o la service_role antigua). Nunca va en el navegador.
+//   SUPABASE_URL              (opcional) por defecto https://oyrveduzpclurohzqfsp.supabase.co
+//   RESEND_API_KEY            (obligatoria para el correo) clave de API de Resend
+//   CONTACT_TO                (opcional) destino; por defecto contacto@hitozero.cl
+//   CONTACT_FROM              (opcional) remitente; por defecto "Hito Zero <web@hitozero.cl>"
+//
+// El envío se considera exitoso si el lead quedó guardado O si el correo salió:
+// así una falla de un servicio no hace perder el contacto.
 
-const MAX = { nombre: 120, empresa: 160, correo: 200, mensaje: 5000 };
+const MAX = { nombre: 120, empresa: 160, correo: 200, telefono: 30, mensaje: 5000 };
+const TIEMPO_MINIMO_MS = 3000; // menos que esto entre que carga la página y envía = bot
+const MAX_ENLACES = 3;
+const VENTANA_DUPLICADO_MIN = 10;
 
 function limpiar(v, max) {
   return String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, max);
@@ -15,34 +25,57 @@ function escapar(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-module.exports = async function handler(req, res) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ ok: false, error: 'Método no permitido' });
+function encabezadosSupabase(key) {
+  const h = { apikey: key, 'Content-Type': 'application/json' };
+  // Las llaves antiguas (JWT) también van como Bearer; las nuevas sb_secret_ solo en apikey.
+  if (key.startsWith('eyJ')) h.Authorization = 'Bearer ' + key;
+  return h;
+}
+
+// Guarda el lead. Devuelve 'guardado', 'duplicado', 'sin_config' o 'error'.
+async function guardarLead(lead) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) {
+    console.error('SUPABASE_SERVICE_ROLE_KEY no configurada: el lead no se guardó');
+    return 'sin_config';
   }
+  const url = (process.env.SUPABASE_URL || 'https://oyrveduzpclurohzqfsp.supabase.co').replace(/\/$/, '');
+  const headers = encabezadosSupabase(key);
+  try {
+    // Evita duplicar si la misma persona envía dos veces seguidas.
+    const desde = new Date(Date.now() - VENTANA_DUPLICADO_MIN * 60000).toISOString();
+    const q = url + '/rest/v1/leads?select=id&limit=1&origen=eq.web' +
+      '&correo=eq.' + encodeURIComponent(lead.correo) +
+      '&created_at=gte.' + encodeURIComponent(desde);
+    const rq = await fetch(q, { headers });
+    if (rq.ok) {
+      const filas = await rq.json();
+      if (Array.isArray(filas) && filas.length) return 'duplicado';
+    }
 
-  let body = req.body || {};
-  if (typeof body === 'string') {
-    try { body = JSON.parse(body); } catch (e) { body = {}; }
+    const r = await fetch(url + '/rest/v1/leads', {
+      method: 'POST',
+      headers: Object.assign({ Prefer: 'return=minimal' }, headers),
+      body: JSON.stringify(lead),
+    });
+    if (!r.ok) {
+      console.error('Supabase error', r.status, await r.text());
+      return 'error';
+    }
+    return 'guardado';
+  } catch (err) {
+    console.error('Error al guardar en Supabase', err);
+    return 'error';
   }
+}
 
-  // Trampa anti-spam: campo oculto que una persona nunca completa.
-  if (body.sitio) return res.status(200).json({ ok: true });
-
-  const nombre = limpiar(body.nombre, MAX.nombre);
-  const empresa = limpiar(body.empresa, MAX.empresa);
-  const correo = limpiar(body.correo, MAX.correo);
-  const mensaje = limpiar(body.mensaje, MAX.mensaje);
-
-  if (!nombre || !mensaje || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
-    return res.status(400).json({ ok: false, error: 'Revisa tu nombre, correo y mensaje.' });
-  }
-
+// Envía el aviso por correo. Devuelve true si salió.
+async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje }) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
-    return res.status(503).json({ ok: false, error: 'Canal de correo no configurado' });
+    console.error('RESEND_API_KEY no configurada: no se envió el correo');
+    return false;
   }
-
   const to = process.env.CONTACT_TO || 'contacto@hitozero.cl';
   const from = process.env.CONTACT_FROM || 'Hito Zero <web@hitozero.cl>';
 
@@ -50,7 +83,8 @@ module.exports = async function handler(req, res) {
     'Nueva solicitud de consultoría gratuita desde hitozero.cl\n\n' +
     'Nombre: ' + nombre + '\n' +
     'Empresa: ' + (empresa || '—') + '\n' +
-    'Correo: ' + correo + '\n\n' +
+    'Correo: ' + correo + '\n' +
+    'Teléfono: ' + (telefono || '—') + '\n\n' +
     'Mensaje:\n' + mensaje + '\n';
 
   const html =
@@ -58,7 +92,8 @@ module.exports = async function handler(req, res) {
     '<h2 style="margin:0 0 12px">Nueva solicitud de consultoría gratuita</h2>' +
     '<p><b>Nombre:</b> ' + escapar(nombre) + '<br>' +
     '<b>Empresa:</b> ' + escapar(empresa || '—') + '<br>' +
-    '<b>Correo:</b> <a href="mailto:' + escapar(correo) + '">' + escapar(correo) + '</a></p>' +
+    '<b>Correo:</b> <a href="mailto:' + escapar(correo) + '">' + escapar(correo) + '</a><br>' +
+    '<b>Teléfono:</b> ' + escapar(telefono || '—') + '</p>' +
     '<p><b>Mensaje:</b><br>' + escapar(mensaje).replace(/\n/g, '<br>') + '</p>' +
     '<p style="color:#6b7a99;font-size:12px">Enviado desde el formulario de hitozero.cl</p></div>';
 
@@ -76,13 +111,69 @@ module.exports = async function handler(req, res) {
       }),
     });
     if (!r.ok) {
-      const detalle = await r.text();
-      console.error('Resend error', r.status, detalle);
-      return res.status(502).json({ ok: false, error: 'No se pudo enviar' });
+      console.error('Resend error', r.status, await r.text());
+      return false;
     }
-    return res.status(200).json({ ok: true });
+    return true;
   } catch (err) {
     console.error('Error de envío', err);
+    return false;
+  }
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ ok: false, error: 'Método no permitido' });
+  }
+
+  let body = req.body || {};
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch (e) { body = {}; }
+  }
+
+  // Anti-spam 1: campo oculto que una persona nunca completa.
+  if (body.sitio) return res.status(200).json({ ok: true });
+  // Anti-spam 2: envío demasiado rápido desde que cargó la página.
+  const t = Number(body.t);
+  if (Number.isFinite(t) && t >= 0 && t < TIEMPO_MINIMO_MS) return res.status(200).json({ ok: true });
+
+  const nombre = limpiar(body.nombre, MAX.nombre);
+  const empresa = limpiar(body.empresa, MAX.empresa);
+  const correo = limpiar(body.correo, MAX.correo).toLowerCase();
+  const telefono = limpiar(body.telefono, MAX.telefono);
+  const mensaje = limpiar(body.mensaje, MAX.mensaje);
+
+  if (!nombre || !mensaje || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+    return res.status(400).json({ ok: false, error: 'Revisa tu nombre, correo y mensaje.' });
+  }
+  if (telefono) {
+    const digitos = telefono.replace(/\D/g, '');
+    if (!/^[+\d\s().-]+$/.test(telefono) || digitos.length < 8 || digitos.length > 15) {
+      return res.status(400).json({ ok: false, error: 'Revisa tu teléfono (ej.: +56 9 1234 5678).' });
+    }
+  }
+  // Anti-spam 3: mensajes con muchos enlaces.
+  const enlaces = (mensaje.match(/https?:\/\/|www\./gi) || []).length;
+  if (enlaces > MAX_ENLACES) return res.status(200).json({ ok: true });
+
+  const datos = { nombre, empresa, correo, telefono, mensaje };
+
+  const [resultado, correoEnviado] = await Promise.all([
+    guardarLead({
+      nombre,
+      empresa: empresa || null,
+      correo,
+      telefono: telefono || null,
+      mensaje,
+      origen: 'web',
+    }),
+    enviarCorreo(datos),
+  ]);
+
+  const guardado = resultado === 'guardado' || resultado === 'duplicado';
+  if (!guardado && !correoEnviado) {
     return res.status(502).json({ ok: false, error: 'No se pudo enviar' });
   }
+  return res.status(200).json({ ok: true });
 };
