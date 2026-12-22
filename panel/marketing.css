@@ -18,7 +18,11 @@
 .pieza strong{font:600 15.5px/1.35 "Montserrat",sans-serif;color:var(--navy)}
 .pieza-resumen{font-size:13.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pieza .pieza-fila:last-child{margin-top:auto}
-.pieza-mini{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:top;border-radius:9px;background:var(--bg)}
+.pieza-diseno{position:relative;display:block;border-radius:9px;overflow:hidden;background:var(--bg);aspect-ratio:4/5}
+.pieza-diseno img{width:100%;height:100%;object-fit:cover;display:block}
+.pieza-cuantas{position:absolute;top:10px;right:10px;background:rgba(6,20,67,.82);color:#fff;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:600}
+.sin-diseno{display:grid;place-items:center;color:var(--muted);font-weight:600;border:1px dashed #b8c8ea}
+.grupo{grid-column:1/-1;margin:10px 0 0}
 .falla{color:var(--danger)}
 .vacio-caja{grid-column:1/-1;text-align:center;color:var(--muted);padding:40px 20px;background:#fff;border:1px dashed var(--line);border-radius:14px}
 .m-borrador{background:#fff3dc;color:#8a5a00}
@@ -52,9 +56,22 @@
 /* Detalle */
 .dialogo-ancho{width:min(760px,94vw);max-height:90vh;overflow:auto}
 #pieza-titulo{font-size:20px;margin:8px 0 4px}
-.medios{display:flex;gap:10px;overflow-x:auto;padding:4px 0 12px;scroll-snap-type:x proximity}
-.medios[hidden]{display:none}
-.medios img,.medios video{height:min(420px,56vh);width:auto;border-radius:12px;border:1px solid var(--line);scroll-snap-align:start;background:var(--navy)}
+.ig{max-width:420px;margin:0 auto 16px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.ig-cab{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:14px}
+.ig-cab img{width:32px;height:32px;border-radius:50%;border:1px solid var(--line)}
+.ig-marco{position:relative}
+.ig-medio{aspect-ratio:4/5;background:var(--bg);display:grid;place-items:center;overflow:hidden}
+.ig-medio.vertical{aspect-ratio:9/16}
+.ig-medio img,.ig-medio video{width:100%;height:100%;object-fit:contain;display:block}
+.ig-medio p{padding:24px;text-align:center;color:var(--muted)}
+.ig-flecha{position:absolute;top:50%;translate:0 -50%;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:var(--navy);font:600 26px/1 "Inter",sans-serif;box-shadow:0 2px 10px rgba(6,20,67,.3);cursor:pointer}
+.ig-flecha.antes{left:10px}.ig-flecha.despues{right:10px}
+.ig-cuenta{position:absolute;top:12px;right:12px;background:rgba(6,20,67,.78);color:#fff;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:600}
+.ig-puntos{display:flex;justify-content:center;gap:5px;padding:10px;min-height:27px}
+.ig-puntos i{width:7px;height:7px;border-radius:50%;background:#c9d5ec}.ig-puntos i.activo{background:var(--blue)}
+#pieza-detalles{margin:4px 0 16px}
+#pieza-detalles summary{cursor:pointer;font-weight:600;color:var(--blue);padding:6px 0}
+#pieza-porver{margin:14px 0 0}
 .aviso-salida{font-size:14px;font-weight:600;color:var(--muted);margin:6px 0 10px}
 .aviso-salida.ok{color:var(--ok)}
 .aviso-salida.falla{color:var(--danger)}

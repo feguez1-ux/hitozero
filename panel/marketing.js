@@ -143,18 +143,26 @@
     cont.textContent = '';
     var lista = delTipo.filter(function (p) { return !filtro || p.estado === filtro; });
     if (!lista.length) { cont.appendChild(el('p', { class: 'vacio-caja', text: VACIOS[filtro] })); return; }
-    lista.forEach(function (p) {
-      var mini = p.portada || (p.medios[0] && p.medios[0].tipo === 'imagen' && p.medios[0].url);
-      var b = el('button', { type: 'button', class: 'pieza' }, [
-        mini ? el('img', { class: 'pieza-mini', src: mini, alt: '', loading: 'lazy' }) : null,
-        el('span', { class: 'pieza-fila' }, [el('span', { class: 'muted', text: TIPOS[p.tipo] + (p.formato ? ' · ' + p.formato : '') }), badge(p.estado)]),
-        el('strong', { text: p.titulo }),
-        el('span', { class: 'pieza-resumen', text: p.texto || p.objetivo }),
-        el('span', { class: 'pieza-fila muted' }, [el('span', { text: p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha' }), p.ig_estado === 'error' ? el('span', { class: 'falla', text: 'No se publicó' }) : p.comentario ? el('span', { text: 'Con comentarios' }) : null])
-      ]);
-      b.addEventListener('click', function () { abrir(p); });
-      cont.appendChild(b);
+    // Primero lo que sale en Instagram (con su diseño). Aparte, las guías: son solo texto y no se publican.
+    [['Para Instagram', lista.filter(esPublicable)], ['Guías y campañas: son planes de trabajo, no se publican', lista.filter(function (p) { return !esPublicable(p); })]].forEach(function (g) {
+      if (!g[1].length) return;
+      cont.appendChild(el('h2', { class: 'grupo', text: g[0] }));
+      g[1].forEach(function (p) { cont.appendChild(tarjeta(p)); });
     });
+  }
+  function tarjeta(p) {
+    var mini = p.portada || (p.medios[0] && p.medios[0].tipo === 'imagen' && p.medios[0].url);
+    var cuantas = p.medios[0] && p.medios[0].tipo === 'video' ? '▶ Video' : p.medios.length > 1 ? p.medios.length + (p.tipo === 'historia' ? ' historias' : ' láminas') : '';
+    var b = el('button', { type: 'button', class: 'pieza' }, [
+      mini ? el('span', { class: 'pieza-diseno' }, [el('img', { src: mini, alt: '', loading: 'lazy' }), cuantas ? el('span', { class: 'pieza-cuantas', text: cuantas }) : null])
+        : esPublicable(p) ? el('span', { class: 'pieza-diseno sin-diseno', text: 'Falta el diseño' }) : null,
+      el('span', { class: 'pieza-fila' }, [el('span', { class: 'muted', text: TIPOS[p.tipo] + (p.formato ? ' · ' + p.formato : '') }), badge(p.estado)]),
+      el('strong', { text: p.titulo }),
+      esPublicable(p) ? null : el('span', { class: 'pieza-resumen', text: p.objetivo }),
+      el('span', { class: 'pieza-fila muted' }, [el('span', { text: p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha' }), p.ig_estado === 'error' ? el('span', { class: 'falla', text: 'No se publicó' }) : p.comentario ? el('span', { text: 'Con comentarios' }) : null])
+    ]);
+    b.addEventListener('click', function () { abrir(p); });
+    return b;
   }
 
   // ---------- Calendario ----------
@@ -217,16 +225,75 @@
     if (p.estado === 'borrador') return [paso ? 'Su hora ya pasó. Cambia la fecha antes de aprobar.' : 'Si la apruebas, saldrá sola el ' + cuando + '.', paso ? 'falla' : ''];
     return paso ? ['Su hora era el ' + cuando + '. Si no aparece en unos minutos, cambia la fecha o publícala a mano.', 'falla'] : ['Saldrá sola el ' + cuando + '.', 'ok'];
   }
+  // Vista previa: la pieza como saldrá en Instagram. "vistas" guarda qué láminas ya se mostraron,
+  // porque solo se puede aprobar después de verlas todas (o de reproducir el video).
+  var vistas = {}, lamina = 0;
+  function claveMedios(p) { return p.id + JSON.stringify(p.medios); }
+  function faltanPorVer(p) {
+    var v = vistas[claveMedios(p)] || {};
+    return p.medios.filter(function (m, i) { return !v[i]; }).length;
+  }
+  function vista(p, i) {
+    var k = claveMedios(p);
+    (vistas[k] = vistas[k] || {})[i] = true;
+    if (actual === p) pintarAprobar();
+  }
   function pintarMedios(p) {
-    var cont = $('pieza-medios');
+    lamina = 0;
+    $('pieza-ig').hidden = !esPublicable(p);
+    if (esPublicable(p)) pintarLamina();
+  }
+  function pintarLamina() {
+    var p = actual, i = lamina, m = p.medios[i], n = p.medios.length, vertical = p.tipo !== 'publicacion', nodo;
+    var cont = $('ig-medio');
     cont.textContent = '';
-    p.medios.forEach(function (m, i) {
-      if (m.tipo === 'video') cont.appendChild(el('video', Object.assign({ src: m.url, controls: '', playsinline: '', preload: 'metadata' }, p.portada ? { poster: p.portada } : {})));
-      else cont.appendChild(el('img', { src: m.url, alt: m.alt || 'Lámina ' + (i + 1), loading: 'lazy' }));
-    });
-    if (p.portada && !p.medios.length) cont.appendChild(el('img', { src: p.portada, alt: 'Portada del reel' }));
-    cont.hidden = !cont.childNodes.length;
-    cont.scrollLeft = 0;
+    cont.className = 'ig-medio' + (vertical ? ' vertical' : '');
+    if (!m) nodo = p.portada ? el('img', { src: p.portada, alt: 'Portada' }) : el('p', { text: 'Esta pieza aún no tiene diseño.' });
+    else if (m.tipo === 'video') {
+      nodo = el('video', Object.assign({ src: m.url, controls: '', playsinline: '', preload: 'metadata' }, p.portada ? { poster: p.portada } : {}));
+      nodo.addEventListener('playing', function () { vista(p, i); });
+    } else {
+      nodo = el('img', { alt: m.alt || 'Lámina ' + (i + 1) + ' de ' + n });
+      nodo.addEventListener('load', function () { vista(p, i); });
+      nodo.src = m.url;
+    }
+    nodo.addEventListener('error', function () { cont.textContent = ''; cont.appendChild(el('p', { text: 'No se pudo cargar el diseño. Revisa tu internet y vuelve a abrir la pieza.' })); });
+    cont.appendChild(nodo);
+    $('ig-antes').hidden = i === 0;
+    $('ig-despues').hidden = i >= n - 1;
+    $('ig-cuenta').hidden = n < 2;
+    $('ig-cuenta').textContent = (i + 1) + '/' + n;
+    var puntos = $('ig-puntos');
+    puntos.textContent = '';
+    if (n > 1) p.medios.forEach(function (x, j) { puntos.appendChild(el('i', { class: j === i ? 'activo' : '' })); });
+  }
+  function moverLamina(d) {
+    var n = actual.medios.length;
+    if (lamina + d < 0 || lamina + d >= n) return;
+    lamina += d;
+    pintarLamina();
+  }
+  $('ig-antes').addEventListener('click', function () { moverLamina(-1); });
+  $('ig-despues').addEventListener('click', function () { moverLamina(1); });
+  $('pieza-ig').addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') moverLamina(-1); if (e.key === 'ArrowRight') moverLamina(1); });
+  var toqueX = null;
+  $('ig-medio').addEventListener('touchstart', function (e) { toqueX = e.touches[0].clientX; }, { passive: true });
+  $('ig-medio').addEventListener('touchend', function (e) {
+    var d = e.changedTouches[0].clientX - toqueX;
+    if (Math.abs(d) > 45) moverLamina(d < 0 ? 1 : -1);
+  });
+  // El botón Aprobar se activa cuando ya se vio el diseño completo.
+  function pintarAprobar() {
+    var b = $('btn-aprobar'), nota = $('pieza-porver');
+    var falta = '';
+    if (b && esPublicable(actual)) {
+      var n = faltanPorVer(actual);
+      if (!actual.medios.length) falta = 'No se puede aprobar todavía: falta el diseño.';
+      else if (n) falta = actual.medios[0].tipo === 'video' ? 'Reproduce el video para poder aprobar.' : n === 1 ? 'Te falta ver 1 lámina para poder aprobar.' : 'Te faltan ' + n + ' láminas por ver para poder aprobar.';
+    }
+    if (b) b.disabled = !!falta;
+    nota.textContent = falta;
+    nota.hidden = !falta;
   }
   var formPieza = $('form-pieza');
   function abrir(p) {
@@ -258,7 +325,9 @@
     if (p.ig_link) $('pieza-salida').appendChild(el('a', { href: p.ig_link, target: '_blank', rel: 'noopener', text: ' Ver publicación' }));
     pintarMedios(p);
     pintarProsa($('pieza-desarrollo'), p.desarrollo);
-    $('pieza-texto-caja').hidden = !p.texto;
+    $('pieza-texto-caja').hidden = !p.texto && !esPublicable(p);
+    $('pieza-detalles').open = !esPublicable(p);
+    $('pieza-detalles').hidden = !p.desarrollo;
     $('pieza-texto').textContent = p.texto;
     $('pieza-comentario').value = p.comentario;
     $('pieza-comentario').readOnly = false;
@@ -269,21 +338,24 @@
       var b = el('button', { type: 'button', class: clase, text: texto });
       b.addEventListener('click', accion);
       cont.appendChild(b);
+      return b;
     }
     var publicable = esPublicable(p);
     if (p.estado === 'aprobada' && p.ig_estado === 'error') boton('Reintentar ahora', 'btn btn-sm', reintentar);
-    if (p.estado === 'borrador') boton('Aprobar', 'btn btn-sm', function () { cambiarEstado('aprobada'); });
+    if (p.estado === 'borrador') boton('Aprobar', 'btn btn-sm', function () { cambiarEstado('aprobada'); }).id = 'btn-aprobar';
     if (p.estado === 'aprobada' && publicable) boton('Marcar como publicada', 'btn btn-sm', function () { cambiarEstado('publicada'); });
     if (p.estado !== 'borrador') boton('Volver a “Por revisar”', 'btn-link', function () { cambiarEstado('borrador'); });
     boton('Guardar comentario', 'btn-link', function () { guardar({ comentario: $('pieza-comentario').value.trim() }, 'Comentario guardado. Pídele a Claude que aplique tus comentarios.'); });
     boton('Editar', 'btn-link', editar);
     if (p.estado === 'borrador' || p.estado === 'aprobada') boton('Descartar', 'btn-link btn-peligro', function () { cambiarEstado('descartada'); });
     if (p.estado === 'descartada') boton('Eliminar', 'btn-link btn-peligro', eliminar);
+    pintarAprobar();
   }
   $('pieza-comentario').addEventListener('input', function () { respaldo.guardar('comentario_' + actual.id, this.value); });
   function bloquear(si) {
     $('pieza-comentario').readOnly = si;
     $('pieza-acciones').querySelectorAll('button').forEach(function (b) { b.disabled = si; });
+    if (!si) pintarAprobar();
   }
   async function guardar(cambios, aviso) {
     var id = actual.id;
@@ -419,6 +491,7 @@
     if (actual.id) { pintarDetalle(); mensaje('pieza-msg', ''); } else $('dlg-pieza').close();
   });
   $('pieza-cerrar').addEventListener('click', function () { $('dlg-pieza').close(); });
+  $('dlg-pieza').addEventListener('close', function () { $('ig-medio').textContent = ''; }); // detiene el video
   $('btn-copiar').addEventListener('click', async function () {
     try { await navigator.clipboard.writeText(actual.texto); mensaje('pieza-msg', 'Texto copiado.', 'ok'); }
     catch (e) { mensaje('pieza-msg', 'No se pudo copiar. Selecciona el texto y cópialo a mano.', 'error'); }
