@@ -1,7 +1,8 @@
 // Marketing (hitozero.cl/panel/marketing.html).
 // Revisa, edita y aprueba las piezas que prepara Claude (tabla marketing_piezas), las muestra en
 // un calendario y permite editar las skills y metas que sigue el agente.
-// No publica en Instagram ni gasta en anuncios.
+// Las piezas aprobadas las publica api/publicar.js en su fecha y hora, si el interruptor está encendido.
+// Esta página no publica directamente ni gasta en anuncios.
 (function () {
   'use strict';
 
@@ -21,6 +22,7 @@
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
   var piezas = [], skills = [], filtro = 'borrador', actual = null, skillActual = null, mes = null;
+  var automatica = false; // interruptor de publicación automática
   // Las fechas son días sin hora (YYYY-MM-DD): se manejan en UTC para que no se corran.
   var fmtDia = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
   var fmtMes = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', month: 'long', year: 'numeric' });
@@ -62,6 +64,10 @@
     borrar: function (k) { try { localStorage.removeItem('hz_mkt_' + k); } catch (e) {} }
   };
   function hoy() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()); }
+  // Día y hora de Chile como texto comparable: "2026-12-28 09:00".
+  function ahoraChile() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago', dateStyle: 'short', timeStyle: 'short' }).format(new Date()); }
+  function esPublicable(p) { return p.tipo === 'publicacion' || p.tipo === 'reel'; }
+  function hora(p) { return (p.hora || '09:00').slice(0, 5); }
   function dia(f) { return fmtDia.format(new Date(f + 'T00:00:00Z')); }
   function iso(d) { return d.toISOString().slice(0, 10); }
   function badge(estado) { return el('span', { class: 'badge m-' + estado, text: ESTADOS[estado] }); }
@@ -137,11 +143,13 @@
     var lista = delTipo.filter(function (p) { return !filtro || p.estado === filtro; });
     if (!lista.length) { cont.appendChild(el('p', { class: 'vacio-caja', text: VACIOS[filtro] })); return; }
     lista.forEach(function (p) {
+      var mini = p.portada || (p.medios[0] && p.medios[0].tipo === 'imagen' && p.medios[0].url);
       var b = el('button', { type: 'button', class: 'pieza' }, [
+        mini ? el('img', { class: 'pieza-mini', src: mini, alt: '', loading: 'lazy' }) : null,
         el('span', { class: 'pieza-fila' }, [el('span', { class: 'muted', text: TIPOS[p.tipo] + (p.formato ? ' · ' + p.formato : '') }), badge(p.estado)]),
         el('strong', { text: p.titulo }),
         el('span', { class: 'pieza-resumen', text: p.texto || p.objetivo }),
-        el('span', { class: 'pieza-fila muted' }, [el('span', { text: p.fecha ? dia(p.fecha) : 'Sin fecha' }), p.comentario ? el('span', { text: 'Con comentarios' }) : null])
+        el('span', { class: 'pieza-fila muted' }, [el('span', { text: p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha' }), p.ig_estado === 'error' ? el('span', { class: 'falla', text: 'No se publicó' }) : p.comentario ? el('span', { text: 'Con comentarios' }) : null])
       ]);
       b.addEventListener('click', function () { abrir(p); });
       cont.appendChild(b);
@@ -192,6 +200,33 @@
   function repintar() { ordenar(); pintarPiezas(); pintarCalendario(); }
 
   // ---------- Detalle ----------
+  // Explica en una frase si la pieza saldrá sola y cuándo.
+  function textoSalida(p) {
+    if (!esPublicable(p)) return ['', ''];
+    if (p.estado === 'publicada') return [p.ig_link ? 'Publicada en Instagram.' : '', 'ok'];
+    if (p.estado === 'descartada') return ['', ''];
+    if (p.ig_estado === 'error') return ['No se publicó: ' + p.ig_error, 'falla'];
+    if (p.ig_estado === 'enviando' || p.ig_estado === 'preparando') return ['Se está publicando en Instagram.', 'ok'];
+    if (p.ig_estado === 'manual') return ['Esta la publicas tú a mano.', ''];
+    var falta = !p.medios.length ? (p.tipo === 'reel' ? 'Falta el video. Súbelo con “Editar”.' : 'Faltan las imágenes.') : !p.fecha ? 'Falta la fecha.' : '';
+    if (falta) return [falta + ' Hasta entonces no saldrá sola.', 'falla'];
+    if (!automatica) return ['La publicación automática está apagada: esta pieza no saldrá sola.', ''];
+    var cuando = dia(p.fecha) + ' a las ' + hora(p);
+    var paso = p.fecha + ' ' + hora(p) <= ahoraChile();
+    if (p.estado === 'borrador') return [paso ? 'Su hora ya pasó. Cambia la fecha antes de aprobar.' : 'Si la apruebas, saldrá sola el ' + cuando + '.', paso ? 'falla' : ''];
+    return paso ? ['Su hora era el ' + cuando + '. Si no aparece en unos minutos, cambia la fecha o publícala a mano.', 'falla'] : ['Saldrá sola el ' + cuando + '.', 'ok'];
+  }
+  function pintarMedios(p) {
+    var cont = $('pieza-medios');
+    cont.textContent = '';
+    p.medios.forEach(function (m, i) {
+      if (m.tipo === 'video') cont.appendChild(el('video', Object.assign({ src: m.url, controls: '', playsinline: '', preload: 'metadata' }, p.portada ? { poster: p.portada } : {})));
+      else cont.appendChild(el('img', { src: m.url, alt: m.alt || 'Lámina ' + (i + 1), loading: 'lazy' }));
+    });
+    if (p.portada && !p.medios.length) cont.appendChild(el('img', { src: p.portada, alt: 'Portada del reel' }));
+    cont.hidden = !cont.childNodes.length;
+    cont.scrollLeft = 0;
+  }
   var formPieza = $('form-pieza');
   function abrir(p) {
     actual = p;
@@ -214,7 +249,13 @@
     $('pieza-estado').textContent = ESTADOS[p.estado];
     $('pieza-estado').className = 'badge m-' + p.estado;
     $('pieza-titulo').textContent = p.titulo;
-    $('pieza-meta').textContent = [p.fecha ? dia(p.fecha) : 'Sin fecha', p.formato, p.pilar, p.objetivo].filter(Boolean).join(' · ');
+    $('pieza-meta').textContent = [p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha', p.formato, p.pilar, p.objetivo].filter(Boolean).join(' · ');
+    var salida = textoSalida(p);
+    $('pieza-salida').textContent = salida[0];
+    $('pieza-salida').className = 'aviso-salida ' + salida[1];
+    $('pieza-salida').hidden = !salida[0];
+    if (p.ig_link) $('pieza-salida').appendChild(el('a', { href: p.ig_link, target: '_blank', rel: 'noopener', text: ' Ver publicación' }));
+    pintarMedios(p);
     pintarProsa($('pieza-desarrollo'), p.desarrollo);
     $('pieza-texto-caja').hidden = !p.texto;
     $('pieza-texto').textContent = p.texto;
@@ -228,7 +269,8 @@
       b.addEventListener('click', accion);
       cont.appendChild(b);
     }
-    var publicable = p.tipo === 'publicacion' || p.tipo === 'reel';
+    var publicable = esPublicable(p);
+    if (p.estado === 'aprobada' && p.ig_estado === 'error') boton('Reintentar ahora', 'btn btn-sm', reintentar);
     if (p.estado === 'borrador') boton('Aprobar', 'btn btn-sm', function () { cambiarEstado('aprobada'); });
     if (p.estado === 'aprobada' && publicable) boton('Marcar como publicada', 'btn btn-sm', function () { cambiarEstado('publicada'); });
     if (p.estado !== 'borrador') boton('Volver a “Por revisar”', 'btn-link', function () { cambiarEstado('borrador'); });
@@ -262,7 +304,16 @@
   }
   function cambiarEstado(estado) {
     // Conserva lo escrito en comentarios aunque no se haya guardado aparte.
-    return guardar({ estado: estado, comentario: $('pieza-comentario').value.trim() }, 'Quedó como “' + ESTADOS[estado] + '”.');
+    var cambios = { estado: estado, comentario: $('pieza-comentario').value.trim() };
+    // Al volver a revisión se limpia el intento anterior, para que pueda salir de nuevo.
+    if (estado === 'borrador' && ['manual', 'publicada'].indexOf(actual.ig_estado) < 0) Object.assign(cambios, LIMPIA);
+    return guardar(cambios, 'Quedó como “' + ESTADOS[estado] + '”.');
+  }
+  var LIMPIA = { ig_estado: 'pendiente', ig_error: '', ig_intentos: 0, ig_contenedor: null, ig_turno: null };
+  async function reintentar() {
+    if (!(await confirmar('Revisa primero que “' + actual.titulo + '” no esté ya en @hitozero_ia. Si no está, se publicará en los próximos minutos.', 'Publicar'))) return;
+    var t = ahoraChile().split(' ');
+    guardar(Object.assign({ fecha: t[0], hora: t[1] }, LIMPIA), 'Se publicará en los próximos minutos.');
   }
   async function eliminar() {
     if (!(await confirmar('Se eliminará “' + actual.titulo + '”. No se puede deshacer.', 'Eliminar'))) return;
@@ -274,19 +325,61 @@
     repintar();
   }
   function claveForm() { return 'edicion_' + (actual.id || 'nueva'); }
-  formPieza.addEventListener('input', function () { respaldo.guardar(claveForm(), Object.fromEntries(new FormData(formPieza))); });
+  formPieza.addEventListener('input', function () { respaldo.guardar(claveForm(), Object.fromEntries(Array.from(new FormData(formPieza)).filter(function (x) { return typeof x[1] === 'string'; }))); });
+  function pintarNotaArchivos() {
+    var reel = formPieza.tipo.value === 'reel';
+    $('archivos-titulo').textContent = (actual.medios || []).length ? 'Reemplazar ' + (reel ? 'el video' : 'las imágenes') : reel ? 'Subir el video' : 'Subir imágenes';
+    $('archivos-nota').textContent = reel ? 'Un video vertical MP4 o MOV, de hasta 50 MB. Si quieres, agrega también una imagen de portada.' : 'Hasta 10 imágenes, en el orden de su nombre.';
+  }
+  formPieza.tipo.addEventListener('change', pintarNotaArchivos);
+
+  // Instagram solo acepta JPEG de hasta 1440 px de ancho: se convierte aquí.
+  async function aJpeg(archivo) {
+    var img = await createImageBitmap(archivo);
+    var escala = Math.min(1, 1440 / img.width);
+    var c = document.createElement('canvas');
+    c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
+    var x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return new Promise(function (listo) { c.toBlob(listo, 'image/jpeg', 0.92); });
+  }
+  // Sube los archivos elegidos y devuelve los campos que cambian en la pieza.
+  async function subirArchivos(lista, tipo) {
+    var videos = lista.filter(function (a) { return a.type.indexOf('video/') === 0; });
+    var fotos = lista.filter(function (a) { return a.type.indexOf('image/') === 0; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'es', { numeric: true }); });
+    if (tipo === 'reel' ? videos.length > 1 || fotos.length > 1 : videos.length || fotos.length > 10) throw new Error(tipo === 'reel' ? 'Elige un solo video y, si quieres, una portada.' : 'Elige hasta 10 imágenes, sin videos.');
+    if (videos[0] && videos[0].size > 52428800) throw new Error('El video pesa más de 50 MB. Expórtalo con menor calidad e inténtalo de nuevo.');
+    var carpeta = new Date().toISOString().slice(0, 10) + '/' + crypto.randomUUID() + '/';
+    async function subir(cuerpo, nombre, mime) {
+      var r = await db.storage.from('marketing').upload(carpeta + nombre, cuerpo, { contentType: mime });
+      if (r.error) throw new Error('No se pudo subir el archivo: ' + r.error.message);
+      return db.storage.from('marketing').getPublicUrl(r.data.path).data.publicUrl;
+    }
+    var fotosUrl = [];
+    for (var i = 0; i < fotos.length; i++) fotosUrl.push(await subir(await aJpeg(fotos[i]), (i + 1) + '.jpg', 'image/jpeg'));
+    if (tipo !== 'reel') return { medios: fotosUrl.map(function (u) { return { url: u, tipo: 'imagen' }; }) };
+    var cambios = {};
+    if (videos[0]) cambios.medios = [{ url: await subir(videos[0], videos[0].type === 'video/quicktime' ? 'video.mov' : 'video.mp4', videos[0].type), tipo: 'video' }];
+    if (fotosUrl[0]) cambios.portada = fotosUrl[0];
+    return cambios;
+  }
   function editar() {
     if (actual.id) actual.comentario = $('pieza-comentario').value.trim();
     ['titulo', 'tipo', 'fecha', 'formato', 'pilar', 'objetivo', 'desarrollo', 'texto'].forEach(function (k) { formPieza[k].value = actual[k] || ''; });
+    formPieza.hora.value = hora(actual);
+    formPieza.manual.checked = actual.ig_estado === 'manual';
+    formPieza.archivos.value = '';
+    pintarNotaArchivos();
     var pendiente = respaldo.leer(claveForm());
-    if (pendiente) Object.keys(pendiente).forEach(function (k) { if (formPieza[k]) formPieza[k].value = pendiente[k]; });
+    if (pendiente) Object.keys(pendiente).forEach(function (k) { if (formPieza[k] && ['archivos', 'manual'].indexOf(k) < 0) formPieza[k].value = pendiente[k]; });
     $('pieza-lectura').hidden = true;
     formPieza.hidden = false;
     mensaje('pieza-msg', pendiente ? 'Recuperamos cambios que no se habían guardado. Presiona “Guardar” para conservarlos o “Cancelar” para descartarlos.' : '');
     formPieza.titulo.focus();
   }
   $('btn-nueva').addEventListener('click', function () {
-    actual = { tipo: 'publicacion', comentario: '' };
+    actual = { tipo: 'publicacion', comentario: '', medios: [], portada: '' };
     $('pieza-tipo').textContent = 'Nueva pieza';
     $('pieza-estado').hidden = true;
     $('pieza-titulo').textContent = '';
@@ -301,6 +394,15 @@
     var boton = formPieza.querySelector('[type=submit]');
     var clave = claveForm();
     boton.disabled = true;
+    datos.hora = formPieza.hora.value || '09:00';
+    if (formPieza.manual.checked) datos.ig_estado = 'manual';
+    else if (actual.ig_estado === 'manual') Object.assign(datos, LIMPIA);
+    var archivos = Array.from(formPieza.archivos.files);
+    if (archivos.length && (datos.tipo === 'publicacion' || datos.tipo === 'reel')) {
+      mensaje('pieza-msg', 'Subiendo archivos…');
+      try { Object.assign(datos, await subirArchivos(archivos, datos.tipo)); }
+      catch (err) { mensaje('pieza-msg', textoError({ message: err.message }).replace('No se pudo completar: ', ''), 'error'); boton.disabled = false; return; }
+    }
     if (actual.id) {
       datos.comentario = actual.comentario;
       if (await guardar(datos, 'Cambios guardados.')) respaldo.borrar(clave);
@@ -400,6 +502,25 @@
     mensaje('metas-msg', r.error ? textoError(r.error) : 'Guardado.', r.error ? 'error' : 'ok');
   });
 
+  // ---------- Publicación automática ----------
+  async function revisarConexion(token) {
+    var nota = $('auto-conexion'), j = null;
+    try { j = await (await fetch('/api/publicar', { headers: { Authorization: 'Bearer ' + token } })).json(); } catch (e) {}
+    var ok = !!(j && j.conectada);
+    nota.textContent = ok ? 'Conectada con @' + j.cuenta + '.' : (j && (j.motivo || j.error)) || 'No se pudo revisar la conexión con Instagram.';
+    $('auto-activa').disabled = !ok && !automatica; // siempre se puede apagar
+  }
+  $('auto-activa').addEventListener('change', async function () {
+    var caja = this, valor = caja.checked;
+    if (valor && !(await confirmar('Desde ahora, las piezas aprobadas saldrán solas en @hitozero_ia en su fecha y hora.', 'Encender'))) { caja.checked = false; return; }
+    caja.disabled = true;
+    var r = await conReintento(function () { return db.from('marketing_config').update({ publicacion_automatica: valor }).eq('id', 1).select().single(); }, function () {});
+    caja.disabled = false;
+    if (r.error) { caja.checked = !valor; mensaje('auto-msg', textoError(r.error), 'error'); return; }
+    automatica = valor;
+    mensaje('auto-msg', valor ? 'Encendida.' : 'Apagada. Nada saldrá solo.', 'ok');
+  });
+
   // ---------- Inicio ----------
   async function iniciar() {
     var s = await db.auth.getSession();
@@ -431,8 +552,11 @@
     var c = rs[2].data || {}, f = $('form-metas');
     f.publicaciones_semana.value = c.publicaciones_semana == null ? '' : c.publicaciones_semana;
     f.presupuesto_anuncios_clp.value = c.presupuesto_anuncios_clp == null ? '' : c.presupuesto_anuncios_clp;
+    automatica = !!c.publicacion_automatica;
+    $('auto-activa').checked = automatica;
     repintar();
     pintarSkills();
+    revisarConexion(session.access_token);
   }
 
   $('btn-salir').addEventListener('click', async function () { await db.auth.signOut(); location.replace('/panel/'); });
