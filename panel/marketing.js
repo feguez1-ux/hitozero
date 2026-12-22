@@ -108,7 +108,7 @@
   }
 
   // ---------- Vistas ----------
-  var VISTAS = ['hoy', 'piezas', 'calendario', 'equipo', 'skills'];
+  var VISTAS = ['hoy', 'plan', 'piezas', 'calendario', 'equipo', 'skills'];
   function enrutar() {
     var v = location.hash.replace('#/', '');
     if (VISTAS.indexOf(v) < 0) v = 'hoy';
@@ -285,7 +285,7 @@
   $('cal-despues').addEventListener('click', function () { moverMes(1); });
   $('cal-hoy').addEventListener('click', function () { mes = hoy().slice(0, 7); pintarCalendario(); });
 
-  function repintar() { ordenar(); pintarHoy(); pintarPiezas(); pintarCalendario(); pintarEquipo(); }
+  function repintar() { ordenar(); pintarHoy(); pintarPiezas(); pintarCalendario(); pintarEquipo(); window.PlanMarketing.piezas(piezas); }
 
   // ---------- Detalle ----------
   // Un pedido de cambio pendiente: el comentario se borra cuando el cambio ya está hecho.
@@ -890,6 +890,7 @@
     repintar();
     pintarSkills();
     revisarConexion(session.access_token);
+    window.PlanMarketing.iniciar(db, session.access_token);
   }
 
   $('btn-salir').addEventListener('click', async function () { await db.auth.signOut(); location.replace('/panel/'); });

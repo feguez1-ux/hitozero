@@ -390,7 +390,20 @@
     try { localStorage.setItem('hz_no_contar', '1'); } catch (e) {}
     $('cargando').hidden = true;
     $('vista-resumen').hidden = false;
-    await cargar();
+    await Promise.all([cargar(), cargarMarketing(session.access_token)]);
+  }
+
+  // Seguidores y avance del plan. No depende del periodo: siempre se mide desde el inicio del plan.
+  async function cargarMarketing(token) {
+    var R = window.ResultadosMarketing, plan = window.PLAN_MARKETING, cont = $('mk-resultados');
+    try {
+      var datos = await R.cargar(db, plan);
+      R.pintar(cont, datos, plan, { leyendo: true, detalle: true });
+      var motivo = await R.leerAhora(token, datos);
+      R.pintar(cont, datos, plan, { motivo: motivo, detalle: true });
+    } catch (e) {
+      vaciar(cont).appendChild(el('p', { text: 'No se pudieron cargar los resultados de marketing. Recarga la página.' }));
+    }
   }
 
   $('periodo').addEventListener('change', cargar);
