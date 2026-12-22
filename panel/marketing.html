@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=7">
-  <link rel="stylesheet" href="/panel/marketing.css?v=4">
+  <link rel="stylesheet" href="/panel/marketing.css?v=5">
 </head>
 <body>
   <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
@@ -34,13 +34,38 @@
       <p class="sub">Revisa y aprueba lo que prepara el agente para @hitozero_ia. Nada sale en Instagram sin tu aprobación.</p>
 
       <nav class="pestanas" aria-label="Vistas de Marketing">
-        <a href="#/piezas" data-vista="piezas">Piezas</a>
+        <a href="#/hoy" data-vista="hoy">Hoy</a>
+        <a href="#/piezas" data-vista="piezas">Publicaciones</a>
         <a href="#/calendario" data-vista="calendario">Calendario</a>
+        <a href="#/equipo" data-vista="equipo">El equipo</a>
+        <a href="#/chat" data-vista="chat" hidden>Chat</a>
         <a href="#/skills" data-vista="skills">Skills y metas</a>
       </nav>
       <p class="msg" id="mkt-msg" role="status"></p>
 
-      <!-- Piezas -->
+      <!-- Hoy: lo que sale, lo que recomienda la gerencia y lo que viene -->
+      <section id="v-hoy" hidden>
+        <div id="hoy-sale"></div>
+        <section class="gerencia" aria-labelledby="ger-titulo">
+          <h2 id="ger-titulo">La gerencia de marketing recomienda</h2>
+          <p class="muted">Resume lo que vieron los 8 expertos y deja lo más importante, con un máximo de 3 prioridades.</p>
+          <ol id="ger-lista"></ol>
+          <a href="#/equipo" class="btn-link">Ver qué dice cada experto</a>
+        </section>
+        <h2 class="grupo" id="viene-titulo">Lo que viene</h2>
+        <div class="piezas" id="hoy-viene"></div>
+      </section>
+
+      <!-- El equipo -->
+      <section id="v-equipo" hidden>
+        <p class="sub">Cada experto es un método de trabajo, no una persona. El panel revisa las reglas al instante y Claude agrega sus sugerencias cuando trabaja en tus piezas.</p>
+        <div id="equipo-lista"></div>
+      </section>
+
+      <!-- Chat: lo completa panel/chat-area.js -->
+      <section id="v-chat" hidden></section>
+
+      <!-- Publicaciones -->
       <section id="v-piezas" hidden>
         <div class="barra">
           <div class="chips" id="chips" role="group" aria-label="Filtrar por estado"></div>
@@ -135,6 +160,10 @@
         </div>
         <div class="ig-puntos" id="ig-puntos" aria-hidden="true"></div>
       </div>
+      <section id="pieza-equipo" class="equipo-caja" hidden>
+        <h3>Lo que sugiere el equipo</h3>
+        <ul id="pieza-notas"></ul>
+      </section>
       <div id="pieza-texto-caja">
         <div class="card-head"><h3>Texto que acompaña la publicación</h3><button type="button" class="btn-link" id="btn-copiar">Copiar</button></div>
         <p id="pieza-texto" class="texto-ig"></p>
@@ -176,6 +205,7 @@
   </dialog>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/marketing.js?v=5"></script>
+  <script src="/panel/marketing-equipo.js?v=1"></script>
+  <script src="/panel/marketing.js?v=6"></script>
 </body>
 </html>
