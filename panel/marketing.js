@@ -109,21 +109,17 @@
   }
 
   // ---------- Vistas ----------
-  var VISTAS = ['hoy', 'piezas', 'calendario', 'equipo', 'chat', 'skills'];
-  function hayChat() { return !!window.ChatArea; }
+  var VISTAS = ['hoy', 'piezas', 'calendario', 'equipo', 'skills'];
   function enrutar() {
-    var partes = location.hash.replace('#/', '').split('?'), v = partes[0];
-    if (VISTAS.indexOf(v) < 0 || (v === 'chat' && !hayChat())) v = 'hoy';
+    var v = location.hash.replace('#/', '');
+    if (VISTAS.indexOf(v) < 0) v = 'hoy';
     VISTAS.forEach(function (x) { $('v-' + x).hidden = x !== v; });
     document.querySelectorAll('.pestanas a').forEach(function (a) {
       var si = a.dataset.vista === v;
       a.classList.toggle('activo', si);
       if (si) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    window.dispatchEvent(new CustomEvent('hz:vista', { detail: { vista: v, pieza: new URLSearchParams(partes[1] || '').get('pieza') } }));
   }
-  // El chat se carga después de este archivo: su pestaña aparece solo si existe.
-  window.addEventListener('load', function () { if (hayChat()) { document.querySelector('[data-vista=chat]').hidden = false; enrutar(); } });
   window.addEventListener('hashchange', enrutar);
 
   // ---------- Hoy ----------
@@ -452,7 +448,6 @@
     if (p.estado !== 'borrador') boton('Volver a “Por revisar”', 'btn-link', function () { cambiarEstado('borrador'); });
     boton('Guardar comentario', 'btn-link', function () { guardar({ comentario: $('pieza-comentario').value.trim() }, 'Comentario guardado. Pídele a Claude que aplique tus comentarios.'); });
     boton('Editar', 'btn-link', editar);
-    if (hayChat()) boton('Conversar sobre esta pieza', 'btn-link', function () { $('dlg-pieza').close(); location.hash = '#/chat?pieza=' + p.id; });
     if (p.estado === 'borrador' || p.estado === 'aprobada') boton('Descartar', 'btn-link btn-peligro', function () { cambiarEstado('descartada'); });
     if (p.estado === 'descartada') boton('Eliminar', 'btn-link btn-peligro', eliminar);
     pintarAprobar();
