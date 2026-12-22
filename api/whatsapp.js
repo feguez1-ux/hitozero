@@ -127,16 +127,21 @@ async function buscarLead(db, telefono) {
   return id || null;
 }
 
+// hitozero.cl/agenda (enlace del perfil de Instagram) abre WhatsApp con esta frase escrita: ver vercel.json.
+function procedencia(texto) {
+  return /\bvengo de instagram\b/i.test(texto) ? { utm_source: 'instagram', utm_medium: 'perfil' } : {};
+}
+
 async function crearLead(db, { nombre, telefono, texto }) {
   const r = await rest(db, 'leads?select=id', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({
+    body: JSON.stringify(Object.assign({
       nombre: nombre.slice(0, 120),
       telefono: telefono.slice(0, 30),
       mensaje: texto.slice(0, 5000),
       origen: 'whatsapp',
-    }),
+    }, procedencia(texto))),
   });
   if (!r.ok) throw new Error('leads ' + r.status + ' ' + (await r.text()));
   const filas = await r.json();
