@@ -18,6 +18,8 @@
 .pieza strong{font:600 15.5px/1.35 "Montserrat",sans-serif;color:var(--navy)}
 .pieza-resumen{font-size:13.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pieza .pieza-fila:last-child{margin-top:auto}
+.pieza-mini{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:top;border-radius:9px;background:var(--bg)}
+.falla{color:var(--danger)}
 .vacio-caja{grid-column:1/-1;text-align:center;color:var(--muted);padding:40px 20px;background:#fff;border:1px dashed var(--line);border-radius:14px}
 .m-borrador{background:#fff3dc;color:#8a5a00}
 .m-aprobada{background:#e6efff;color:#0046d6}
@@ -50,6 +52,12 @@
 /* Detalle */
 .dialogo-ancho{width:min(760px,94vw);max-height:90vh;overflow:auto}
 #pieza-titulo{font-size:20px;margin:8px 0 4px}
+.medios{display:flex;gap:10px;overflow-x:auto;padding:4px 0 12px;scroll-snap-type:x proximity}
+.medios[hidden]{display:none}
+.medios img,.medios video{height:min(420px,56vh);width:auto;border-radius:12px;border:1px solid var(--line);scroll-snap-align:start;background:var(--navy)}
+.aviso-salida{font-size:14px;font-weight:600;color:var(--muted);margin:6px 0 10px}
+.aviso-salida.ok{color:var(--ok)}
+.aviso-salida.falla{color:var(--danger)}
 .prosa{font-size:14.5px;border-top:1px solid var(--line);padding-top:6px}
 .prosa h3,.dialogo h3{font:700 14.5px "Montserrat",sans-serif;color:var(--navy);margin:16px 0 4px}
 .prosa p{margin:6px 0}

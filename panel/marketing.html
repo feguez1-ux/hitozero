@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=7">
-  <link rel="stylesheet" href="/panel/marketing.css?v=2">
+  <link rel="stylesheet" href="/panel/marketing.css?v=3">
 </head>
 <body>
   <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
@@ -31,7 +31,7 @@
 
     <main class="wrap">
       <h1>Marketing</h1>
-      <p class="sub">Revisa y aprueba lo que prepara el agente para @hitozero_ia. Aprobar no publica ni gasta: la publicación en Instagram la haces tú.</p>
+      <p class="sub">Revisa y aprueba lo que prepara el agente para @hitozero_ia. Nada sale en Instagram sin tu aprobación.</p>
 
       <nav class="pestanas" aria-label="Vistas de Marketing">
         <a href="#/piezas" data-vista="piezas">Piezas</a>
@@ -78,6 +78,13 @@
               </form>
             </section>
             <section class="card">
+              <h2>Publicación automática</h2>
+              <p class="muted" id="auto-conexion">Revisando la conexión con Instagram…</p>
+              <label class="check"><input type="checkbox" id="auto-activa" disabled> Publicar solas las piezas aprobadas, en su fecha y hora</label>
+              <p class="muted">Apágalo cuando quieras: nada más saldrá hasta que lo enciendas de nuevo.</p>
+              <span class="msg" id="auto-msg" role="status"></span>
+            </section>
+            <section class="card">
               <div class="card-head"><h2>Skills</h2><button type="button" class="btn-link" id="btn-skill-nueva">+ Nueva</button></div>
               <p class="muted">Son las instrucciones que sigue el agente al crear contenido.</p>
               <ul class="lista" id="lista-skills"></ul>
@@ -117,6 +124,8 @@
     <h2 id="pieza-titulo"></h2>
     <div id="pieza-lectura">
       <p class="sub" id="pieza-meta"></p>
+      <p class="aviso-salida" id="pieza-salida"></p>
+      <div class="medios" id="pieza-medios" tabindex="0" aria-label="Imágenes de la pieza"></div>
       <div id="pieza-desarrollo" class="prosa"></div>
       <div id="pieza-texto-caja">
         <div class="card-head"><h3>Texto para Instagram</h3><button type="button" class="btn-link" id="btn-copiar">Copiar</button></div>
@@ -130,11 +139,15 @@
         <label class="span2">Título<input name="titulo" maxlength="200" required></label>
         <label>Tipo<select name="tipo"></select></label>
         <label>Fecha<input name="fecha" type="date"></label>
+        <label>Hora (Chile)<input name="hora" type="time" required></label>
         <label>Formato<input name="formato" maxlength="80" placeholder="Ej.: Carrusel de 6 láminas"></label>
         <label>Pilar<input name="pilar" maxlength="120"></label>
         <label class="span2">Objetivo<input name="objetivo" maxlength="500"></label>
         <label class="span2">Desarrollo (láminas, guion, campaña o plan)<textarea name="desarrollo" rows="12" maxlength="30000"></textarea></label>
         <label class="span2">Texto para Instagram<textarea name="texto" rows="7" maxlength="2200"></textarea></label>
+        <label class="span2"><span id="archivos-titulo">Reemplazar imágenes o video</span><input name="archivos" type="file" multiple accept="image/*,video/mp4,video/quicktime"></label>
+        <p class="muted span2" id="archivos-nota"></p>
+        <label class="check span2"><input name="manual" type="checkbox"> Esta la publico yo a mano</label>
       </fieldset>
       <div class="acciones"><button type="submit" class="btn btn-sm">Guardar</button><button type="button" class="btn-link" id="btn-cancelar-edicion">Cancelar</button></div>
     </form>
@@ -153,6 +166,6 @@
   </dialog>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/marketing.js?v=2"></script>
+  <script src="/panel/marketing.js?v=3"></script>
 </body>
 </html>
