@@ -1,4 +1,4 @@
-// Marketing (hitozero.cl/panel/marketing.html).
+// Marketing (hitozero.cl/panel/marketing.html). Las reglas de los expertos están en marketing-equipo.js.
 // Revisa, edita y aprueba las piezas que prepara Claude (tabla marketing_piezas), las muestra en
 // un calendario y permite editar las skills y metas que sigue el agente.
 // Las piezas aprobadas las publica api/publicar.js en su fecha y hora, si el interruptor está encendido.
@@ -109,10 +109,11 @@
   }
 
   // ---------- Vistas ----------
+  var VISTAS = ['hoy', 'piezas', 'calendario', 'equipo', 'skills'];
   function enrutar() {
     var v = location.hash.replace('#/', '');
-    if (['piezas', 'calendario', 'skills'].indexOf(v) < 0) v = 'piezas';
-    ['piezas', 'calendario', 'skills'].forEach(function (x) { $('v-' + x).hidden = x !== v; });
+    if (VISTAS.indexOf(v) < 0) v = 'hoy';
+    VISTAS.forEach(function (x) { $('v-' + x).hidden = x !== v; });
     document.querySelectorAll('.pestanas a').forEach(function (a) {
       var si = a.dataset.vista === v;
       a.classList.toggle('activo', si);
@@ -120,6 +121,85 @@
     });
   }
   window.addEventListener('hashchange', enrutar);
+
+  // ---------- Hoy ----------
+  var Equipo = window.EquipoMarketing;
+  function momento(p) { return p.fecha + ' ' + hora(p); }
+  function portadaDe(p) { return p.portada || (p.medios[0] && p.medios[0].tipo === 'imagen' && p.medios[0].url) || ''; }
+  function pintarHoy() {
+    var ahora = ahoraChile(), dHoy = hoy();
+    var vivas = piezas.filter(function (p) { return esPublicable(p) && p.fecha && p.estado !== 'descartada'; }).sort(function (a, b) { return momento(a) < momento(b) ? -1 : 1; });
+    var deHoy = vivas.filter(function (p) { return p.fecha === dHoy; });
+    var futuras = vivas.filter(function (p) { return p.fecha > dHoy && p.estado !== 'publicada'; });
+    var caja = $('hoy-sale');
+    caja.textContent = '';
+    if (!deHoy.length) caja.appendChild(el('p', { class: 'hoy-nada', text: 'Hoy no hay nada programado.' + (futuras[0] ? ' Lo próximo es el ' + dia(futuras[0].fecha) + '.' : '') }));
+    // Primero lo que falta por salir hoy; lo ya publicado queda después.
+    deHoy.sort(function (a, b) { return (a.estado === 'publicada') - (b.estado === 'publicada'); }).forEach(function (p) {
+      var salida = textoSalida(p), src = portadaDe(p);
+      var ver = el('button', { type: 'button', class: 'btn btn-sm', text: p.estado === 'borrador' ? 'Revisar y aprobar' : 'Ver completa' });
+      ver.addEventListener('click', function () { abrir(p); });
+      caja.appendChild(el('article', { class: 'hoy-pieza' }, [
+        src ? el('img', { src: src, alt: '' }) : el('span', { class: 'pieza-diseno sin-diseno', text: 'Falta el diseño' }),
+        el('div', null, [
+          el('p', { class: 'hoy-cuando' }, ['Hoy, ' + hora(p) + ' · ' + TIPOS[p.tipo] + ' ', badge(p.estado)]),
+          el('h2', { text: p.titulo }),
+          p.objetivo ? el('p', { text: 'Objetivo: ' + p.objetivo }) : null,
+          salida[0] ? el('p', { class: 'hoy-salida', text: salida[0] }) : null,
+          el('div', { class: 'acciones' }, [ver, p.ig_link ? el('a', { href: p.ig_link, target: '_blank', rel: 'noopener', text: 'Ver en Instagram' }) : null])
+        ])
+      ]));
+    });
+
+    var lista = $('ger-lista'), prioridades = Equipo.prioridades(piezas, ahora, automatica);
+    lista.textContent = '';
+    if (!prioridades.length) lista.appendChild(el('li', null, [el('p', { text: 'Todo en orden. No hay nada urgente que decidir.' })]));
+    prioridades.forEach(function (g) {
+      var n = g.piezas.length, primera = g.piezas[0];
+      var boton = el('button', { type: 'button', class: 'btn-link', text: primera ? 'Abrir “' + corto(primera.titulo) + '”' : g.regla === 'apagada' ? 'Ir a encenderla' : 'Ver publicaciones' });
+      boton.addEventListener('click', function () { if (primera) abrir(primera); else location.hash = g.regla === 'apagada' ? '#/skills' : '#/piezas'; });
+      lista.appendChild(el('li', null, [
+        el('div', null, [
+          el('strong', { text: g.titulo + (n > 1 ? ' (' + n + ')' : '') }),
+          el('p', { text: n > 1 ? g.piezas.map(function (p) { return p.titulo + (g.regla === 'proxima' ? ', ' + dia(p.fecha) + ' ' + hora(p) : ''); }).join('. ') + '.' : (primera ? primera.titulo + (/[?!.]$/.test(primera.titulo) ? ' ' : '. ') : '') + g.nota }),
+          g.experto === 'Gerencia' ? null : el('p', { class: 'muted', text: 'Lo pide ' + g.experto })
+        ]), boton]));
+    });
+
+    var viene = $('hoy-viene');
+    viene.textContent = '';
+    futuras.slice(0, 4).forEach(function (p) { viene.appendChild(tarjeta(p)); });
+    if (!futuras.length) viene.appendChild(el('p', { class: 'vacio-caja', text: 'No hay publicaciones programadas. Pídele nuevas a Claude en tu proyecto Hitozero.' }));
+  }
+  function corto(t) { return t.length > 34 ? t.slice(0, 32).trim() + '…' : t; }
+
+  // ---------- El equipo ----------
+  function pintarEquipo() {
+    var ahora = ahoraChile(), cont = $('equipo-lista');
+    var todas = Equipo.revisarPlan(piezas, ahora, automatica).map(function (n) { return { n: n }; });
+    piezas.forEach(function (p) { Equipo.revisar(p, ahora).forEach(function (n) { todas.push({ n: n, p: p }); }); });
+    cont.textContent = '';
+    Equipo.EXPERTOS.forEach(function (x) {
+      var suyas = todas.filter(function (t) { return t.n.experto === x.nombre; });
+      var ul = el('ul', { class: 'notas' });
+      suyas.forEach(function (t) {
+        var li = el('li', null, [el('span', { text: t.n.nota })]);
+        if (t.p) {
+          var b = el('button', { type: 'button', class: 'btn-link', text: corto(t.p.titulo) });
+          b.addEventListener('click', function () { abrir(t.p); });
+          li.appendChild(b);
+        }
+        ul.appendChild(li);
+      });
+      cont.appendChild(el('section', { class: 'experto' }, [
+        el('div', null, [el('h2', { text: x.nombre }), el('p', { class: 'muted', text: x.hace })]),
+        el('div', null, [
+          suyas.length ? ul : el('p', { text: x.nombre === 'Anuncios' ? 'Todavía no recomienda pagar.' : 'Sin observaciones.' }),
+          el('details', null, [el('summary', { text: 'Qué revisa el panel' }), el('ul', null, x.revisa.map(function (r) { return el('li', { text: r }); }))])
+        ])
+      ]));
+    });
+  }
 
   // ---------- Piezas ----------
   function ordenar() {
@@ -151,7 +231,7 @@
     });
   }
   function tarjeta(p) {
-    var mini = p.portada || (p.medios[0] && p.medios[0].tipo === 'imagen' && p.medios[0].url);
+    var mini = portadaDe(p), notas = Equipo.revisar(p, ahoraChile()).filter(function (n) { return n.experto !== 'Gerencia'; }).length;
     var cuantas = p.medios[0] && p.medios[0].tipo === 'video' ? '▶ Video' : p.medios.length > 1 ? p.medios.length + (p.tipo === 'historia' ? ' historias' : ' láminas') : '';
     var b = el('button', { type: 'button', class: 'pieza' }, [
       mini ? el('span', { class: 'pieza-diseno' }, [el('img', { src: mini, alt: '', loading: 'lazy' }), cuantas ? el('span', { class: 'pieza-cuantas', text: cuantas }) : null])
@@ -159,7 +239,7 @@
       el('span', { class: 'pieza-fila' }, [el('span', { class: 'muted', text: TIPOS[p.tipo] + (p.formato ? ' · ' + p.formato : '') }), badge(p.estado)]),
       el('strong', { text: p.titulo }),
       esPublicable(p) ? null : el('span', { class: 'pieza-resumen', text: p.objetivo }),
-      el('span', { class: 'pieza-fila muted' }, [el('span', { text: p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha' }), p.ig_estado === 'error' ? el('span', { class: 'falla', text: 'No se publicó' }) : p.comentario ? el('span', { text: 'Con comentarios' }) : null])
+      el('span', { class: 'pieza-fila muted' }, [el('span', { text: p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha' }), p.ig_estado === 'error' ? el('span', { class: 'falla', text: 'No se publicó' }) : p.comentario ? el('span', { text: 'Con comentarios' }) : notas ? el('span', { text: notas === 1 ? '1 sugerencia' : notas + ' sugerencias' }) : null])
     ]);
     b.addEventListener('click', function () { abrir(p); });
     return b;
@@ -206,7 +286,7 @@
   $('cal-despues').addEventListener('click', function () { moverMes(1); });
   $('cal-hoy').addEventListener('click', function () { mes = hoy().slice(0, 7); pintarCalendario(); });
 
-  function repintar() { ordenar(); pintarPiezas(); pintarCalendario(); }
+  function repintar() { ordenar(); pintarHoy(); pintarPiezas(); pintarCalendario(); pintarEquipo(); }
 
   // ---------- Detalle ----------
   // Explica en una frase si la pieza saldrá sola y cuándo.
@@ -308,6 +388,25 @@
     if (!$('dlg-pieza').open) $('dlg-pieza').showModal();
     $('dlg-pieza').scrollTop = 0;
   }
+  // Sugerencias de los expertos en esta pieza. "Pedir este cambio" lo suma al comentario que lee Claude.
+  function pintarNotas(p) {
+    var notas = Equipo.revisar(p, ahoraChile()).filter(function (n) { return n.experto !== 'Gerencia'; });
+    var ul = $('pieza-notas');
+    ul.textContent = '';
+    $('pieza-equipo').hidden = !notas.length;
+    notas.forEach(function (n) {
+      var b = el('button', { type: 'button', class: 'btn-link', text: 'Pedir este cambio' });
+      b.addEventListener('click', function () {
+        var c = $('pieza-comentario'), linea = n.experto + ': ' + n.nota;
+        if (c.value.indexOf(linea) < 0) c.value = (c.value.trim() ? c.value.trim() + '\n' : '') + linea;
+        respaldo.guardar('comentario_' + p.id, c.value);
+        b.textContent = 'Agregado al comentario';
+        b.disabled = true;
+        mensaje('pieza-msg', 'Presiona “Guardar comentario” para dejarlo pedido.');
+      });
+      ul.appendChild(el('li', null, [el('span', null, [el('strong', { text: n.experto + ': ' }), n.nota]), b]));
+    });
+  }
   function pintarDetalle() {
     var p = actual;
     formPieza.hidden = true;
@@ -324,10 +423,12 @@
     $('pieza-salida').hidden = !salida[0];
     if (p.ig_link) $('pieza-salida').appendChild(el('a', { href: p.ig_link, target: '_blank', rel: 'noopener', text: ' Ver publicación' }));
     pintarMedios(p);
-    pintarProsa($('pieza-desarrollo'), p.desarrollo);
+    pintarNotas(p);
+    var detalle = Equipo.separar(p.desarrollo).resto;
+    pintarProsa($('pieza-desarrollo'), detalle);
     $('pieza-texto-caja').hidden = !p.texto && !esPublicable(p);
     $('pieza-detalles').open = !esPublicable(p);
-    $('pieza-detalles').hidden = !p.desarrollo;
+    $('pieza-detalles').hidden = !detalle;
     $('pieza-texto').textContent = p.texto;
     $('pieza-comentario').value = p.comentario;
     $('pieza-comentario').readOnly = false;
@@ -592,6 +693,8 @@
     caja.disabled = false;
     if (r.error) { caja.checked = !valor; mensaje('auto-msg', textoError(r.error), 'error'); return; }
     automatica = valor;
+    pintarHoy();
+    pintarEquipo();
     mensaje('auto-msg', valor ? 'Encendida.' : 'Apagada. Nada saldrá solo.', 'ok');
   });
 
