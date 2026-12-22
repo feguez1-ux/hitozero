@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=7">
   <link rel="stylesheet" href="/panel/marketing.css?v=7">
+  <link rel="stylesheet" href="/panel/marketing-plan.css?v=1">
 </head>
 <body>
   <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
@@ -35,6 +36,7 @@
 
       <nav class="pestanas" aria-label="Vistas de Marketing">
         <a href="#/hoy" data-vista="hoy">Hoy</a>
+        <a href="#/plan" data-vista="plan">Plan</a>
         <a href="#/piezas" data-vista="piezas">Publicaciones</a>
         <a href="#/calendario" data-vista="calendario">Calendario</a>
         <a href="#/equipo" data-vista="equipo">El equipo</a>
@@ -44,6 +46,7 @@
 
       <!-- Hoy: lo que sale, lo que recomienda la gerencia y lo que viene -->
       <section id="v-hoy" hidden>
+        <div id="hoy-plan" class="pl-hoy" hidden></div>
         <div id="hoy-sale"></div>
         <section class="gerencia" aria-labelledby="ger-titulo">
           <h2 id="ger-titulo">La gerencia de marketing recomienda</h2>
@@ -53,6 +56,15 @@
         </section>
         <h2 class="grupo" id="viene-titulo">Lo que viene</h2>
         <div class="piezas" id="hoy-viene"></div>
+      </section>
+
+      <!-- Plan: resultados reales y tres pasos con casillas (marketing-plan.js) -->
+      <section id="v-plan" hidden>
+        <div id="plan-resultados" class="pr-tablero"><p>Cargando tu plan…</p></div>
+        <div id="plan-metas"></div>
+        <div id="plan-pasos" class="pl-pasos" role="group" aria-label="Pasos del plan"></div>
+        <div id="plan-contenido"></div>
+        <p class="msg" id="plan-msg" role="status"></p>
       </section>
 
       <!-- El equipo -->
@@ -236,6 +248,9 @@
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
   <script src="/panel/marketing-equipo.js?v=4"></script>
-  <script src="/panel/marketing.js?v=8"></script>
+  <script src="/panel/marketing-plan-config.js?v=1"></script>
+  <script src="/panel/marketing-resultados.js?v=1"></script>
+  <script src="/panel/marketing-plan.js?v=1"></script>
+  <script src="/panel/marketing.js?v=9"></script>
 </body>
 </html>
