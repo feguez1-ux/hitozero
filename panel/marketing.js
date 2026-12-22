@@ -71,7 +71,6 @@
   function hora(p) { return (p.hora || '09:00').slice(0, 5); }
   function dia(f) { return fmtDia.format(new Date(f + 'T00:00:00Z')); }
   function iso(d) { return d.toISOString().slice(0, 10); }
-  function badge(estado) { return el('span', { class: 'badge m-' + estado, text: ESTADOS[estado] }); }
 
   function confirmar(texto, boton) {
     return new Promise(function (listo) {
@@ -142,7 +141,7 @@
       caja.appendChild(el('article', { class: 'hoy-pieza' }, [
         src ? el('img', { src: src, alt: '' }) : el('span', { class: 'pieza-diseno sin-diseno', text: 'Falta el diseño' }),
         el('div', null, [
-          el('p', { class: 'hoy-cuando' }, ['Hoy, ' + hora(p) + ' · ' + TIPOS[p.tipo] + ' ', badge(p.estado)]),
+          el('p', { class: 'hoy-cuando' }, ['Hoy, ' + hora(p) + ' · ' + TIPOS[p.tipo] + ' ', badgeDe(p)]),
           el('h2', { text: p.titulo }),
           p.objetivo ? el('p', { text: 'Objetivo: ' + p.objetivo }) : null,
           salida[0] ? el('p', { class: 'hoy-salida', text: salida[0] }) : null,
@@ -236,10 +235,10 @@
     var b = el('button', { type: 'button', class: 'pieza' }, [
       mini ? el('span', { class: 'pieza-diseno' }, [el('img', { src: mini, alt: '', loading: 'lazy' }), cuantas ? el('span', { class: 'pieza-cuantas', text: cuantas }) : null])
         : esPublicable(p) ? el('span', { class: 'pieza-diseno sin-diseno', text: 'Falta el diseño' }) : null,
-      el('span', { class: 'pieza-fila' }, [el('span', { class: 'muted', text: TIPOS[p.tipo] + (p.formato ? ' · ' + p.formato : '') }), badge(p.estado)]),
+      el('span', { class: 'pieza-fila' }, [el('span', { class: 'muted', text: TIPOS[p.tipo] + (p.formato ? ' · ' + p.formato : '') }), badgeDe(p)]),
       el('strong', { text: p.titulo }),
       esPublicable(p) ? null : el('span', { class: 'pieza-resumen', text: p.objetivo }),
-      el('span', { class: 'pieza-fila muted' }, [el('span', { text: p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha' }), p.ig_estado === 'error' ? el('span', { class: 'falla', text: 'No se publicó' }) : pedido(p) ? el('span', { text: 'Cambio pedido' }) : notas ? el('span', { text: notas === 1 ? '1 sugerencia' : notas + ' sugerencias' }) : null])
+      el('span', { class: 'pieza-fila muted' }, [el('span', { text: p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha' }), p.ig_estado === 'error' ? el('span', { class: 'falla', text: 'No se publicó' }) : p.estado === 'borrador' || p.estado === 'aprobada' ? el('span', { text: 'Paso ' + paso(p) + ' de 3' + (notas ? ' · ' + (notas === 1 ? '1 sugerencia' : notas + ' sugerencias') : '') }) : null])
     ]);
     b.addEventListener('click', function () { abrir(p); });
     return b;
@@ -290,6 +289,10 @@
 
   // ---------- Detalle ----------
   // Un pedido de cambio pendiente: el comentario se borra cuando el cambio ya está hecho.
+  function listo(p) { return p.estado === 'borrador' && !p.comentario ? Equipo.separar(p.desarrollo).cambio : null; }
+  // En qué paso está: 1 solicita cambios, 2 revisa el cambio, 3 acepta y publica.
+  function paso(p) { return p.estado === 'aprobada' ? 3 : pedido(p) || listo(p) ? 2 : 1; }
+  function badgeDe(p) { return el('span', { class: 'badge m-' + p.estado, text: p.estado !== 'borrador' ? ESTADOS[p.estado] : pedido(p) ? 'Cambio pedido' : listo(p) ? 'Cambio listo' : ESTADOS.borrador }); }
   function pedido(p) { return !!p.comentario && (p.estado === 'borrador' || p.estado === 'aprobada'); }
   // Explica en una frase si la pieza saldrá sola y cuándo.
   function textoSalida(p) {
@@ -298,15 +301,15 @@
     if (p.estado === 'descartada') return ['', ''];
     if (p.ig_estado === 'error') return ['No se publicó: ' + p.ig_error, 'falla'];
     if (p.ig_estado === 'enviando' || p.ig_estado === 'preparando') return ['Se está publicando en Instagram.', 'ok'];
-    if (p.estado === 'borrador' && pedido(p)) return ['Pediste un cambio. No saldrá hasta que esté hecho y la apruebes.', ''];
+    if (p.estado === 'borrador' && pedido(p)) return ['Pediste un cambio. No saldrá hasta que esté hecho y lo aceptes.', ''];
     if (p.ig_estado === 'manual') return ['Esta la publicas tú a mano.', ''];
     var falta = !p.medios.length ? (p.tipo === 'reel' ? 'Falta el video. Súbelo con “Editar”.' : 'Faltan las imágenes.') : !p.fecha ? 'Falta la fecha.' : '';
     if (falta) return [falta + ' Hasta entonces no saldrá sola.', 'falla'];
     if (!automatica) return ['La publicación automática está apagada: esta pieza no saldrá sola.', ''];
     var cuando = dia(p.fecha) + ' a las ' + hora(p);
     var paso = p.fecha + ' ' + hora(p) <= ahoraChile();
-    if (p.estado === 'borrador') return [paso ? 'Su hora ya pasó. Cambia la fecha antes de aprobar.' : 'Si la apruebas, saldrá sola el ' + cuando + '.', paso ? 'falla' : ''];
-    return paso ? ['Su hora era el ' + cuando + '. Si no aparece en unos minutos, cambia la fecha o publícala a mano.', 'falla'] : pedido(p) ? ['Tiene un cambio pedido, pero sigue aprobada: saldrá tal como está el ' + cuando + '. Presiona “Pedir cambios” para detenerla.', 'falla'] : ['Saldrá sola el ' + cuando + '.', 'ok'];
+    if (p.estado === 'borrador') return [paso ? 'Su hora ya pasó. Elige otra en el paso 3.' : 'Si la aceptas, saldrá sola el ' + cuando + '.', paso ? 'falla' : ''];
+    return paso ? ['Su hora era el ' + cuando + '. Si no aparece en unos minutos, cambia la fecha o publícala a mano.', 'falla'] : pedido(p) ? ['Tiene un cambio pedido, pero sigue aprobada: saldrá tal como está el ' + cuando + '. Presiona “Quitar la aprobación” para detenerla.', 'falla'] : ['Saldrá sola el ' + cuando + '.', 'ok'];
   }
   // Vista previa: la pieza como saldrá en Instagram. "vistas" guarda qué láminas ya se mostraron,
   // porque solo se puede aprobar después de verlas todas (o de reproducir el video).
@@ -365,17 +368,19 @@
     var d = e.changedTouches[0].clientX - toqueX;
     if (Math.abs(d) > 45) moverLamina(d < 0 ? 1 : -1);
   });
-  // El botón Aprobar se activa cuando ya se vio el diseño completo y no queda un cambio pedido o a medio escribir.
+  // El botón final se activa cuando ya se vio el diseño completo y no queda un cambio pedido o a medio escribir.
   function pintarAprobar() {
-    var b = $('btn-aprobar'), nota = $('pieza-porver');
-    var falta = '';
-    if (b && $('pieza-comentario').value.trim()) falta = actual.comentario ? 'Podrás aprobarla cuando el cambio esté hecho. Si ya no lo quieres, presiona “Quitar el pedido”.' : 'Escribiste un cambio. Presiona “Pedir cambios”, o borra el texto para aprobar.';
-    else if (b && esPublicable(actual)) {
-      var n = faltanPorVer(actual);
-      if (!actual.medios.length) falta = 'No se puede aprobar todavía: falta el diseño.';
-      else if (n) falta = actual.medios[0].tipo === 'video' ? 'Reproduce el video para poder aprobar.' : n === 1 ? 'Te falta ver 1 lámina para poder aprobar.' : 'Te faltan ' + n + ' láminas por ver para poder aprobar.';
+    if (!actual || !actual.id) return;
+    var b = $('btn-aprobar'), nota = $('pieza-porver'), falta = '', n;
+    if (actual.estado === 'borrador') {
+      if ($('pieza-comentario').value.trim()) falta = actual.comentario ? 'Podrás aceptarla cuando el cambio esté hecho. Si ya no lo quieres, presiona “Quitar el pedido” en el paso 1.' : 'Escribiste un cambio en el paso 1. Presiona “Pedir cambios”, o borra el texto para aceptar.';
+      else if (esPublicable(actual)) {
+        n = faltanPorVer(actual);
+        if (!actual.medios.length) falta = 'No se puede aceptar todavía: falta el diseño.';
+        else if (n) falta = actual.medios[0].tipo === 'video' ? 'Reproduce el video para poder aceptar.' : n === 1 ? 'Te falta ver 1 lámina para poder aceptar.' : 'Te faltan ' + n + ' láminas por ver para poder aceptar.';
+      }
     }
-    if (b) b.disabled = !!falta;
+    b.disabled = !!falta;
     nota.textContent = falta;
     nota.hidden = !falta;
   }
@@ -408,7 +413,7 @@
         respaldo.guardar('comentario_' + p.id, c.value);
         b.textContent = 'Agregado';
         b.disabled = true;
-        mensaje('pieza-msg', 'Quedó escrito más abajo. Presiona “Pedir cambios” para enviarlo.');
+        mensaje('pieza-msg', 'Quedó escrito en el paso 1. Presiona “Pedir cambios” para enviarlo.');
         pintarAprobar();
       });
       ul.appendChild(el('li', null, [el('span', null, [el('strong', { text: n.experto + ': ' }), n.nota]), b]));
@@ -416,15 +421,125 @@
   }
   // Se puede pedir un cambio mientras la pieza no haya salido ni esté saliendo.
   function sePuedePedir(p) { return (p.estado === 'borrador' || p.estado === 'aprobada') && ['preparando', 'enviando'].indexOf(p.ig_estado) < 0; }
-  function pintarCambios(p) {
-    $('pieza-cambios').hidden = !sePuedePedir(p);
-    $('cambio-tuyo').textContent = p.tipo === 'historia' ? 'La fecha y la hora las cambias tú, al instante.' : 'El texto, la fecha y la hora los cambias tú, al instante.';
+  // Opciones del paso 1: al tocarlas se escribe el comienzo del pedido y queda por detallar.
+  var OPCIONES = [
+    ['Cambiar color', 'Di qué color quieres y en qué parte. Ej.: “fondo blanco y título azul”.'],
+    ['Cambiar texto', 'Escribe qué dice hoy y qué debe decir.'],
+    ['Agregar', 'Di qué quieres sumar y dónde. Ej.: “el logo más grande, arriba”.'],
+    ['Eliminar', 'Di qué quieres sacar.'],
+    ['Cambiar imagen', 'Describe la imagen que quieres. Si ya la tienes, súbela tú con “Editar”.'],
+    ['Cambiar fecha', '']
+  ];
+  // Anota también la lámina o el segundo del video que se está mirando.
+  function dondeEstoy() {
+    var v = $('ig-medio').querySelector('video');
+    if (v) return v.currentTime >= 1 ? 'Segundo ' + Math.floor(v.currentTime) : '';
+    return actual.medios.length > 1 ? (actual.tipo === 'historia' ? 'Historia ' : 'Lámina ') + (lamina + 1) : '';
+  }
+  OPCIONES.forEach(function (o) {
+    var b = el('button', { type: 'button', class: 'chip', text: o[0] });
+    b.addEventListener('click', function () {
+      if (o[0] === 'Cambiar fecha') { editar(); formPieza.fecha.focus(); return; }
+      var c = $('pieza-comentario'), donde = dondeEstoy();
+      var linea = (donde ? donde + ', ' + o[0].toLowerCase() : o[0]) + ': ';
+      if (c.value.slice(-linea.length) !== linea) c.value = (c.value.trim() ? c.value.trim() + '\n' : '') + linea;
+      $('cambio-ayuda').textContent = o[1];
+      respaldo.guardar('comentario_' + actual.id, c.value);
+      pintarAprobar();
+      c.focus();
+      c.setSelectionRange(c.value.length, c.value.length);
+    });
+    $('cambio-opciones').appendChild(b);
+  });
+  function figura(titulo, url, video) {
+    return el('figure', null, [el('figcaption', { text: titulo }), video ? el('video', { src: url, controls: '', playsinline: '', preload: 'metadata' }) : el('img', { src: url, alt: titulo, loading: 'lazy' })]);
+  }
+  function pintarPasos(p) {
+    var activa = p.estado === 'borrador' || p.estado === 'aprobada', en = paso(p), hecho = listo(p), saliendo = !sePuedePedir(p);
+    var ol = $('pieza-pasos');
+    ol.textContent = '';
+    ol.hidden = !activa;
+    ['Solicita los cambios', 'Revisa el cambio', 'Acepta y publica'].forEach(function (t, i) {
+      var b = el('button', { type: 'button' }, [el('span', { class: 'paso-n', text: String(i + 1) }), el('span', { text: t })]);
+      b.addEventListener('click', function () { if (!$('paso-' + (i + 1)).hidden) $('paso-' + (i + 1)).scrollIntoView({ block: 'start' }); });
+      var li = el('li', { class: i + 1 < en || p.estado === 'aprobada' ? 'hecho' : i + 1 === en ? 'actual' : '' }, [b]);
+      if (i + 1 === en) li.setAttribute('aria-current', 'step');
+      ol.appendChild(li);
+    });
+    // Paso 1
+    $('paso-1').hidden = !activa || saliendo;
+    $('paso-1-guia').textContent = (p.medios.length > 1 ? 'Arriba, ve hasta la ' + (p.tipo === 'historia' ? 'historia' : 'lámina') + ' que quieres cambiar y toca una opción.' : 'Toca una opción y cuenta el detalle.') + (en === 1 ? ' Si te gusta como está, ve directo al paso 3.' : '');
+    $('cambio-ayuda').textContent = '';
+    $('cambio-tuyo').textContent = p.tipo === 'historia' ? 'La fecha y la hora las cambias tú, al instante:' : 'El texto que acompaña la publicación, la fecha y la hora los cambias tú, al instante:';
     $('btn-editar').textContent = p.tipo === 'historia' ? 'Editar fecha y hora' : 'Editar texto y fecha';
     $('pieza-comentario').value = p.comentario;
     $('pieza-comentario').readOnly = false;
-    $('pieza-cambios').querySelectorAll('button').forEach(function (b) { b.disabled = false; }); // quedaron bloqueados al guardar
     $('btn-quitar-pedido').hidden = !p.comentario;
+    // Paso 2
+    $('paso-2').hidden = !activa || p.estado === 'aprobada';
+    $('paso-2-nada').hidden = en !== 1;
     $('pieza-pedido').hidden = !(p.estado === 'borrador' && pedido(p));
+    $('cambio-listo').hidden = !hecho;
+    $('listo-antes').textContent = '';
+    if (hecho) {
+      $('listo-pediste').textContent = hecho.pediste || 'Un cambio en esta pieza.';
+      $('listo-cambiamos').textContent = hecho.cambiamos || 'Revisa el diseño arriba.';
+      hecho.antes.forEach(function (a) {
+        var ahora = p.medios[a.n - 1];
+        if (!ahora || ahora.url === a.url) return;
+        var cual = p.medios.length > 1 ? ', ' + (p.tipo === 'historia' ? 'historia ' : 'lámina ') + a.n : '';
+        $('listo-antes').appendChild(el('div', { class: 'antes-ahora' }, [figura('Antes' + cual, a.url, ahora.tipo === 'video'), figura('Ahora' + cual, ahora.url, ahora.tipo === 'video')]));
+      });
+    }
+    // Paso 3
+    var publica = esPublicable(p), manual = p.ig_estado === 'manual', sola = publica && !manual && automatica;
+    var sinHora = publica && !manual && (!p.fecha || p.fecha + ' ' + hora(p) <= ahoraChile());
+    $('paso-3').hidden = !activa || saliendo;
+    $('paso-3-nombre').textContent = p.estado === 'aprobada' ? 'Aceptada' : publica ? 'Acepta y publica' : 'Acepta';
+    $('paso-3-que').textContent = p.estado === 'aprobada' ? textoSalida(p)[0] || 'Ya la aceptaste.'
+      : !publica ? 'Al aceptar queda aprobada. No se publica nada.'
+      : manual ? 'Al aceptar queda aprobada, y la publicas tú a mano.'
+      : sinHora ? (p.fecha ? 'Su hora ya pasó. ' : 'Todavía no tiene fecha. ') + 'Elige cuándo debe salir:'
+      : sola ? 'Al aceptar se guarda la pieza y sale sola en Instagram el ' + dia(p.fecha) + ' a las ' + hora(p) + '. No sale antes.'
+      : 'Al aceptar queda aprobada para el ' + dia(p.fecha) + ' a las ' + hora(p) + ', pero no saldrá sola: la publicación automática está apagada.';
+    $('paso-fecha').hidden = !(sinHora && p.estado === 'borrador');
+    $('nueva-fecha').min = hoy();
+    $('nueva-fecha').value = '';
+    $('nueva-hora').value = hora(p);
+    $('btn-aprobar').hidden = p.estado !== 'borrador';
+    $('btn-aprobar').textContent = sola ? 'Aceptar y publicar' : 'Aceptar';
+    document.querySelectorAll('#pieza-lectura .paso button').forEach(function (b) { b.disabled = false; }); // quedaron bloqueados al guardar
+    pintarAprobar();
+  }
+  // Trae la pieza de nuevo. Devuelve false si cambió mientras estaba abierta, para no aceptar algo que no se vio.
+  async function vigente() {
+    var antes = actual;
+    mensaje('pieza-msg', 'Guardando…');
+    bloquear(true);
+    var r = await conReintento(function () { return db.from('marketing_piezas').select('*').eq('id', antes.id).single(); }, function () { mensaje('pieza-msg', 'Se cortó la conexión. Reintentando…'); });
+    if (actual !== antes) return false;
+    if (r.error) { bloquear(false); mensaje('pieza-msg', textoError(r.error) + ' No se guardó.', 'error'); return false; }
+    if (r.data.updated_at === antes.updated_at) return true;
+    piezas = piezas.map(function (x) { return x.id === antes.id ? r.data : x; });
+    actual = r.data;
+    repintar();
+    pintarDetalle();
+    $('dlg-pieza').scrollTop = 0;
+    mensaje('pieza-msg', 'Esta pieza cambió mientras la mirabas. Ya tienes la versión nueva: revísala antes de aceptar.', 'error');
+    return false;
+  }
+  async function aceptar() {
+    var cambios = { estado: 'aprobada', comentario: '' };
+    if (!$('paso-fecha').hidden) {
+      cambios.fecha = $('nueva-fecha').value;
+      cambios.hora = $('nueva-hora').value;
+      if (!cambios.fecha || !cambios.hora) { mensaje('pieza-msg', 'Elige la fecha y la hora en que debe salir.', 'error'); return; }
+      if (cambios.fecha + ' ' + cambios.hora <= ahoraChile()) { mensaje('pieza-msg', 'Esa hora ya pasó. Elige una más adelante.', 'error'); return; }
+    }
+    if (!(await vigente())) return;
+    cambios.desarrollo = Equipo.sinCambio(actual.desarrollo);
+    if (actual.ig_estado !== 'manual') Object.assign(cambios, LIMPIA);
+    if (await guardar(cambios, 'Aceptada y guardada.')) mensaje('pieza-msg', 'Aceptada y guardada. ' + textoSalida(actual)[0], 'ok');
   }
   function pintarDetalle() {
     var p = actual;
@@ -432,7 +547,7 @@
     $('pieza-lectura').hidden = false;
     $('pieza-tipo').textContent = TIPOS[p.tipo];
     $('pieza-estado').hidden = false;
-    $('pieza-estado').textContent = ESTADOS[p.estado];
+    $('pieza-estado').textContent = badgeDe(p).textContent;
     $('pieza-estado').className = 'badge m-' + p.estado;
     $('pieza-titulo').textContent = p.titulo;
     $('pieza-meta').textContent = [p.fecha ? dia(p.fecha) + (esPublicable(p) ? ', ' + hora(p) : '') : 'Sin fecha', p.formato, p.pilar, p.objetivo].filter(Boolean).join(' · ');
@@ -449,7 +564,7 @@
     $('pieza-detalles').open = !esPublicable(p);
     $('pieza-detalles').hidden = !detalle;
     $('pieza-texto').textContent = p.texto;
-    pintarCambios(p);
+    pintarPasos(p);
 
     var cont = $('pieza-acciones');
     cont.textContent = '';
@@ -461,20 +576,22 @@
     }
     var publicable = esPublicable(p);
     if (p.estado === 'aprobada' && p.ig_estado === 'error') boton('Reintentar ahora', 'btn btn-sm', reintentar);
-    if (p.estado === 'borrador') boton('Aprobar', 'btn btn-sm', function () { cambiarEstado('aprobada'); }).id = 'btn-aprobar';
     if (p.estado === 'aprobada' && publicable) boton('Ya la publiqué yo', 'btn-link', function () { cambiarEstado('publicada'); });
     if (p.estado !== 'borrador') boton(p.estado === 'aprobada' ? 'Quitar la aprobación' : 'Volver a “Por revisar”', 'btn-link', function () { cambiarEstado('borrador'); });
     if (!sePuedePedir(p)) boton('Editar', 'btn-link', editar);
     if (p.estado === 'borrador' || p.estado === 'aprobada') boton('Descartar', 'btn-link btn-peligro', function () { cambiarEstado('descartada'); });
     if (p.estado === 'descartada') boton('Eliminar', 'btn-link btn-peligro', eliminar);
-    pintarAprobar();
   }
-  $('pieza-comentario').addEventListener('input', function () { respaldo.guardar('comentario_' + actual.id, this.value); pintarAprobar(); });
+  $('pieza-comentario').addEventListener('input', function () { respaldo.guardar('comentario_' + actual.id, this.value); mensaje('pieza-msg', ''); pintarAprobar(); });
   $('btn-editar').addEventListener('click', editar);
+  $('btn-aprobar').addEventListener('click', aceptar);
+  $('btn-otro').addEventListener('click', function () { $('paso-1').scrollIntoView({ block: 'start' }); $('pieza-comentario').focus({ preventScroll: true }); });
   // Pedir un cambio siempre quita la aprobación, para que la pieza no salga sin él.
   $('btn-pedir').addEventListener('click', function () {
     var texto = $('pieza-comentario').value.trim();
     if (!texto) { mensaje('pieza-msg', 'Escribe primero qué quieres cambiar.', 'error'); $('pieza-comentario').focus(); return; }
+    var vacia = texto.split('\n').filter(function (l) { return /^((Lámina|Historia|Segundo) \d+, )?(cambiar (color|texto|imagen)|agregar|eliminar):$/i.test(l.trim()); })[0];
+    if (vacia) { mensaje('pieza-msg', 'Falta el detalle de “' + vacia.trim().slice(0, -1) + '”.', 'error'); $('pieza-comentario').focus(); return; }
     var cambios = { estado: 'borrador', comentario: texto };
     if (actual.ig_estado !== 'manual') Object.assign(cambios, LIMPIA);
     guardar(cambios, 'Tu pedido quedó registrado.', true);
@@ -486,7 +603,7 @@
   });
   function bloquear(si) {
     $('pieza-comentario').readOnly = si;
-    document.querySelectorAll('#pieza-acciones button, #pieza-cambios button').forEach(function (b) { b.disabled = si; });
+    document.querySelectorAll('#pieza-acciones button, #pieza-lectura .paso button').forEach(function (b) { b.disabled = si; });
     if (!si) pintarAprobar();
   }
   // siNoSale: no guarda si la pieza ya empezó a publicarse mientras estaba abierta.
