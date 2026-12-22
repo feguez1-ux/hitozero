@@ -27,16 +27,29 @@
   ];
 
   var TITULO = /^##\s+Sugerencias del equipo\s*$/i;
-  // Separa las sugerencias escritas del resto del desarrollo.
+  var CAMBIO = /^##\s+Cambio listo\s*$/i;
+  // Separa del desarrollo lo que escribe el equipo: las sugerencias y el aviso de un cambio ya hecho.
+  // El aviso lo deja Claude bajo "## Cambio listo", con las líneas "- **Pediste:** …", "- **Cambiamos:** …" y
+  // "- **Antes:** 7 /ruta/7.jpg, 8 /ruta/8.jpg" (número de lámina y archivo anterior).
   function separar(desarrollo) {
-    var dentro = false, resto = [], notas = [];
+    var dentro = '', resto = [], notas = [], cambio = null;
     String(desarrollo || '').split('\n').forEach(function (l) {
-      if (/^#{1,6}\s/.test(l)) dentro = TITULO.test(l.trim());
+      if (/^#{1,6}\s/.test(l)) { dentro = TITULO.test(l.trim()) ? 'notas' : CAMBIO.test(l.trim()) ? 'cambio' : ''; if (dentro === 'cambio') cambio = { pediste: '', cambiamos: '', antes: [] }; }
       if (!dentro) { resto.push(l); return; }
       var m = l.match(/^\s*[-*]\s+\*\*(.+?):?\*\*:?\s*(.+)$/);
-      if (m) notas.push({ experto: m[1].trim(), nota: m[2].trim(), peso: 50, regla: 'sugerencia' });
+      if (!m) return;
+      if (dentro === 'cambio') {
+        var k = m[1].trim().toLowerCase();
+        if (k === 'antes') m[2].split(',').forEach(function (x) { var a = x.trim().match(/^(\d+)\s+((?:\/(?!\/)|https:\/\/)\S+)$/); if (a) cambio.antes.push({ n: +a[1], url: a[2] }); });
+        else if (k === 'pediste' || k === 'cambiamos') cambio[k] = m[2].trim();
+      } else notas.push({ experto: m[1].trim(), nota: m[2].trim(), peso: 50, regla: 'sugerencia' });
     });
-    return { resto: resto.join('\n').trim(), notas: notas };
+    return { resto: resto.join('\n').trim(), notas: notas, cambio: cambio };
+  }
+  // El desarrollo sin el aviso de cambio: se usa al aceptar la pieza.
+  function sinCambio(desarrollo) {
+    var dentro = false;
+    return String(desarrollo || '').split('\n').filter(function (l) { if (/^#{1,6}\s/.test(l)) dentro = CAMBIO.test(l.trim()); return !dentro; }).join('\n').trim();
   }
 
   var ACCIONES = [[/s[ií]guenos/i, 'seguir'], [/escr[ií]benos/i, 'escribir'], [/en los comentarios/i, 'comentar'], [/env[ií]aselo|comp[aá]rtelo/i, 'compartir'], [/gu[aá]rda(lo| esta)/i, 'guardar']];
@@ -53,6 +66,7 @@
 
     if (p.ig_estado === 'error') nota('error', 'Gerencia', 100, 'No se publicó: ' + p.ig_error);
     else if (p.estado === 'borrador' && p.comentario) nota('pedido', 'Gerencia', 82, 'Pediste un cambio que aún no está hecho. Avísale a Claude en el chat del proyecto.');
+    else if (p.estado === 'borrador' && sep.cambio) nota('listo', 'Gerencia', p.fecha && p.fecha <= sumarDias(ahora, REGLAS.diasAviso) ? 84 : 48, 'El cambio que pediste está listo. Revísalo y acéptalo.');
     else if (p.estado === 'borrador' && p.fecha && momento(p) <= ahora) nota('vencida', 'Gerencia', 90, 'Su hora ya pasó y no estaba aprobada. Cámbiale la fecha o descártala.');
     else if (p.estado === 'borrador' && p.fecha && p.fecha <= sumarDias(ahora, REGLAS.diasAviso)) nota('proxima', 'Gerencia', 80, 'Sale pronto y falta tu aprobación.');
 
@@ -106,7 +120,7 @@
     return o;
   }
 
-  var TITULOS = { error: 'Una pieza no se publicó', vencida: 'Una pieza quedó sin salir', pedido: 'Hay cambios pedidos', proxima: 'Aprueba lo que está por salir', diseno: 'Falta un diseño', palabras: 'Acorta una portada', largo: 'Acorta un texto', respuesta: 'Prepara una respuesta', premio: 'Cambia cómo se participa', bases: 'Revisa las bases del sorteo', enlace: 'Corrige el enlace para agendar', boton: 'Corrige un llamado que no se puede tocar', gratis: 'Aclara qué es gratuito', apagada: 'Enciende la publicación automática', vacio: 'Programa la próxima publicación', mezcla: 'Equilibra los temas' };
+  var TITULOS = { error: 'Una pieza no se publicó', vencida: 'Una pieza quedó sin salir', pedido: 'Hay cambios pedidos', listo: 'Hay cambios listos para revisar', proxima: 'Aprueba lo que está por salir', diseno: 'Falta un diseño', palabras: 'Acorta una portada', largo: 'Acorta un texto', respuesta: 'Prepara una respuesta', premio: 'Cambia cómo se participa', bases: 'Revisa las bases del sorteo', enlace: 'Corrige el enlace para agendar', boton: 'Corrige un llamado que no se puede tocar', gratis: 'Aclara qué es gratuito', apagada: 'Enciende la publicación automática', vacio: 'Programa la próxima publicación', mezcla: 'Equilibra los temas' };
   // La gerencia: agrupa lo que se repite y deja un máximo de 3 prioridades, de la más urgente a la menos.
   function prioridades(piezas, ahora, automatica) {
     var grupos = {};
@@ -121,7 +135,7 @@
     return Object.keys(grupos).map(function (k) { return grupos[k]; }).sort(function (a, b) { return b.peso - a.peso; }).slice(0, 3);
   }
 
-  var api = { EXPERTOS: EXPERTOS, REGLAS: REGLAS, separar: separar, revisar: revisar, revisarPlan: revisarPlan, prioridades: prioridades };
+  var api = { EXPERTOS: EXPERTOS, REGLAS: REGLAS, separar: separar, sinCambio: sinCambio, revisar: revisar, revisarPlan: revisarPlan, prioridades: prioridades };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.EquipoMarketing = api;
 })(this);

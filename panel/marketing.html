@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=7">
-  <link rel="stylesheet" href="/panel/marketing.css?v=6">
+  <link rel="stylesheet" href="/panel/marketing.css?v=7">
 </head>
 <body>
   <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
@@ -146,6 +146,7 @@
     <div id="pieza-lectura">
       <p class="sub" id="pieza-meta"></p>
       <p class="aviso-salida" id="pieza-salida"></p>
+      <ol id="pieza-pasos" class="pasos" aria-label="En qué paso está"></ol>
       <div id="pieza-ig" class="ig" tabindex="0" aria-label="Así se verá en Instagram">
         <div class="ig-cab"><img src="/publicaciones/marca/perfil.png" alt=""><strong>hitozero_ia</strong></div>
         <div class="ig-marco">
@@ -165,21 +166,41 @@
         <p id="pieza-texto" class="texto-ig"></p>
       </div>
       <details id="pieza-detalles"><summary>Ver el detalle del contenido</summary><div id="pieza-desarrollo" class="prosa"></div></details>
-      <section id="pieza-cambios" class="cambios" aria-labelledby="cambios-titulo">
-        <h3 id="cambios-titulo">¿Quieres cambiar algo?</h3>
-        <div class="cambio"><p id="cambio-tuyo"></p><button type="button" class="btn-link" id="btn-editar"></button></div>
-        <div class="cambio-pedir">
-          <label>El diseño lo cambia Claude. Escribe qué quieres distinto:<textarea id="pieza-comentario" rows="3" maxlength="2000" placeholder="Ej.: en la lámina 2, usa un fondo blanco y agranda el título"></textarea></label>
-          <p class="muted">Esto no se publica: es una instrucción para Claude. Al pedir un cambio, la pieza vuelve a “Por revisar” y no sale hasta que la apruebes de nuevo.</p>
-          <div class="acciones"><button type="button" class="btn btn-sm btn-sec" id="btn-pedir">Pedir cambios</button><button type="button" class="btn-link" id="btn-quitar-pedido">Quitar el pedido</button></div>
-        </div>
-        <div id="pieza-pedido" class="pedido" hidden>
+      <section id="paso-1" class="paso" aria-labelledby="paso-1-t">
+        <h3 id="paso-1-t"><span class="paso-n">1</span>Solicita los cambios</h3>
+        <p id="paso-1-guia"></p>
+        <div id="cambio-opciones" class="opciones" role="group" aria-label="Qué quieres cambiar"></div>
+        <p id="cambio-ayuda" class="muted" role="status"></p>
+        <label>Tu pedido<textarea id="pieza-comentario" rows="3" maxlength="2000" placeholder="Toca una opción de arriba o escribe aquí qué quieres distinto"></textarea></label>
+        <p class="muted">Esto no se publica: es una instrucción para Claude. Al pedir un cambio, la pieza no sale hasta que lo revises y aceptes.</p>
+        <div class="acciones"><button type="button" class="btn btn-sm" id="btn-pedir">Pedir cambios</button><button type="button" class="btn-link" id="btn-quitar-pedido">Quitar el pedido</button></div>
+        <p class="paso-tuyo"><span id="cambio-tuyo"></span> <button type="button" class="btn-link" id="btn-editar"></button></p>
+      </section>
+      <section id="paso-2" class="paso" aria-labelledby="paso-2-t">
+        <h3 id="paso-2-t"><span class="paso-n">2</span>Revisa el cambio</h3>
+        <p id="paso-2-nada" class="muted">Cuando pidas un cambio, aquí verás qué pediste, qué se cambió y cómo era antes.</p>
+        <div id="pieza-pedido">
           <p><strong>Falta un paso: avísale a Claude.</strong> No se entera solo. Pega esto en el chat del proyecto:</p>
           <p class="pedido-aviso"><span id="aviso-chat">Revisa los cambios que pedí en Marketing</span> <button type="button" class="btn-link" id="btn-copiar-aviso">Copiar</button></p>
-          <p class="muted">Si tienes varios pedidos, basta con un solo aviso.</p>
+          <p class="muted">Basta con un aviso para todos tus pedidos. Cuando el cambio esté hecho, aquí dirá “Cambio listo para revisar”.</p>
+        </div>
+        <div id="cambio-listo">
+          <p class="listo">Cambio listo para revisar</p>
+          <dl><dt>Pediste</dt><dd id="listo-pediste"></dd><dt>Se cambió</dt><dd id="listo-cambiamos"></dd></dl>
+          <div id="listo-antes"></div>
+          <p>¿Quedó como querías? Ve al paso 3. Si no, <button type="button" class="btn-link" id="btn-otro">pide otro cambio</button></p>
         </div>
       </section>
-      <p class="aviso-salida" id="pieza-porver" role="status"></p>
+      <section id="paso-3" class="paso" aria-labelledby="paso-3-t">
+        <h3 id="paso-3-t"><span class="paso-n">3</span><span id="paso-3-nombre"></span></h3>
+        <p id="paso-3-que"></p>
+        <div id="paso-fecha" class="paso-fecha">
+          <label>Fecha<input id="nueva-fecha" type="date"></label>
+          <label>Hora (Chile)<input id="nueva-hora" type="time"></label>
+        </div>
+        <p class="aviso-salida" id="pieza-porver" role="status"></p>
+        <button type="button" class="btn" id="btn-aprobar"></button>
+      </section>
       <div class="acciones acciones-pieza" id="pieza-acciones"></div>
     </div>
     <form id="form-pieza" class="grid-form" novalidate hidden>
@@ -214,7 +235,7 @@
   </dialog>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/marketing-equipo.js?v=3"></script>
-  <script src="/panel/marketing.js?v=7"></script>
+  <script src="/panel/marketing-equipo.js?v=4"></script>
+  <script src="/panel/marketing.js?v=8"></script>
 </body>
 </html>
