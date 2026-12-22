@@ -172,4 +172,4 @@ label input,label textarea,label select{font-weight:400}
 .opciones .chip{border-color:#b9ccf5;color:var(--blue);padding:9px 16px}
 #btn-aprobar{margin-top:8px}
 /* El resultado de cada acción siempre queda a la vista, aunque el botón esté más arriba. */
-#pieza-msg:not(:empty){position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 0;margin:0;font-weight:600}
+#pieza-msg:not(:empty){position:sticky;bottom:-24px;background:#fff;border-top:1px solid var(--line);padding:12px 0 24px;margin:0 0 -24px;font-weight:600}
