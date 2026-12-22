@@ -52,6 +52,7 @@
     function nota(regla, experto, peso, t) { o.push({ regla: regla, experto: experto, peso: peso, nota: t }); }
 
     if (p.ig_estado === 'error') nota('error', 'Gerencia', 100, 'No se publicó: ' + p.ig_error);
+    else if (p.estado === 'borrador' && p.comentario) nota('pedido', 'Gerencia', 82, 'Pediste un cambio que aún no está hecho. Avísale a Claude en el chat del proyecto.');
     else if (p.estado === 'borrador' && p.fecha && momento(p) <= ahora) nota('vencida', 'Gerencia', 90, 'Su hora ya pasó y no estaba aprobada. Cámbiale la fecha o descártala.');
     else if (p.estado === 'borrador' && p.fecha && p.fecha <= sumarDias(ahora, REGLAS.diasAviso)) nota('proxima', 'Gerencia', 80, 'Sale pronto y falta tu aprobación.');
 
@@ -105,7 +106,7 @@
     return o;
   }
 
-  var TITULOS = { error: 'Una pieza no se publicó', vencida: 'Una pieza quedó sin salir', proxima: 'Aprueba lo que está por salir', diseno: 'Falta un diseño', palabras: 'Acorta una portada', largo: 'Acorta un texto', respuesta: 'Prepara una respuesta', premio: 'Cambia cómo se participa', bases: 'Revisa las bases del sorteo', enlace: 'Corrige el enlace para agendar', boton: 'Corrige un llamado que no se puede tocar', gratis: 'Aclara qué es gratuito', apagada: 'Enciende la publicación automática', vacio: 'Programa la próxima publicación', mezcla: 'Equilibra los temas' };
+  var TITULOS = { error: 'Una pieza no se publicó', vencida: 'Una pieza quedó sin salir', pedido: 'Hay cambios pedidos', proxima: 'Aprueba lo que está por salir', diseno: 'Falta un diseño', palabras: 'Acorta una portada', largo: 'Acorta un texto', respuesta: 'Prepara una respuesta', premio: 'Cambia cómo se participa', bases: 'Revisa las bases del sorteo', enlace: 'Corrige el enlace para agendar', boton: 'Corrige un llamado que no se puede tocar', gratis: 'Aclara qué es gratuito', apagada: 'Enciende la publicación automática', vacio: 'Programa la próxima publicación', mezcla: 'Equilibra los temas' };
   // La gerencia: agrupa lo que se repite y deja un máximo de 3 prioridades, de la más urgente a la menos.
   function prioridades(piezas, ahora, automatica) {
     var grupos = {};

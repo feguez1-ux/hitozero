@@ -137,3 +137,13 @@ label input,label textarea,label select{font-weight:400}
   .gerencia li,.experto{grid-template-columns:minmax(0,1fr)}
   .gerencia li .btn-link{justify-self:start;padding-left:0;text-align:left}
 }
+
+/* Pedir cambios en una pieza */
+.cambios{border:1px solid var(--line);border-radius:12px;padding:4px 16px 14px;margin:18px 0 0}
+.cambios h3{margin:12px 0 4px}
+.cambio{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px}
+.cambio p,.cambio-pedir p,.pedido p{margin:6px 0}
+.cambio-pedir{border-top:1px solid var(--line);margin-top:8px;padding-top:12px}
+.pedido{background:#f3f7ff;border-radius:10px;padding:8px 14px;margin-top:12px}
+.pedido-aviso span{font-weight:600}
+.btn-sec{background:#fff;color:var(--blue);border:1.5px solid var(--blue)}
