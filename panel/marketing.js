@@ -8,7 +8,8 @@
 
   var SUPABASE_URL = 'https://oyrveduzpclurohzqfsp.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_oZMUcBuuPNbNmFetXhnsKw_rrSyWz8q';
-  var TIPOS = { publicacion: 'Publicación', reel: 'Reel', campana: 'Campaña', plan: 'Plan' };
+  var TIPOS = { publicacion: 'Publicación', reel: 'Reel', historia: 'Historia', campana: 'Campaña', plan: 'Plan' };
+  var USOS = ['publicacion', 'reel', 'campana', 'plan']; // tipos que usan skills
   var ESTADOS = { borrador: 'Por revisar', aprobada: 'Aprobada', publicada: 'Publicada', descartada: 'Descartada' };
   var FILTROS = [['borrador', 'Por revisar'], ['aprobada', 'Aprobadas'], ['publicada', 'Publicadas'], ['descartada', 'Descartadas'], ['', 'Todas']];
   var VACIOS = {
@@ -66,7 +67,7 @@
   function hoy() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()); }
   // Día y hora de Chile como texto comparable: "2026-12-28 09:00".
   function ahoraChile() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago', dateStyle: 'short', timeStyle: 'short' }).format(new Date()); }
-  function esPublicable(p) { return p.tipo === 'publicacion' || p.tipo === 'reel'; }
+  function esPublicable(p) { return ['publicacion', 'reel', 'historia'].indexOf(p.tipo) >= 0; }
   function hora(p) { return (p.hora || '09:00').slice(0, 5); }
   function dia(f) { return fmtDia.format(new Date(f + 'T00:00:00Z')); }
   function iso(d) { return d.toISOString().slice(0, 10); }
@@ -398,7 +399,7 @@
     if (formPieza.manual.checked) datos.ig_estado = 'manual';
     else if (actual.ig_estado === 'manual') Object.assign(datos, LIMPIA);
     var archivos = Array.from(formPieza.archivos.files);
-    if (archivos.length && (datos.tipo === 'publicacion' || datos.tipo === 'reel')) {
+    if (archivos.length && esPublicable(datos)) {
       mensaje('pieza-msg', 'Subiendo archivos…');
       try { Object.assign(datos, await subirArchivos(archivos, datos.tipo)); }
       catch (err) { mensaje('pieza-msg', textoError({ message: err.message }).replace('No se pudo completar: ', ''), 'error'); boton.disabled = false; return; }
@@ -452,7 +453,7 @@
     pintarSkills();
   }
   $('btn-skill-nueva').addEventListener('click', function () {
-    elegirSkill({ nombre: '', descripcion: '', contenido: '', activa: true, aplica_a: Object.keys(TIPOS) });
+    elegirSkill({ nombre: '', descripcion: '', contenido: '', activa: true, aplica_a: USOS });
     formSkill.nombre.focus();
   });
   $('btn-restaurar').addEventListener('click', function () {
@@ -534,7 +535,7 @@
     Object.keys(TIPOS).forEach(function (t) {
       $('filtro-tipo').appendChild(el('option', { value: t, text: TIPOS[t] }));
       formPieza.tipo.appendChild(el('option', { value: t, text: TIPOS[t] }));
-      $('skill-usos').appendChild(el('label', { class: 'check uso' }, [el('input', { type: 'checkbox', name: 'uso', value: t }), TIPOS[t]]));
+      if (USOS.indexOf(t) >= 0) $('skill-usos').appendChild(el('label', { class: 'check uso' }, [el('input', { type: 'checkbox', name: 'uso', value: t }), TIPOS[t]]));
     });
     $('cargando').hidden = true;
     $('vista-mkt').hidden = false;
