@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=7">
-  <link rel="stylesheet" href="/panel/marketing.css?v=5">
+  <link rel="stylesheet" href="/panel/marketing.css?v=6">
 </head>
 <body>
   <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
@@ -165,7 +165,20 @@
         <p id="pieza-texto" class="texto-ig"></p>
       </div>
       <details id="pieza-detalles"><summary>Ver el detalle del contenido</summary><div id="pieza-desarrollo" class="prosa"></div></details>
-      <label>Comentarios para Claude (qué cambiar)<textarea id="pieza-comentario" rows="2" maxlength="2000" placeholder="Ej.: más corto y con un ejemplo de factoring"></textarea></label>
+      <section id="pieza-cambios" class="cambios" aria-labelledby="cambios-titulo">
+        <h3 id="cambios-titulo">¿Quieres cambiar algo?</h3>
+        <div class="cambio"><p id="cambio-tuyo"></p><button type="button" class="btn-link" id="btn-editar"></button></div>
+        <div class="cambio-pedir">
+          <label>El diseño lo cambia Claude. Escribe qué quieres distinto:<textarea id="pieza-comentario" rows="3" maxlength="2000" placeholder="Ej.: en la lámina 2, usa un fondo blanco y agranda el título"></textarea></label>
+          <p class="muted">Esto no se publica: es una instrucción para Claude. Al pedir un cambio, la pieza vuelve a “Por revisar” y no sale hasta que la apruebes de nuevo.</p>
+          <div class="acciones"><button type="button" class="btn btn-sm btn-sec" id="btn-pedir">Pedir cambios</button><button type="button" class="btn-link" id="btn-quitar-pedido">Quitar el pedido</button></div>
+        </div>
+        <div id="pieza-pedido" class="pedido" hidden>
+          <p><strong>Falta un paso: avísale a Claude.</strong> No se entera solo. Pega esto en el chat del proyecto:</p>
+          <p class="pedido-aviso"><span id="aviso-chat">Revisa los cambios que pedí en Marketing</span> <button type="button" class="btn-link" id="btn-copiar-aviso">Copiar</button></p>
+          <p class="muted">Si tienes varios pedidos, basta con un solo aviso.</p>
+        </div>
+      </section>
       <p class="aviso-salida" id="pieza-porver" role="status"></p>
       <div class="acciones acciones-pieza" id="pieza-acciones"></div>
     </div>
@@ -201,7 +214,7 @@
   </dialog>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/marketing-equipo.js?v=1"></script>
-  <script src="/panel/marketing.js?v=6"></script>
+  <script src="/panel/marketing-equipo.js?v=3"></script>
+  <script src="/panel/marketing.js?v=7"></script>
 </body>
 </html>

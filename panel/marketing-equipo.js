@@ -8,6 +8,7 @@
   var REGLAS = {
     enlace: 'hitozero.cl/agenda',
     dominio: 'hitozero.cl',
+    llamado: 'enlace de nuestro perfil',
     portadaPalabras: 8,
     hashtags: 5,
     diasAviso: 3,
@@ -17,12 +18,12 @@
   var EXPERTOS = [
     { nombre: 'Estrategia', hace: 'Decide qué temas van, en qué orden y para qué público.', revisa: ['Que haya equilibrio entre los temas, según el plan.', 'Que no pasen 7 días sin una publicación programada.'] },
     { nombre: 'Contenido', hace: 'Decide el gancho, el texto y la invitación final.', revisa: ['Que la portada tenga 8 palabras o menos.', 'Que haya una sola invitación principal.', 'Que el texto quepa en Instagram y no abuse de los hashtags.'] },
-    { nombre: 'Diseño', hace: 'Decide el estilo, la portada y que todo se lea en el celular.', revisa: ['Que la pieza tenga su diseño listo.'] },
+    { nombre: 'Diseño', hace: 'Decide el estilo, la portada y que todo se lea en el celular.', revisa: ['Que la pieza tenga su diseño listo.', 'Que ninguna imagen lleve un botón falso: en Instagram no se puede tocar. Se escribe “Toca el enlace de nuestro perfil”.'] },
     { nombre: 'Video', hace: 'Decide el guion, los primeros 3 segundos y el ritmo.', revisa: ['Que el reel tenga un video y una portada.'] },
     { nombre: 'Comunidad', hace: 'Decide cómo se responde y cómo se suman seguidores.', revisa: ['Que esté escrita la respuesta cuando la pieza pide enviar una palabra.'] },
     { nombre: 'Anuncios', hace: 'Decide si conviene pagar, cuánto y en qué pieza.', revisa: ['Por ahora no revisa: el presupuesto es $0 y nada se paga desde el panel.'] },
-    { nombre: 'Análisis', hace: 'Decide qué se mide y qué se repite o se corta.', revisa: ['Que el enlace para agendar sea el que lleva directo a la agenda.'] },
-    { nombre: 'Marca y cumplimiento', hace: 'Decide si algo se puede decir. Puede pedir que una pieza no salga.', revisa: ['Que los sorteos tengan bases y las haya visto un abogado.', 'Que no se premie por comentar o seguir, porque Meta lo prohíbe.'] }
+    { nombre: 'Análisis', hace: 'Decide qué se mide y qué se repite o se corta.', revisa: ['Que se indique el enlace del perfil: una dirección escrita en el texto no se puede tocar.'] },
+    { nombre: 'Marca y cumplimiento', hace: 'Decide si algo se puede decir. Puede pedir que una pieza no salga.', revisa: ['Que los sorteos tengan bases y las haya visto un abogado.', 'Que no se premie por comentar o seguir, porque Meta lo prohíbe.', 'Que siempre diga “diagnóstico gratuito”: es para todos. La consultoría gratuita es solo para quien gana el sorteo.'] }
   ];
 
   var TITULO = /^##\s+Sugerencias del equipo\s*$/i;
@@ -51,6 +52,7 @@
     function nota(regla, experto, peso, t) { o.push({ regla: regla, experto: experto, peso: peso, nota: t }); }
 
     if (p.ig_estado === 'error') nota('error', 'Gerencia', 100, 'No se publicó: ' + p.ig_error);
+    else if (p.estado === 'borrador' && p.comentario) nota('pedido', 'Gerencia', 82, 'Pediste un cambio que aún no está hecho. Avísale a Claude en el chat del proyecto.');
     else if (p.estado === 'borrador' && p.fecha && momento(p) <= ahora) nota('vencida', 'Gerencia', 90, 'Su hora ya pasó y no estaba aprobada. Cámbiale la fecha o descártala.');
     else if (p.estado === 'borrador' && p.fecha && p.fecha <= sumarDias(ahora, REGLAS.diasAviso)) nota('proxima', 'Gerencia', 80, 'Sale pronto y falta tu aprobación.');
 
@@ -74,7 +76,12 @@
       if (/abogado/i.test(sep.resto)) nota('bases', 'Marca y cumplimiento', 60, 'Las bases del sorteo no tienen revisión de un abogado.');
       else if (!/\bbases\b/i.test(texto)) nota('bases', 'Marca y cumplimiento', 60, 'El sorteo no informa sus bases.');
     }
-    if (texto.indexOf(REGLAS.dominio) >= 0 && texto.indexOf(REGLAS.enlace) < 0) nota('enlace', 'Análisis', 35, 'Usa el enlace ' + REGLAS.enlace + ', que lleva directo a agendar.');
+    // En Instagram ni los botones dibujados ni las direcciones escritas se pueden tocar: solo sirve el enlace del perfil.
+    var todo = [p.titulo || '', texto, sep.resto].join('\n'), llama = todo.indexOf(REGLAS.llamado) >= 0;
+    if (/\bbot[oó]n\b/i.test(sep.resto) || (/\bagenda (tu|el tuyo|en|aqu[ií])\b/i.test(texto) && !llama)) nota('boton', 'Diseño', 55, 'Invita a agendar con algo que no se puede tocar. Escribe “Toca el ' + REGLAS.llamado + '”.');
+    else if (texto.indexOf(REGLAS.dominio) >= 0 && !llama) nota('enlace', 'Análisis', 35, 'La dirección del texto no se puede tocar en Instagram. Agrega “Toca el ' + REGLAS.llamado + '”.');
+    if (/consultor[ií]a (gratis|gratuita)/i.test(todo) && !/sorte(o|amos)|\bgana(dora?)?\b/i.test(todo)) nota('gratis', 'Marca y cumplimiento', 62, 'Ofrece una consultoría gratuita a cualquiera. Lo gratuito para todos es el diagnóstico; la consultoría se sortea.');
+    else if (/(agenda|pide|solicita|reserva) (tu|un|el) diagn[oó]stico(?! grat)/i.test(todo)) nota('gratis', 'Marca y cumplimiento', 62, 'Invita al diagnóstico sin decir que es gratuito.');
     return o.concat(sep.notas).sort(function (a, b) { return b.peso - a.peso; });
   }
 
@@ -99,7 +106,7 @@
     return o;
   }
 
-  var TITULOS = { error: 'Una pieza no se publicó', vencida: 'Una pieza quedó sin salir', proxima: 'Aprueba lo que está por salir', diseno: 'Falta un diseño', palabras: 'Acorta una portada', largo: 'Acorta un texto', respuesta: 'Prepara una respuesta', premio: 'Cambia cómo se participa', bases: 'Revisa las bases del sorteo', enlace: 'Corrige el enlace para agendar', apagada: 'Enciende la publicación automática', vacio: 'Programa la próxima publicación', mezcla: 'Equilibra los temas' };
+  var TITULOS = { error: 'Una pieza no se publicó', vencida: 'Una pieza quedó sin salir', pedido: 'Hay cambios pedidos', proxima: 'Aprueba lo que está por salir', diseno: 'Falta un diseño', palabras: 'Acorta una portada', largo: 'Acorta un texto', respuesta: 'Prepara una respuesta', premio: 'Cambia cómo se participa', bases: 'Revisa las bases del sorteo', enlace: 'Corrige el enlace para agendar', boton: 'Corrige un llamado que no se puede tocar', gratis: 'Aclara qué es gratuito', apagada: 'Enciende la publicación automática', vacio: 'Programa la próxima publicación', mezcla: 'Equilibra los temas' };
   // La gerencia: agrupa lo que se repite y deja un máximo de 3 prioridades, de la más urgente a la menos.
   function prioridades(piezas, ahora, automatica) {
     var grupos = {};
