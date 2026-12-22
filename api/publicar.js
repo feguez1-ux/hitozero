@@ -11,8 +11,9 @@
 // Nunca se publica dos veces: justo antes de enviar se marca "enviando" y, si la respuesta se
 // pierde, se consulta a Instagram qué pasó en vez de reintentar.
 //
+// La clave de la llamada automática se valida contra Supabase Vault (cron_secreto_valido, 0011).
+//
 // Variables de entorno:
-//   CRON_SECRET        (obligatoria) la misma de /api/recordatorios.
 //   INSTAGRAM_TOKEN    (obligatoria) token del usuario del sistema con instagram_basic,
 //                      instagram_content_publish y pages_read_engagement.
 //   INSTAGRAM_ID       (opcional) por defecto la cuenta @hitozero_ia.
@@ -31,13 +32,11 @@ const VIDA_CONTENEDOR_MS = 20 * 3600000; // Instagram los vence a las 24 h
 const ESPERA_MS = Number(process.env.IG_ESPERA_MS || 5000);
 const VUELTAS = 7;
 
-function autorizado(req) {
-  const secreto = process.env.CRON_SECRET;
+async function autorizado(req, db) {
   const h = String(req.headers.authorization || '');
-  if (!secreto || !h.startsWith('Bearer ')) return false;
-  const a = Buffer.from(h.slice(7));
-  const b = Buffer.from(secreto);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const secreto = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!secreto) return false;
+  return (await pedir(db, 'rpc/cron_secreto_valido', { method: 'POST', body: JSON.stringify({ p_secreto: secreto }) })) === true;
 }
 
 // Llama a la API de Instagram. El error lleva .respondio = true si Instagram contestó que no.
@@ -156,9 +155,10 @@ async function resolverDuda(db, p) {
 }
 
 async function procesar(db, pieza) {
-  const limite = new Date(Date.now() - 6 * 60000).toISOString();
+  // Se toma el turno solo si nadie lo tomó desde que se leyó la pieza.
+  // (Un filtro or=(...) sobre la misma columna que cambia devuelve vacío aunque actualice.)
   let p = await cambiar(db, pieza.id, { ig_turno: new Date().toISOString() },
-    'estado=eq.aprobada&ig_estado=in.(pendiente,preparando,enviando)&or=' + q('(ig_turno.is.null,ig_turno.lt."' + limite + '")'));
+    'estado=eq.aprobada&ig_estado=in.(pendiente,preparando,enviando)&ig_turno=' + (pieza.ig_turno ? 'eq.' + q(pieza.ig_turno) : 'is.null'));
   if (!p) return 'ocupada';
   if (p.ig_estado === 'enviando') return resolverDuda(db, p);
 
@@ -222,7 +222,7 @@ module.exports = async (req, res) => {
   try {
     if (req.method === 'GET') return await conexion(req, res, db);
     if (req.method !== 'POST') return res.status(405).json({ ok: false });
-    if (!autorizado(req)) return res.status(401).json({ ok: false });
+    if (!(await autorizado(req, db))) return res.status(401).json({ ok: false });
     if (!process.env.INSTAGRAM_TOKEN) return res.status(200).json({ ok: false, error: 'Falta INSTAGRAM_TOKEN' });
     // Una por llamada: cada una puede tardar cerca de un minuto y la tarea vuelve en 5.
     const [pieza] = (await pedir(db, 'rpc/marketing_por_publicar', { method: 'POST', body: '{}' })) || [];
