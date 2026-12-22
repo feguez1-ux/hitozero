@@ -3,6 +3,8 @@
 //   POST (Supabase, cada 5 minutos si hay algo pendiente; ver 0013_publicacion_instagram.sql)
 //     Publica las piezas que devuelve marketing_por_publicar(): aprobadas, con imágenes o video,
 //     en su fecha y hora, y con el interruptor del panel encendido.
+//     Una pieza "historia" lleva una o más imágenes: salen de a una, en orden, y ig_avance
+//     cuenta las que ya salieron.
 //   GET (panel, con la sesión del administrador)
 //     Dice si la conexión con Instagram funciona. No publica nada.
 //
@@ -56,7 +58,8 @@ async function ig(ruta, datos) {
 
 const esperar = (ms) => new Promise((listo) => setTimeout(listo, ms));
 const absoluta = (url) => (url.startsWith('/') ? SITIO + url : url);
-const huella = (p) => crypto.createHash('sha256').update(JSON.stringify([p.tipo, p.texto, p.medios, p.portada])).digest('hex');
+const avance = (p) => (p.tipo === 'historia' && p.ig_avance) || 0;
+const huella = (p) => crypto.createHash('sha256').update(JSON.stringify([p.tipo, p.texto, p.medios, p.portada, avance(p)])).digest('hex');
 
 // Cambia la pieza solo si sigue cumpliendo la condición. Devuelve la fila o null.
 async function cambiar(db, id, datos, condicion) {
@@ -91,7 +94,12 @@ async function crearContenedor(p) {
     if (p.portada) datos.cover_url = absoluta(p.portada);
     return (await ig(IG_ID + '/media', datos)).id;
   }
-  if (videos.length) throw new Error('Una publicación lleva solo imágenes. Para un video usa el tipo Reel.');
+  if (videos.length) throw new Error('Las publicaciones y las historias llevan solo imágenes. Para un video usa el tipo Reel.');
+  if (p.tipo === 'historia') {
+    const m = p.medios[avance(p)];
+    if (!m) throw new Error('No quedan imágenes por publicar en esta historia.');
+    return (await ig(IG_ID + '/media', { media_type: 'STORIES', image_url: absoluta(m.url) })).id;
+  }
   const imagen = (m) => Object.assign({ image_url: absoluta(m.url) }, m.alt ? { alt_text: String(m.alt).slice(0, 1000) } : {});
   if (p.medios.length === 1) return (await ig(IG_ID + '/media', Object.assign(imagen(p.medios[0]), { caption: p.texto }))).id;
   const hijos = [];
@@ -116,9 +124,10 @@ async function marcarError(db, p, texto) {
 async function marcarPublicada(db, p, mediaId) {
   await cambiar(db, p.id, { estado: 'publicada', ig_estado: 'publicada', ig_media_id: mediaId, publicada_at: new Date().toISOString(), ig_error: '', ig_turno: null });
   // El link y el correo son un extra: si fallan, la publicación igual quedó registrada.
+  // Las historias no guardan link, porque deja de funcionar a las 24 horas.
   let link = '';
   try {
-    if (mediaId) link = (await ig(mediaId + '?fields=permalink')).permalink || '';
+    if (mediaId && p.tipo !== 'historia') link = (await ig(mediaId + '?fields=permalink')).permalink || '';
     if (link) await cambiar(db, p.id, { ig_link: link });
   } catch (e) { console.error('permalink', e.message); }
   await avisar({
@@ -128,12 +137,19 @@ async function marcarPublicada(db, p, mediaId) {
   return 'publicada';
 }
 
+// Después de publicar: si es una historia y quedan imágenes, deja lista la siguiente.
+async function terminar(db, p, mediaId) {
+  if (p.tipo !== 'historia' || avance(p) + 1 >= p.medios.length) return marcarPublicada(db, p, mediaId);
+  await cambiar(db, p.id, { ig_avance: avance(p) + 1, ig_estado: 'pendiente', ig_contenedor: null, ig_huella: null, ig_intentos: 0, ig_turno: null });
+  return 'siguiente';
+}
+
 const DUDA = 'No supimos si alcanzó a publicarse. Revisa @hitozero_ia antes de volver a intentarlo.';
 
 // La pieza quedó "enviando" sin respuesta: se pregunta a Instagram qué pasó, sin volver a enviar.
 async function resolverDuda(db, p) {
   try {
-    if ((await estadoContenedor(p.ig_contenedor)).codigo === 'PUBLISHED') return marcarPublicada(db, p, null);
+    if ((await estadoContenedor(p.ig_contenedor)).codigo === 'PUBLISHED') return await terminar(db, p, null);
   } catch (e) { console.error('duda', p.id, e.message); }
   return marcarError(db, p, DUDA);
 }
@@ -180,7 +196,7 @@ async function procesar(db, pieza) {
   if (!p) return 'retirada';
   try {
     const r = await ig(IG_ID + '/media_publish', { creation_id: p.ig_contenedor });
-    return marcarPublicada(db, p, r.id);
+    return await terminar(db, p, r.id);
   } catch (e) {
     console.error('publicar', p.id, e.message);
     return e.respondio ? marcarError(db, p, e.message) : resolverDuda(db, p);
@@ -210,7 +226,14 @@ module.exports = async (req, res) => {
     if (!process.env.INSTAGRAM_TOKEN) return res.status(200).json({ ok: false, error: 'Falta INSTAGRAM_TOKEN' });
     // Una por llamada: cada una puede tardar cerca de un minuto y la tarea vuelve en 5.
     const [pieza] = (await pedir(db, 'rpc/marketing_por_publicar', { method: 'POST', body: '{}' })) || [];
-    const resultado = pieza ? await procesar(db, pieza) : 'nada';
+    const inicio = Date.now();
+    let resultado = pieza ? await procesar(db, pieza) : 'nada';
+    // Las demás imágenes de una historia salen seguidas; si no alcanza el tiempo, siguen en 5 minutos.
+    while (resultado === 'siguiente' && Date.now() - inicio < 90000) {
+      const [sigue] = await pedir(db, 'marketing_piezas?select=*&estado=eq.aprobada&id=eq.' + q(pieza.id));
+      if (!sigue) break;
+      resultado = await procesar(db, sigue);
+    }
     return res.status(200).json({ ok: true, resultado });
   } catch (e) {
     console.error('publicar', e);
