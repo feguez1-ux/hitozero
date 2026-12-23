@@ -1,0 +1,42 @@
+:root{--navy:#061443;--blue:#0055FF;--ink:#0d1a3d;--muted:#4a5672;--line:#dbe4f5;--ok:#1b7f4b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:16px/1.6 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#f3f7fe}
+header{background:var(--navy);padding:18px 20px;border-bottom:4px solid var(--blue)}
+header a{display:block;max-width:720px;margin:0 auto}
+header img{display:block;height:36px;width:auto}
+main{max-width:760px;margin:0 auto;padding:24px 20px}
+h1,h2,h3{font-family:"Montserrat","Inter",sans-serif;color:var(--navy);line-height:1.25}
+h1{font-size:26px;margin:4px 0 6px}
+h2{font-size:18px;margin:28px 0 8px}
+h3{font-size:15px;margin:16px 0 4px}
+.hoja{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;margin-bottom:20px;box-shadow:0 8px 24px rgba(6,20,67,.06)}
+.hoja>h2:first-child{margin-top:0}
+.numero{margin:0;font-weight:600;color:var(--blue)}
+.suave{color:var(--muted);font-size:14px;margin:0}
+.total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:20px 0 0;padding:14px 18px;background:#eef4ff;border-radius:12px}
+.total strong{font:700 26px "Montserrat",sans-serif;color:var(--navy)}
+ol,ul{margin:0;padding-left:22px}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse}
+td{padding:10px 0;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;white-space:nowrap;padding-left:16px}
+tr:last-child td{font-weight:700;border-bottom:0}
+form{display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;color:var(--muted)}
+input,textarea{font:inherit;font-size:16px;color:var(--ink);border:1px solid #b8c8ea;border-radius:10px;padding:11px 12px;width:100%}
+.casilla{flex-direction:row;gap:10px;align-items:flex-start;font-weight:500;color:var(--ink);font-size:15px}
+.casilla input{width:20px;height:20px;margin:2px 0 0;flex:none}
+button,.secundario{display:inline-block;align-self:flex-start;font:700 16px "Montserrat","Inter",sans-serif;border-radius:999px;padding:13px 26px;cursor:pointer;text-decoration:none;border:2px solid var(--blue);background:var(--blue);color:#fff}
+.secundario{background:#fff;color:var(--blue);font-size:15px;padding:10px 22px}
+#pdf{margin-top:24px}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.msg{margin:0;font-size:14px;font-weight:600;color:#c62828}
+.msg.ok{color:var(--ok)}
+.msg:empty{display:none}
+.aviso{border-radius:14px;padding:16px 20px;margin-bottom:20px;font-weight:600;background:#fff8ec;border:1px solid #f3c98b;color:#8a4b00}
+.aviso.ok{background:#e9f8ef;border-color:#a9dcbd;color:#14623a}
+footer{max-width:760px;margin:0 auto;padding:0 20px 32px;font-size:13px;color:var(--muted)}
+a{color:var(--blue)}
+@media (max-width:520px){.hoja{padding:20px}main{padding:16px 14px}#form-aceptar button{align-self:stretch}.total strong{font-size:22px}}

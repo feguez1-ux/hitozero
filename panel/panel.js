@@ -14,9 +14,15 @@
     ['ganado', 'Ganado'], ['perdido', 'Perdido']
   ];
   var ORIGENES = [
-    ['web', 'Web'], ['whatsapp', 'WhatsApp'], ['meta_lead_ads', 'Meta Lead Ads'],
+    ['web', 'Web'], ['whatsapp', 'WhatsApp'], ['instagram', 'Instagram'], ['meta_lead_ads', 'Meta Lead Ads'],
     ['referido', 'Referido'], ['contacto_directo', 'Contacto directo'], ['otro', 'Otro']
   ];
+  var SIN_ORIGEN = 'sin_registrar'; // solo en el panel: en la base el origen queda vacío
+  function nombreOrigen(o) { return o ? etiqueta(ORIGENES, o) : 'Sin registrar'; }
+  function filtrarOrigen(q, valor) {
+    if (!valor) return q;
+    return valor === SIN_ORIGEN ? q.is('origen', null) : q.eq('origen', valor);
+  }
   // Tamaño según ventas anuales sin IVA (Ley 20.416, art. 2, y SII). Los límites oficiales están en UF;
   // los pesos son una referencia redondeada a decenas de millones. Para actualizarlos basta con cambiar UF_REF.
   var UF_REF = { valor: 41606.18, fecha: '2026-12-22' }; // sii.cl/valores_y_fechas/uf/uf2026.htm
@@ -46,7 +52,6 @@
     'estado', 'origen', 'monto_estimado', 'probabilidad', 'proxima_accion', 'fecha_proxima_accion',
     'motivo_perdida', 'mensaje', 'notas'];
   var CAMPOS_NUMERICOS = { monto_estimado: true, probabilidad: true };
-  var ESTADOS_REUNION = { agendada: 'Agendada', cancelada: 'Cancelada', realizada: 'Realizada', no_asistio: 'No asistió' };
   var AUTORES_CHAT = { cliente: 'Cliente', agente: 'Asistente IA', felipe: 'Felipe', sistema: 'Automático' };
 
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -102,6 +107,7 @@
     if (!error) return '';
     var m = error.message || '';
     if (m.indexOf('leads_motivo_perdida') >= 0) return 'Para marcarlo como perdido, indica el motivo de pérdida.';
+    if (m.indexOf('clientes_lead_id_fkey') >= 0) return 'Este lead ya es cliente y no se puede eliminar. Si fue un error, quítalo primero en la sección Clientes.';
     if (m.indexOf('leads_contacto_minimo') >= 0) return 'El lead debe tener al menos teléfono o correo.';
     if (error.code === '23514') return 'Hay un dato fuera de rango o con formato inválido.';
     if (error.code === '42501' || error.status === 401 || error.status === 403) return 'Tu sesión no tiene permiso. Vuelve a ingresar.';
@@ -142,6 +148,7 @@
     }
     usuario = session.user;
     $('usuario').textContent = usuario.email;
+    window.crearAvisos(db).sincronizar();
     enrutar();
   }
 
@@ -175,13 +182,17 @@
   // ---------- Rutas ----------
   function enrutar() {
     if (!usuario) return;
-    var m = location.hash.match(/^#\/lead\/([0-9a-f-]{36})(\/whatsapp)?$/i);
+    var m = location.hash.match(/^#\/lead\/([0-9a-f-]{36})(\/whatsapp|\/reunion)?$/i);
     if (m && m[2]) {
-      // Abre la ficha en su WhatsApp. La dirección vuelve a la de la ficha para que el enlace sirva otra vez.
+      // Abre la ficha en su WhatsApp o en el resumen de su reunión. La dirección vuelve a la de la ficha para que el enlace sirva otra vez.
       history.replaceState(null, '', '#/lead/' + m[1]);
       var abierta = leadActual && leadActual.id === m[1] && !$('vista-ficha').hidden;
       if (!abierta) mostrar('ficha');
-      (abierta ? Promise.resolve() : cargarFicha(m[1])).then(function () { $('card-whatsapp').scrollIntoView({ block: 'start' }); });
+      (abierta ? Promise.resolve() : cargarFicha(m[1])).then(function () {
+        if (!leadActual || leadActual.id !== m[1]) return;
+        if (m[2] === '/reunion') reuniones.abrir();
+        else $('card-whatsapp').scrollIntoView({ block: 'start' });
+      });
     }
     else if (m) { mostrar('ficha'); cargarFicha(m[1]); }
     else if (location.hash === '#/nuevo') { mostrar('ficha'); prepararNuevo(); }
@@ -194,7 +205,7 @@
   // ---------- Listado ----------
   var filtros = $('filtros');
   opciones(filtros.estado, ESTADOS);
-  opciones(filtros.origen, ORIGENES);
+  opciones(filtros.origen, ORIGENES.concat([[SIN_ORIGEN, 'Sin registrar']]));
   var tBusqueda = null, consulta = 0;
 
   filtros.addEventListener('input', function (e) {
@@ -221,7 +232,7 @@
       .order('created_at', { ascending: false })
       .limit(500);
     if (filtros.estado.value) q = q.eq('estado', filtros.estado.value);
-    if (filtros.origen.value) q = q.eq('origen', filtros.origen.value);
+    q = filtrarOrigen(q, filtros.origen.value);
     if (filtros.desde.value) q = q.gte('created_at', inicioDia(filtros.desde.value));
     if (filtros.hasta.value) q = q.lt('created_at', inicioDia(filtros.hasta.value, 1));
     var texto = filtros.q.value.replace(/[,()*%\\:"']/g, ' ').trim();
@@ -254,7 +265,7 @@
         el('td', { class: 'muted', text: fechaHora(l.created_at) }),
         el('td', null, [el('div', { class: 'nombre', text: l.nombre }), el('div', { class: 'muted', text: l.correo || l.telefono || '' })]),
         el('td', { text: l.empresa || '—' }),
-        el('td', { text: etiqueta(ORIGENES, l.origen) }),
+        el('td', { text: nombreOrigen(l.origen) }),
         el('td', null, [badge(l.estado)]),
         el('td', { class: 'num', text: l.monto_estimado != null ? fmtPesos.format(l.monto_estimado) : '—' }),
         el('td', null, [proxima])
@@ -273,7 +284,7 @@
   // ---------- Ficha ----------
   var formLead = $('form-lead');
   opciones(formLead.estado, ESTADOS);
-  opciones(formLead.origen, ORIGENES);
+  opciones(formLead.origen, [['', '¿Cómo llegó?']].concat(ORIGENES, [[SIN_ORIGEN, 'No lo sé']]));
   opciones(formLead.tamano_empresa, TAMANOS);
   opciones(formLead.probabilidad, PROBABILIDADES);
   $('tamano-uf').textContent = 'Pesos aproximados con la UF del ' + fechaSimple(UF_REF.fecha) + ' (' + fmtPesos.format(UF_REF.valor) + ').';
@@ -337,6 +348,7 @@
 
   function modoFicha(nuevo) {
     $('ficha-seguimiento').hidden = true;
+    reuniones.ocultar();
     modoNuevo = nuevo;
     duplicadoConfirmado = false;
     $('ficha-lateral').hidden = nuevo;
@@ -359,7 +371,7 @@
     $('ficha-sub').textContent = 'Para referidos y contactos directos. Obligatorio: nombre y al menos teléfono o correo.';
     $('ficha-utm').textContent = '';
     formLead.estado.value = 'nuevo';
-    formLead.origen.value = 'referido';
+    formLead.origen.value = '';
     formLead.tamano_empresa.value = '';
     actualizarMotivo();
     mensaje('lead-msg', '');
@@ -397,7 +409,7 @@
     $('ficha-titulo').textContent = 'Cargando…';
     $('ficha-sub').textContent = '';
     $('ficha-estado').textContent = '';
-    ['lead-msg', 'seguimiento-msg', 'actividad-msg', 'reunion-msg', 'responder-msg'].forEach(function (m) { mensaje(m, ''); });
+    ['lead-msg', 'seguimiento-msg', 'actividad-msg', 'responder-msg', 'cotizacion-msg'].forEach(function (m) { mensaje(m, ''); });
     $('chat').textContent = '';
     var r = await db.from('leads').select('*').eq('id', id).maybeSingle();
     if (r.error || !r.data) {
@@ -407,10 +419,17 @@
     leadActual = r.data;
     pintarLead();
     cargarHistorial();
-    cargarReuniones();
+    var reunionesListas = reuniones.cargar(leadActual);
+    cargarCotizaciones();
     plantillaLead = null;
     $('form-plantilla').hidden = true;
-    return Promise.all([cargarWhatsapp(), cargarSeguimientoFicha()]);
+    return Promise.all([cargarWhatsapp(), cargarSeguimientoFicha(), reunionesListas]);
+  }
+
+  // "WhatsApp (vino desde Instagram)": cuando el dato automático dice de dónde venía.
+  function canalPreciso(l) {
+    var c = window.CanalesLeads.canalDe(l);
+    return (l.origen === 'web' || l.origen === 'whatsapp') && c !== l.origen ? ' (vino desde ' + window.CanalesLeads.NOMBRES[c] + ')' : '';
   }
 
   function pintarLead() {
@@ -419,13 +438,16 @@
     var b = $('ficha-estado');
     b.className = 'badge e-' + l.estado;
     b.textContent = etiqueta(ESTADOS, l.estado);
-    $('ficha-sub').textContent = 'Ingresó el ' + fechaHora(l.created_at) + ' · origen ' + etiqueta(ORIGENES, l.origen) +
+    $('ficha-sub').textContent = 'Ingresó el ' + fechaHora(l.created_at) + ' · origen ' + nombreOrigen(l.origen) + canalPreciso(l) +
       ' · última modificación ' + fechaHora(l.updated_at);
     CAMPOS_LEAD.forEach(function (c) {
       var v = l[c];
       formLead[c].value = v == null ? '' : String(v);
     });
     formLead.probabilidad.value = nivelProbabilidad(l.probabilidad);
+    formLead.origen.value = l.origen || SIN_ORIGEN;
+    $('ficha-cliente').hidden = l.estado !== 'ganado';
+    $('enlace-cliente').href = '/panel/clientes.html#/lead/' + l.id;
     actualizarMotivo();
     pintarSocios(l.contactos_adicionales);
     var utm = $('ficha-utm');
@@ -449,6 +471,8 @@
     if (!modoNuevo && formLead.probabilidad.value === nivelProbabilidad(leadActual.probabilidad)) datos.probabilidad = leadActual.probabilidad;
     if (!datos.nombre) { mensaje('lead-msg', 'El nombre es obligatorio.', 'error'); return; }
     if (!datos.telefono && !datos.correo) { mensaje('lead-msg', 'Ingresa al menos teléfono o correo.', 'error'); return; }
+    if (!datos.origen) { mensaje('lead-msg', 'Elige cómo llegó este lead. Si no lo sabes, marca "No lo sé".', 'error'); formLead.origen.focus(); return; }
+    if (datos.origen === SIN_ORIGEN) datos.origen = null;
     var socios = leerSocios(datos.correo);
     if (socios.error) { mensaje('lead-msg', socios.error, 'error'); socios.campo.focus(); return; }
     datos.contactos_adicionales = socios.lista;
@@ -524,53 +548,22 @@
     cargarHistorial();
   });
 
-  async function cargarReuniones() {
-    var lista = $('reuniones');
-    lista.textContent = '';
-    var r = await db.from('reuniones').select('*').eq('lead_id', leadActual.id).order('fecha', { ascending: false });
-    if (r.error) { lista.appendChild(el('li', { text: textoError(r.error) })); return; }
-    r.data.forEach(function (m) {
-      var partes = [
-        el('div', null, [
-          el('strong', { text: fechaHora(m.fecha) }),
-          el('span', { class: 'muted', text: ' · ' + (m.tipo === 'online' ? 'Online' : 'Presencial') +
-            (m.estado && m.estado !== 'agendada' ? ' · ' + (ESTADOS_REUNION[m.estado] || m.estado) : '') +
-            (m.agendada_por === 'agente' ? ' · agendada por la asistente' : '') +
-            (m.confirmada ? ' · confirmada' : '') })
-        ])
-      ];
-      if (m.meet_url) partes.push(el('p', null, [el('a', { href: m.meet_url, target: '_blank', rel: 'noopener', text: 'Abrir Google Meet' })]));
-      if (m.lugar) partes.push(el('p', null, [el('b', { text: 'Lugar: ' }), m.lugar]));
-      if (m.resultado) partes.push(el('p', null, [el('b', { text: 'Resultado: ' }), m.resultado]));
-      if (m.acuerdos) partes.push(el('p', null, [el('b', { text: 'Acuerdos: ' }), m.acuerdos]));
-      if (m.siguiente_paso) partes.push(el('p', null, [el('b', { text: 'Siguiente paso: ' }), m.siguiente_paso]));
-      lista.appendChild(el('li', null, partes));
-    });
-  }
-
-  $('form-reunion').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    if (!leadActual) return;
-    var f = e.target;
-    if (!f.fecha.value) { mensaje('reunion-msg', 'Indica la fecha y hora.', 'error'); return; }
-    var datos = {
-      lead_id: leadActual.id,
-      fecha: new Date(f.fecha.value).toISOString(),
-      tipo: f.tipo.value,
-      resultado: f.resultado.value.trim() || null,
-      acuerdos: f.acuerdos.value.trim() || null,
-      siguiente_paso: f.siguiente_paso.value.trim() || null,
-      autor: usuario.id
-    };
-    var boton = f.querySelector('button');
-    boton.disabled = true;
-    var r = await db.from('reuniones').insert(datos);
-    boton.disabled = false;
-    if (r.error) { mensaje('reunion-msg', textoError(r.error), 'error'); return; }
-    f.reset();
-    mensaje('reunion-msg', 'Reunión registrada.', 'ok');
-    cargarReuniones();
-    cargarHistorial();
+  // ---------- Reuniones (resumen, compromisos e historial; ver panel/reuniones.js) ----------
+  var reuniones = window.crearReuniones({
+    db: db, el: el, fechaHora: fechaHora, fechaSimple: fechaSimple, hoyYMD: hoyYMD, textoError: textoError,
+    usuario: function () { return usuario; },
+    // Actualiza la ficha sin tocar lo que haya a medio escribir en ella.
+    alGuardar: function (cambios) {
+      Object.keys(cambios || {}).forEach(function (c) {
+        if (leadActual[c] === cambios[c]) return;
+        leadActual[c] = cambios[c];
+        formLead[c].value = cambios[c];
+      });
+      $('ficha-estado').className = 'badge e-' + leadActual.estado;
+      $('ficha-estado').textContent = etiqueta(ESTADOS, leadActual.estado);
+      cargarHistorial();
+      cargarSeguimientoFicha();
+    }
   });
 
   // ---------- Seguimiento (avisos y sugerencias; ver panel/seguimiento.js) ----------
@@ -589,9 +582,73 @@
     caja.hidden = false;
   }
 
+  // ---------- Cotizaciones enviadas (el cliente las ve y acepta en /cotizacion/) ----------
+  var ESTADOS_COTIZACION = {
+    vigente: ['Vigente', 'e-contactado'], aceptada: ['Aceptada', 'e-ganado'], vencida: ['Vencida', 'e-diagnostico'],
+    reemplazada: ['Reemplazada', 'e-perdido'], anulada: ['Anulada', 'e-perdido']
+  };
+  async function cargarCotizaciones() {
+    var id = leadActual.id;
+    $('card-cotizaciones').hidden = true;
+    var r = await db.from('cotizaciones_estado')
+      .select('id,created_at,numero,monto,vence,token,estado,aperturas,primera_apertura,ultima_apertura,aceptada_at,aceptada_por')
+      .eq('lead_id', id).order('correlativo', { ascending: false });
+    if (!leadActual || leadActual.id !== id) return;
+    var lista = $('cotizaciones');
+    lista.textContent = '';
+    if (r.error) lista.appendChild(el('li', { text: textoError(r.error) }));
+    else r.data.forEach(function (c) { lista.appendChild(filaCotizacion(c)); });
+    $('card-cotizaciones').hidden = !r.error && !r.data.length;
+  }
+
+  function filaCotizacion(c) {
+    var e = ESTADOS_COTIZACION[c.estado];
+    var enlace = location.origin + '/cotizacion/?c=' + c.token;
+    var abierta = !c.aperturas ? 'Sin abrir todavía'
+      : 'Abierta el ' + fechaHora(c.primera_apertura) + (c.aperturas > 1 ? ' · ' + c.aperturas + ' veces, la última el ' + fechaHora(c.ultima_apertura) : '');
+    var acciones = [el('a', { class: 'sg-accion', href: enlace + '&vista=1', target: '_blank', rel: 'noopener', text: 'Ver como el cliente' })];
+    if (c.estado === 'vigente') {
+      var copiar = el('button', { type: 'button', class: 'btn-link', text: 'Copiar enlace' });
+      copiar.addEventListener('click', function () {
+        navigator.clipboard.writeText(enlace).then(
+          function () { mensaje('cotizacion-msg', 'Enlace copiado. Quien lo tenga puede ver y aceptar la cotización.', 'ok'); },
+          function () { mensaje('cotizacion-msg', 'No se pudo copiar. El enlace es: ' + enlace, 'error'); });
+      });
+      acciones.push(copiar);
+    }
+    if (c.estado === 'vigente' || c.estado === 'vencida') {
+      var anular = el('button', { type: 'button', class: 'btn-link btn-peligro', text: 'Anular' });
+      anular.addEventListener('click', function () { anularCotizacion(c); });
+      acciones.push(anular);
+    }
+    return el('li', null, [
+      el('div', { class: 'card-head' }, [el('strong', { text: 'N° ' + c.numero }), el('span', { class: 'badge ' + e[1], text: e[0] })]),
+      el('p', { text: fmtPesos.format(c.monto) }),
+      c.estado === 'aceptada' ? el('p', null, [el('b', { text: 'Aceptada por ' + c.aceptada_por }), ' el ' + fechaHora(c.aceptada_at)]) : null,
+      el('p', { text: abierta }),
+      el('p', { class: 'muted', text: 'Enviada el ' + fechaHora(c.created_at) + ' · ' + (c.estado === 'vencida' ? 'venció' : 'válida hasta') + ' el ' + fechaSimple(c.vence) }),
+      el('div', { class: 'sg-acciones' }, acciones)
+    ]);
+  }
+
+  function anularCotizacion(c) {
+    var dlg = $('dlg-anular');
+    $('anular-texto').textContent = 'El cliente ya no podrá aceptar la cotización N° ' + c.numero + '. No se puede deshacer, pero puedes enviar una nueva.';
+    dlg.returnValue = '';
+    dlg.addEventListener('close', async function () {
+      if (dlg.returnValue !== 'ok') return;
+      var r = await db.from('cotizaciones').update({ anulada_at: new Date().toISOString() }).eq('id', c.id);
+      mensaje('cotizacion-msg', r.error ? textoError(r.error) : 'Cotización N° ' + c.numero + ' anulada.', r.error ? 'error' : 'ok');
+      if (!leadActual) return;
+      cargarCotizaciones();
+      cargarSeguimientoFicha();
+    }, { once: true });
+    dlg.showModal();
+  }
+
   // ---------- Embudo (kanban) ----------
   var filtrosEmbudo = $('filtros-embudo');
-  opciones(filtrosEmbudo.origen, ORIGENES);
+  opciones(filtrosEmbudo.origen, ORIGENES.concat([[SIN_ORIGEN, 'Sin registrar']]));
   var leadsEmbudo = [], seguimientoEmbudo = null, consultaEmbudo = 0, tBusquedaEmbudo = null;
 
   filtrosEmbudo.addEventListener('input', function (e) {
@@ -606,7 +663,7 @@
       .select('id,nombre,empresa,estado,origen,monto_estimado,probabilidad,proxima_accion,fecha_proxima_accion,updated_at')
       .order('updated_at', { ascending: false })
       .limit(1000);
-    if (filtrosEmbudo.origen.value) q = q.eq('origen', filtrosEmbudo.origen.value);
+    q = filtrarOrigen(q, filtrosEmbudo.origen.value);
     if (!filtrosEmbudo.cerrados.checked) {
       var limite = new Date(Date.now() - 90 * 864e5).toISOString();
       q = q.or('estado.not.in.(ganado,perdido),updated_at.gte.' + limite);

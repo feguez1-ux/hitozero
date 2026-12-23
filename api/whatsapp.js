@@ -32,9 +32,12 @@ const crypto = require('crypto');
 const { waitUntil } = require('@vercel/functions');
 const agente = require('./_lib/agente');
 const { avisar } = require('./_lib/correo');
+const { avisarMensaje } = require('./_lib/avisos');
 const { explicarError, NO_ENTREGADO } = require('./_lib/whatsapp');
 
 const ESPERA_AGRUPAR_MS = 5000; // si el cliente manda varios mensajes seguidos, se responden juntos
+
+const ESPERA_AVISO_MS = 20000;   // el aviso al celular espera hasta esto para decir si la asistente respondió
 
 const MAX_TEXTO = 4000;
 const GRAPH = 'https://graph.facebook.com/v27.0/';
@@ -130,7 +133,10 @@ async function buscarLead(db, telefono) {
 
 // hitozero.cl/agenda (enlace del perfil de Instagram) abre WhatsApp con esta frase escrita: ver vercel.json.
 function procedencia(texto) {
-  return /\bvengo de instagram\b/i.test(texto) ? { utm_source: 'instagram', utm_medium: 'perfil' } : {};
+  if (/\bvengo de instagram\b/i.test(texto)) return { utm_source: 'instagram', utm_medium: 'perfil' };
+  // Frase del botón de WhatsApp de la web: ver script.js.
+  if (/\bquiero agendar una consultor[ií]a gratuita\b/i.test(texto)) return { utm_source: 'hitozero.cl', utm_medium: 'boton_whatsapp' };
+  return {};
 }
 
 async function crearLead(db, { nombre, telefono, texto }) {
@@ -266,7 +272,7 @@ async function esUltimoDelCliente(db, leadId, wamid) {
   return !filas.length || filas[0].wamid === wamid;
 }
 
-// Después de responder 200 a Meta: aviso de conversación nueva y respuesta de la agente.
+// Después de responder 200 a Meta: aviso de conversación nueva, respuesta de la agente y aviso al celular.
 async function despuesDeGuardar(db, datos, reciente) {
   let atendio = false;
   try {
@@ -276,7 +282,13 @@ async function despuesDeGuardar(db, datos, reciente) {
     }
     await new Promise((ok) => setTimeout(ok, ESPERA_AGRUPAR_MS));
     if (!(await esUltimoDelCliente(db, datos.leadId, datos.wamid))) return;
-    atendio = await agente.responder(db, datos.leadId, datos.waId);
+    const respuesta = agente.responder(db, datos.leadId, datos.waId);
+    const resultado = await Promise.race([
+      respuesta.catch(() => false),
+      new Promise((ok) => setTimeout(ok, ESPERA_AVISO_MS, null)),
+    ]);
+    await avisarMensaje(db, datos.leadId, resultado);
+    atendio = await respuesta;
   } catch (err) {
     console.error('Error de la agente de WhatsApp', err);
     atendio = false;

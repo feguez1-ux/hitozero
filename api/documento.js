@@ -8,10 +8,12 @@
 //   Se envía un solo correo con todos los destinatarios visibles y el saludo los nombra a todos.
 //   * vista: devuelve el asunto, el correo (HTML con las partes editables marcadas) y los PDF en base64, sin enviar nada.
 //   * enviar: envía el correo por Resend a los destinatarios (con copia oculta a CONTACT_TO),
+//     Una cotización se guarda además en cotizaciones, con el enlace para aceptarla (ver api/cotizacion.js);
 //     lo registra en documentos_enviados y en el historial del lead (actividad "correo").
 //
 // Variables: RESEND_API_KEY, SUPABASE_SERVICE_ROLE_KEY; opcionales DOCS_FROM, DOCS_REPLY_TO, CONTACT_TO.
 
+const crypto = require('crypto');
 const { conectar, pedir, q } = require('./_lib/db');
 const { PLANTILLAS, armarCorreo, leerEdicion, aplicarEdicion } = require('./_lib/plantillas');
 
@@ -69,8 +71,10 @@ module.exports = async (req, res) => {
 
     if (accion === 'vista') {
       const doc = await plantilla.armar(lead, null, nombres);
+      const previas = body.plantilla === 'cotizacion'
+        ? await pedir(db, 'cotizaciones_estado?select=numero&estado=in.(vigente,vencida)&lead_id=eq.' + q(leadId)) : [];
       return res.status(200).json({
-        ok: true, asunto: doc.asunto, html: armarCorreo(doc.partes, true).html,
+        ok: true, reemplaza: previas.map((c) => c.numero), asunto: doc.asunto, html: armarCorreo(doc.partes, true).html,
         adjuntos: doc.adjuntos.map((a) => ({ nombre: a.nombre, base64: a.contenido.toString('base64') })),
       });
     }
@@ -90,10 +94,23 @@ module.exports = async (req, res) => {
     let extra = null;
     if (body.plantilla === 'cotizacion') {
       const n = await pedir(db, 'rpc/siguiente_cotizacion', { method: 'POST', body: '{}' });
-      extra = { numero: Number(n) };
+      extra = { numero: Number(n), token: crypto.randomBytes(32).toString('base64url') };
     }
     let doc = await plantilla.armar(lead, extra, nombres);
     if (edicion) doc = aplicarEdicion(doc, edicion);
+
+    // La copia exacta se guarda antes de enviar: el enlace del correo debe funcionar apenas llegue.
+    if (doc.cotizacion) {
+      const pdf = doc.adjuntos[0].contenido;
+      await pedir(db, 'cotizaciones', {
+        method: 'POST', headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          lead_id: leadId, token: extra.token, correlativo: extra.numero, numero: doc.numero, monto: doc.monto,
+          vence: doc.cotizacion.vence, contenido: doc.cotizacion.contenido, pdf_base64: pdf.toString('base64'),
+          huella: crypto.createHash('sha256').update(pdf).digest('hex'), autor: user.id,
+        }),
+      });
+    }
 
     const copia = process.env.CONTACT_TO || 'contacto@hitozero.cl';
     const envio = {
@@ -114,6 +131,8 @@ module.exports = async (req, res) => {
     const respuesta = await r.json().catch(() => ({}));
     if (!r.ok) {
       console.error('Resend error', r.status, respuesta);
+      // No salió: se borra para que no reemplace a la cotización anterior.
+      if (extra) await pedir(db, 'cotizaciones?token=eq.' + extra.token, { method: 'DELETE' }).catch((e) => console.error('cotizacion sin enviar', e));
       return res.status(502).json({ ok: false, error: 'El servicio de correo rechazó el envío (' + r.status + '). No se envió nada.' });
     }
 

@@ -10,7 +10,7 @@
   var TZ = 'America/Santiago';
   var PLANTILLAS = [
     { id: 'reunion', nombre: 'Agendar reunión de diagnóstico', desc: 'Invitación a una reunión de 30 minutos por Google Meet, sin costo.' },
-    { id: 'cotizacion', nombre: 'Cotización', desc: 'Correo + PDF con número correlativo. Usa el monto estimado del lead.', pdf: true },
+    { id: 'cotizacion', nombre: 'Cotización', desc: 'Correo + PDF con número correlativo y enlace para aceptarla en línea. Usa el monto estimado del lead.', pdf: true },
     { id: 'nda', nombre: 'Acuerdo de confidencialidad', desc: 'Correo + PDF del acuerdo recíproco, firmado por Hito Zero.', pdf: true },
     { id: 'seguimiento', nombre: 'Seguimiento de propuesta y otros', desc: 'Recordatorio de la propuesta, o cualquier otro tema: cambia el texto en la vista previa.' }
   ];
@@ -20,6 +20,7 @@
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
   var leads = [], leadActual = null, plantilla = null, vistaOk = false, urlsPdf = [], pedidoVista = 0;
+  var reemplaza = []; // cotizaciones abiertas que la nueva dejará sin efecto
   var original = null, enviado = null; // correo tal como salió de la plantilla y último texto enviado (JSON)
   var fmtFechaHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' });
 
@@ -142,6 +143,7 @@
       var j = await api({ accion: 'vista', plantilla: plantilla, lead_id: leadActual.id, para: d.para, socios: d.socios, sin_principal: d.sin_principal });
       if (pedido !== pedidoVista) return; // cambió la selección
       $('vista-asunto').value = j.asunto;
+      reemplaza = j.reemplaza || [];
       // <base>: un clic en los enlaces del correo no reemplaza la vista previa (el sandbox bloquea la ventana nueva).
       $('vista-correo').srcdoc = j.html.replace('<body', '<head><base target="_blank">' + ESTILO_EDICION + '</head><body');
       $('vista-correo').hidden = false;
@@ -153,7 +155,7 @@
         urlsPdf.push(url);
         $('vista-adjuntos').appendChild(el('a', { href: url, target: '_blank', rel: 'noopener', class: 'adjunto', text: '📎 ' + a.nombre + ' (ver PDF)' }));
       });
-      if (plantilla === 'cotizacion') $('vista-adjuntos').appendChild(el('p', { class: 'muted', text: 'El número definitivo de la cotización se asigna al enviar.' }));
+      if (plantilla === 'cotizacion') $('vista-adjuntos').appendChild(el('p', { class: 'muted', text: 'El número definitivo de la cotización se asigna al enviar. El botón del correo abre la página donde el cliente la acepta; en la ficha verás si la abrió.' }));
       vistaOk = true;
       $('btn-enviar').disabled = false;
     } catch (e) {
@@ -273,7 +275,8 @@
     if (!d.sin_principal && (!$('para').checkValidity() || !d.para)) { mensaje('Revisa el correo del cliente.', 'error'); return; }
     if (d.sin_principal && !d.socios.length) { mensaje('Elige al menos un destinatario.', 'error'); return; }
     if (!$('vista-asunto').value.trim()) { mensaje('Escribe el asunto del correo.', 'error'); return; }
-    $('confirmar-texto').textContent = '“' + NOMBRES[plantilla] + '” para ' + etiquetaLead(leadActual) + ' a ' + d.correos.join(', ') + '. Asunto: “' + $('vista-asunto').value.trim() + '”.' + (edicion() ? ' Se envía con los cambios que hiciste.' : '');
+    $('confirmar-texto').textContent = '“' + NOMBRES[plantilla] + '” para ' + etiquetaLead(leadActual) + ' a ' + d.correos.join(', ') + '. Asunto: “' + $('vista-asunto').value.trim() + '”.' + (edicion() ? ' Se envía con los cambios que hiciste.' : '') +
+      (plantilla === 'cotizacion' && reemplaza.length ? ' Reemplaza a la cotización N° ' + reemplaza.join(' y ') + ', que el cliente ya no podrá aceptar.' : '');
     $('dlg-confirmar').returnValue = ''; // Escape no debe repetir la respuesta anterior
     $('dlg-confirmar').showModal();
   });
