@@ -164,7 +164,7 @@ textarea{resize:vertical}
   .top{flex-wrap:wrap;gap:8px 16px}
   .top-nav{order:3;width:100%;margin:0;flex-wrap:wrap;gap:4px}
 }
-@media (max-width:600px){.top{padding:10px 14px}.top-nav a{padding:6px 10px}}
+@media (max-width:600px){.top{padding:10px 14px}.top-nav{gap:2px}.top-nav a{padding:6px;font-size:13px}}
 
 /* Seguimiento: aviso, sugerencia y acciones (Embudo, ficha y Alertas) */
 .sg{font-size:13px;margin-top:8px}
