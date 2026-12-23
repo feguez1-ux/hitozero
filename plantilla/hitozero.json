@@ -1,0 +1,28 @@
+{
+  "proyecto": "Hitozero",
+  "autor_interno": "felipe",
+  "empresa": {
+    "nombre": "Hito Zero", "id": "hitozero", "folio": "HZ",
+    "descripcion": "Consultoría comercial y sistemas a medida con inteligencia artificial", "lema": "Consultoría & Tecnología",
+    "ciudad": "Osorno",
+    "dominio": "hitozero.cl", "direccion_sistema": "www.hitozero.cl",
+    "correo_contacto": "contacto@hitozero.cl", "correo_envio": "web@hitozero.cl", "correo_administrador": "frodriguez@hitozero.cl",
+    "whatsapp": "56921890707", "instagram": "hitozero_ia"
+  },
+  "responsable": { "nombre": "Felipe Rodríguez Fredes", "nombre_firma": "Felipe Rodríguez", "nombre_corto": "Felipe", "cargo": "Consultor Senior", "cierre": "Quedo atento." },
+  "colores": { "oscuro": "#061443", "oscuro2": "#0a2266", "principal": "#0055FF", "principal_fuerte": "#0046d6", "enlace": "#0047d6", "acento": "#00DFF5", "acento_boton": "#00DFF5" },
+  "asistente": { "nombre": "Agus", "trato": "tu" },
+  "reunion": {
+    "oferta": "diagnóstico gratuito", "articulo": "un", "oferta_agenda": "mi diagnóstico gratis", "oferta_sitio": "consultoría gratuita", "articulo_sitio": "una",
+    "nombre": "reunión de diagnóstico", "etapa": "Diagnóstico", "quien_atiende": "uno de nuestros expertos", "minutos": 30, "online": true, "presencial": true,
+    "horario": { "lunes": ["09:00", "17:00"], "martes": ["09:00", "17:00"], "miercoles": ["09:00", "17:00"], "jueves": ["09:00", "17:00"], "viernes": ["09:00", "14:00"] }
+  },
+  "negocio": { "que_hace": "-", "diferencia": "-", "publico": "-", "temas_reunion": ["-"], "servicios": [{ "nombre": "-", "detalle": "-" }], "preguntas": [{ "pregunta": "-", "respuesta": "-" }] },
+  "cotizacion": { "servicio": "-", "detalle": "-", "etapas": ["-"], "condiciones": ["-"], "validez_dias": 15 },
+  "secciones": { "clientes": true, "plantillas": true, "marketing": true, "asistente": true },
+  "portada": { "activa": true },
+  "cuentas": {
+    "supabase_id": "oyrveduzpclurohzqfsp", "supabase_llave_publica": "sb_publishable_oZMUcBuuPNbNmFetXhnsKw_rrSyWz8q",
+    "whatsapp_numero_id": "1555796987617739", "whatsapp_cuenta_id": "1041622648993112", "instagram_id": "17841466701657170"
+  }
+}

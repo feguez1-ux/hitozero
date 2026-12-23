@@ -1,0 +1,77 @@
+{
+  "empresa": {
+    "nombre": "Clínica Ejemplo",
+    "id": "ejemplo",
+    "folio": "EJ",
+    "descripcion": "Odontología general y estética para toda la familia",
+    "lema": "Salud dental",
+    "ciudad": "Valdivia",
+    "razon_social": "Clínica Ejemplo SpA",
+    "rut": "",
+    "domicilio": "",
+    "dominio": "clinica.example",
+    "direccion_sistema": "www.clinica.example",
+    "correo_contacto": "contacto@clinica.example",
+    "correo_envio": "web@clinica.example",
+    "correo_administrador": "gerencia@clinica.example",
+    "whatsapp": "56900000000",
+    "instagram": "clinica.ejemplo"
+  },
+  "responsable": { "nombre": "Camila Soto O'Ryan", "nombre_corto": "Camila", "cargo": "Directora", "rut": "" },
+  "colores": { "oscuro": "#0B3B36", "principal": "#0F766E", "acento": "#F2B84B" },
+  "asistente": {
+    "nombre": "Lía",
+    "trato": "tu",
+    "estilo": "Tranquilizadora: muchas personas llegan con miedo al dentista.",
+    "bienvenida_pide": "tu nombre y qué necesitas",
+    "preguntas_para_calificar": ["Qué molestia o tratamiento le interesa.", "Si es para la persona o para un familiar.", "Si tiene seguro dental."],
+    "reglas": ["Si hay dolor fuerte, sangrado o un golpe, deriva de inmediato."],
+    "no_hacer": ["No diagnosticar ni recomendar medicamentos."],
+    "tope_mensual_usd": 15
+  },
+  "reunion": {
+    "oferta": "evaluación gratuita",
+    "articulo": "una",
+    "nombre": "reunión de evaluación",
+    "etapa": "Evaluación",
+    "quien_atiende": "una de nuestras odontólogas",
+    "minutos": 30,
+    "gratis": true,
+    "online": false,
+    "presencial": true,
+    "lugar": "Av. Demostración 100, Valdivia",
+    "horario": { "lunes": ["09:00", "18:00"], "martes": ["09:00", "18:00"], "miercoles": ["09:00", "18:00"], "jueves": ["09:00", "18:00"], "viernes": ["09:00", "14:00"] }
+  },
+  "negocio": {
+    "que_hace": "Clínica Ejemplo cuida la salud dental de toda la familia, con tratamientos explicados paso a paso.",
+    "diferencia": "Antes de empezar, cada paciente recibe un plan claro con sus alternativas.",
+    "publico": "Familias y adultos de Valdivia y alrededores.",
+    "temas_reunion": ["El estado general de tus dientes y encías.", "Las alternativas de tratamiento.", "Los pasos a seguir."],
+    "servicios": [
+      { "nombre": "Odontología general", "detalle": "Limpiezas, tapaduras y controles." },
+      { "nombre": "Ortodoncia", "detalle": "Frenillos y alineadores." },
+      { "nombre": "Estética", "detalle": "Blanqueamiento y carillas." }
+    ],
+    "preguntas": [
+      { "pregunta": "¿La evaluación tiene costo?", "respuesta": "No, la primera evaluación es gratuita." },
+      { "pregunta": "¿Atienden niños?", "respuesta": "Sí, desde los 4 años." }
+    ]
+  },
+  "cotizacion": {
+    "servicio": "Plan de tratamiento dental según la evaluación realizada.",
+    "detalle": "Plan de tratamiento",
+    "etapas": ["Evaluación y plan de tratamiento.", "Tratamiento.", "Control final."],
+    "condiciones": ["Valores en pesos chilenos.", "Forma de pago: según lo acordado con la clínica."],
+    "validez_dias": 30
+  },
+  "acuerdo_confidencialidad": { "activo": false, "objeto": "" },
+  "secciones": { "clientes": true, "plantillas": true, "marketing": false, "asistente": true },
+  "portada": { "activa": true, "sitio_actual": "" },
+  "cuentas": {
+    "supabase_id": "pendiente",
+    "supabase_llave_publica": "pendiente",
+    "whatsapp_numero_id": "pendiente",
+    "whatsapp_cuenta_id": "pendiente",
+    "instagram_id": "pendiente"
+  }
+}

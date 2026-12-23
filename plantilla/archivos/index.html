@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>⟦nombre⟧ | ⟦descripcion⟧</title>
+  <meta name="description" content="⟦descripcion⟧. Agenda ⟦oferta_sitio_un⟧.">
+  <meta name="theme-color" content="#⟦oscuro⟧">
+  <link rel="canonical" href="⟦url_base⟧/">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="⟦nombre⟧">
+  <meta property="og:title" content="⟦nombre⟧">
+  <meta property="og:description" content="⟦descripcion⟧">
+  <meta property="og:url" content="⟦url_base⟧/">
+  <meta property="og:locale" content="es_CL">
+  <meta property="og:image" content="⟦url_base⟧/assets/og-image.png">
+  <script>document.documentElement.className+=" js"</script>
+  <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="#inicio" aria-label="⟦nombre⟧, ir al inicio"><img src="assets/logo-⟦id⟧.png" alt="⟦nombre⟧" width="640" height="131"></a>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Abrir menú"><span></span><span></span><span></span></button>
+      <nav id="menu" aria-label="Principal">
+        <a href="#servicios">Servicios</a>
+        <a href="#nosotros">Nosotros</a>
+        <a href="#preguntas">Preguntas</a>
+        <a href="#contacto">Contacto</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <section id="inicio" class="hero">
+      <div class="wrap">
+        <div class="hero-copy">
+          <p class="eyebrow">⟦lema⟧ · ⟦ciudad⟧</p>
+          <h1>⟦descripcion⟧</h1>
+⟦!html_gratis⟧          <p class="lead">⟦!html_que_hace⟧</p>
+          <div class="cta">
+            <a class="btn" href="#contacto">Agenda ⟦oferta_sitio_un⟧</a>
+            <a class="btn btn-ghost" href="#servicios">Ver servicios</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="servicios" class="section">
+      <div class="wrap">
+        <p class="eyebrow">Servicios</p>
+        <h2>Qué hacemos</h2>
+        <div class="grid grid-3">
+⟦!html_servicios⟧
+        </div>
+      </div>
+    </section>
+
+    <section id="nosotros" class="section alt">
+      <div class="wrap">
+        <p class="eyebrow">Nosotros</p>
+        <h2>Por qué ⟦nombre⟧</h2>
+        <p class="section-lead">⟦!html_diferencia⟧</p>
+      </div>
+    </section>
+
+    <section id="preguntas" class="section">
+      <div class="wrap">
+        <p class="eyebrow">Preguntas frecuentes</p>
+        <h2>Resolvemos tus dudas</h2>
+        <div class="faq">
+⟦!html_preguntas⟧
+        </div>
+      </div>
+    </section>
+
+    <section id="contacto" class="section alt contact">
+      <div class="wrap"><div class="contact-panel contact-grid">
+        <div>
+          <p class="eyebrow">Contacto</p>
+          <h2>Agenda ⟦oferta_sitio_un⟧</h2>
+          <p>Conversemos sobre:</p>
+          <ul>
+⟦!html_temas⟧
+          </ul>
+          <p class="mail-soon">Escríbenos: <a href="mailto:⟦correo_contacto⟧">⟦correo_contacto⟧</a></p>
+⟦!html_instagram⟧        </div>
+        <form id="form-contacto" action="#contacto" method="post">
+          <div class="hp" aria-hidden="true"><label for="sitio">No completar</label><input id="sitio" name="sitio" type="text" tabindex="-1" autocomplete="off"></div>
+          <label for="nombre">Nombre</label>
+          <input id="nombre" name="Nombre" type="text" autocomplete="name" required>
+          <label for="empresa">Empresa <span class="opcional">(opcional)</span></label>
+          <input id="empresa" name="Empresa" type="text" autocomplete="organization">
+          <label for="correo">Correo</label>
+          <input id="correo" name="Correo" type="email" autocomplete="email" required>
+          <label for="telefono">Teléfono <span class="opcional">(opcional)</span></label>
+          <input id="telefono" name="Telefono" type="tel" autocomplete="tel" inputmode="tel" placeholder="+56 9 1234 5678">
+          <label for="mensaje">Mensaje</label>
+          <textarea id="mensaje" name="Mensaje" rows="4" required></textarea>
+          <label class="check"><input id="acepto" name="Acepto" type="checkbox" required> <span>Acepto la <a href="privacidad.html">política de privacidad</a></span></label>
+          <button class="btn" type="submit">Enviar mensaje</button>
+          <p class="note" id="form-status" role="status">Déjanos tus datos y te contactamos.</p>
+        </form>
+      </div></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>© <span id="year"></span> ⟦nombre⟧ · ⟦lema⟧</span>
+      <span class="foot-links"><a href="mailto:⟦correo_contacto⟧">⟦correo_contacto⟧</a> · <a href="privacidad.html">Política de privacidad</a><span id="social"></span></span>
+    </div>
+  </footer>
+  <script src="script.js?v=1"></script>
+</body>
+</html>
