@@ -177,3 +177,8 @@ textarea{resize:vertical}
 .sg .sg-que{flex:1 1 120px;width:auto;min-width:0;max-width:min(100%,220px);margin:0;font-size:12.5px;padding:4px 6px}
 .sg .msg:empty,#seguimiento-msg:empty,#embudo-msg:empty{display:none}
 .sg-quieto{margin-top:6px}
+#card-whatsapp .burbuja-previa{align-self:stretch;max-width:none}
+#card-whatsapp a.sg-accion{color:var(--blue);font-weight:600;text-decoration:underline}
+#responder-msg:empty,#plantilla-alternativas:empty{display:none}
+#card-whatsapp{scroll-margin-top:72px}
+@media (max-width:1200px){#card-whatsapp{scroll-margin-top:150px}}

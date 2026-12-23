@@ -7,7 +7,7 @@ window.crearSeguimiento = function (db, el) {
   var TZ = 'America/Santiago';
   var PLANTILLAS = { reunion: 'Preparar correo', seguimiento: 'Preparar correo', cotizacion: 'Preparar cotización' };
   var QUE_PASO = [
-    ['no_contesto', 'Llamé, no contestó'], ['escribi', 'Le escribí por WhatsApp'], ['respondio', 'Respondió'],
+    ['no_contesto', 'Llamé, no contestó'], ['respondio', 'Respondió'],
     ['posponer:1', 'Recordar en 1 día'], ['posponer:3', 'Recordar en 3 días'], ['posponer:7', 'Recordar en 1 semana']
   ];
   var fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
@@ -40,9 +40,10 @@ window.crearSeguimiento = function (db, el) {
 
   function enlace(s) {
     var n = numero(s.telefono);
-    if (s.accion === 'responder') return el('a', { class: 'sg-accion', href: '/panel/#/lead/' + s.lead_id, text: 'Responder' });
+    if (s.accion === 'responder') return el('a', { class: 'sg-accion', href: '/panel/#/lead/' + s.lead_id + '/whatsapp', text: 'Responder' });
     if (s.accion === 'llamar') return n ? el('a', { class: 'sg-accion', href: 'tel:+' + n, text: 'Llamar', title: s.telefono }) : null;
-    if (s.accion === 'whatsapp') return n ? el('a', { class: 'sg-accion', href: 'https://wa.me/' + n, target: '_blank', rel: 'noopener', text: 'Abrir WhatsApp' }) : null;
+    // A su ficha, para que salga del número de la empresa. Un enlace wa.me usaría el WhatsApp del equipo.
+    if (s.accion === 'whatsapp') return el('a', { class: 'sg-accion', href: '/panel/#/lead/' + s.lead_id + '/whatsapp', text: 'Escribir por WhatsApp' });
     if (PLANTILLAS[s.accion]) return el('a', { class: 'sg-accion', href: '/panel/documentos.html?lead=' + s.lead_id + '&plantilla=' + s.accion, text: PLANTILLAS[s.accion] });
     return null;
   }

@@ -38,15 +38,6 @@ function escapar(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// Link wa.me a partir del teléfono. Números chilenos de 9 dígitos reciben el prefijo 56.
-function linkWhatsapp(telefono) {
-  let d = String(telefono || '').replace(/\D/g, '');
-  if (!d) return '';
-  if (d.length === 9 && d[0] === '9') d = '56' + d;
-  if (d.length < 10) return '';
-  return 'https://wa.me/' + d;
-}
-
 function encabezadosSupabase(key) {
   const h = { apikey: key, 'Content-Type': 'application/json' };
   // Las llaves antiguas (JWT) también van como Bearer; las nuevas sb_secret_ solo en apikey.
@@ -109,7 +100,8 @@ async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm },
 
   const panel = (process.env.PANEL_URL || 'https://hitozero.cl/panel/').replace(/\/?$/, '/');
   const linkLead = leadId ? panel + '#/lead/' + leadId : panel;
-  const wa = linkWhatsapp(telefono);
+  // A la sección WhatsApp de su ficha, para escribirle desde el número de la empresa (nunca wa.me, que usa el del equipo).
+  const wa = leadId && telefono ? linkLead + '/whatsapp' : '';
 
   const texto =
     'Nueva solicitud de consultoría gratuita desde hitozero.cl\n\n' +
@@ -121,7 +113,7 @@ async function enviarCorreo({ nombre, empresa, correo, telefono, mensaje, utm },
     'Campaña: ' + campana + '\n\n' +
     'Mensaje:\n' + mensaje + '\n\n' +
     'Ver en el panel: ' + linkLead + '\n' +
-    (wa ? 'WhatsApp: ' + wa + '\n' : '') +
+    (wa ? 'Escribirle desde el número de Hito Zero: ' + wa + '\n' : '') +
     (leadId ? '' : '\nOJO: este lead no quedó guardado en el panel. Regístralo a mano.\n');
 
   const html =

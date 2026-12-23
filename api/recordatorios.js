@@ -16,10 +16,10 @@
 
 const { conectar, pedir, q } = require('./_lib/db');
 const { enviarTexto, enviarPlantilla } = require('./_lib/whatsapp');
+const { primerNombre, waIdDe, ventanaAbierta } = require('./_lib/cliente');
 const cal = require('./_lib/calendario');
 
 const MIN = 60000;
-const VENTANA_LIBRE_MS = 23.5 * 60 * MIN; // margen bajo las 24 h de Meta
 const ANTICIPACION_24H = 24 * 60 * MIN;
 const MINIMO_24H = 3 * 60 * MIN;          // si faltan menos de 3 h, ya no se manda el de 24 h
 const ANTICIPACION_15M = 16 * MIN;        // el cron corre cada 5 min: se envía entre 16 y 0 min antes
@@ -32,28 +32,9 @@ async function autorizado(req, db) {
   return (await pedir(db, 'rpc/cron_secreto_valido', { method: 'POST', body: JSON.stringify({ p_secreto: secreto }) })) === true;
 }
 
-function primerNombre(lead) {
-  return (String(lead.nombre || '').trim().split(/\s+/)[0] || 'hola').slice(0, 40);
-}
-
 function detalleReunion(r) {
   if (r.tipo === 'presencial') return 'Presencial en ' + (r.lugar || 'Osorno');
   return 'Google Meet: ' + (r.meet_url || 'el link está en la invitación del calendario');
-}
-
-// Número de WhatsApp del lead: el último que nos escribió, o su teléfono.
-async function waIdDe(db, lead) {
-  const m = await pedir(db, 'whatsapp_mensajes?select=wa_id&lead_id=eq.' + q(lead.id) + '&order=created_at.desc&limit=1');
-  if (m && m[0]) return m[0].wa_id;
-  let d = String(lead.telefono || '').replace(/\D/g, '');
-  if (d.length === 9 && d[0] === '9') d = '56' + d;
-  return d.length >= 11 ? d : null;
-}
-
-async function ventanaAbierta(db, leadId) {
-  const f = await pedir(db, 'whatsapp_conversacion?select=created_at&autor=eq.cliente&lead_id=eq.' + q(leadId) +
-    '&order=created_at.desc&limit=1');
-  return !!(f && f[0] && Date.now() - new Date(f[0].created_at).getTime() < VENTANA_LIBRE_MS);
 }
 
 function textos(tipo, lead, r) {

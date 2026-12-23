@@ -32,6 +32,7 @@ const crypto = require('crypto');
 const { waitUntil } = require('@vercel/functions');
 const agente = require('./_lib/agente');
 const { avisar } = require('./_lib/correo');
+const { explicarError, NO_ENTREGADO } = require('./_lib/whatsapp');
 
 const ESPERA_AGRUPAR_MS = 5000; // si el cliente manda varios mensajes seguidos, se responden juntos
 
@@ -212,7 +213,6 @@ async function enviarAviso({ leadId, nombre, telefono, texto, nuevo }) {
   const from = process.env.CONTACT_FROM || 'Hito Zero <web@hitozero.cl>';
   const panel = (process.env.PANEL_URL || 'https://hitozero.cl/panel/').replace(/\/?$/, '/');
   const linkLead = panel + '#/lead/' + leadId;
-  const wa = 'https://wa.me/' + telefono.replace(/\D/g, '');
   const titulo = nuevo ? 'Nuevo lead por WhatsApp' : 'Mensaje de WhatsApp de un lead existente';
 
   const textoCorreo =
@@ -220,15 +220,14 @@ async function enviarAviso({ leadId, nombre, telefono, texto, nuevo }) {
     'Nombre: ' + nombre + '\n' +
     'Teléfono: ' + telefono + '\n\n' +
     'Mensaje:\n' + texto + '\n\n' +
-    'Ver en el panel: ' + linkLead + '\n';
+    'Responder desde el panel (sale del número de Hito Zero): ' + linkLead + '/whatsapp\n';
   const html =
     '<div style="font-family:Arial,sans-serif;font-size:15px;color:#061443">' +
     '<h2 style="margin:0 0 12px">' + titulo + '</h2>' +
     '<p><b>Nombre:</b> ' + escapar(nombre) + '<br><b>Teléfono:</b> ' + escapar(telefono) + '</p>' +
     '<p><b>Mensaje:</b><br>' + escapar(texto).replace(/\n/g, '<br>') + '</p>' +
-    '<p style="margin:18px 0"><a href="' + escapar(linkLead) + '" style="background:#061443;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Ver en el panel</a></p>' +
-    '<p style="color:#6b7a99;font-size:12px">Para responder, usa el número de Hito Zero (no tu WhatsApp personal). ' +
-    'Contacto directo: <a href="' + escapar(wa) + '">' + escapar(telefono) + '</a></p></div>';
+    '<p style="margin:18px 0"><a href="' + escapar(linkLead) + '/whatsapp" style="background:#061443;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Responder desde el panel</a></p>' +
+    '<p style="color:#6b7a99;font-size:12px">Desde el panel la respuesta sale del número de Hito Zero, no de tu WhatsApp personal.</p></div>';
 
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -299,6 +298,40 @@ async function despuesDeGuardar(db, datos, reciente) {
       console.error('Error en bienvenida de WhatsApp', err);
     }
   }
+}
+
+// Un mensaje nuestro no llegó: se marca en la conversación, el lead vuelve a quedar pendiente y se avisa por correo.
+// Al pasar a autor "sistema" deja de contar como contacto en seguimiento_leads().
+async function registrarNoEntregado(db, s) {
+  const buscar = async () => {
+    const r = await rest(db, 'whatsapp_conversacion?select=id,lead_id,autor,texto,leads(nombre,telefono,estado)&wamid=eq.' + encodeURIComponent(s.id));
+    if (!r.ok) throw new Error('whatsapp_conversacion ' + r.status + ' ' + (await r.text()));
+    return (await r.json())[0];
+  };
+  let m = await buscar();
+  if (!m) { // el aviso puede llegar antes de que se guarde el mensaje
+    await new Promise((ok) => setTimeout(ok, ESPERA_AGRUPAR_MS));
+    m = await buscar();
+  }
+  if (!m || m.texto.startsWith(NO_ENTREGADO)) return; // no es nuestro, o Meta repitió el aviso
+  const e = (s.errors && s.errors[0]) || {};
+  const motivo = explicarError(e.code || 'desconocido', e.title);
+  const cambiar = async (ruta, cambios) => {
+    const r = await rest(db, ruta, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(cambios) });
+    if (!r.ok) throw new Error(ruta.split('?')[0] + ' ' + r.status + ' ' + (await r.text()));
+  };
+  await cambiar('whatsapp_conversacion?id=eq.' + m.id, { autor: 'sistema', texto: (NO_ENTREGADO + ': ' + motivo + '.\n\n' + m.texto).slice(0, 5000) });
+  await registrarActividad(db, m.lead_id, NO_ENTREGADO + ' el WhatsApp: ' + motivo + '.');
+  if (m.autor === 'felipe' && m.leads.estado !== 'ganado' && m.leads.estado !== 'perdido') {
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+    await cambiar('leads?id=eq.' + m.lead_id, { fecha_proxima_accion: hoy });
+  }
+  await avisar({
+    asunto: 'WhatsApp no entregado: ' + m.leads.nombre,
+    titulo: 'Un mensaje de WhatsApp no llegó al cliente',
+    filas: [['Cliente', m.leads.nombre], ['Teléfono', m.leads.telefono || '—'], ['Motivo', motivo], ['Qué hacer', 'Llámalo o escríbele un correo desde su ficha.']],
+    leadId: m.lead_id,
+  });
 }
 
 async function enlazarMensaje(db, wamid, leadId) {
@@ -394,7 +427,10 @@ module.exports = async function handler(req, res) {
       for (const c of v.contacts || []) {
         if (c.wa_id) nombres[String(c.wa_id).replace(/\D/g, '')] = (c.profile && c.profile.name) || '';
       }
-      // v.statuses (entregado, leído) se ignoran por ahora.
+      // De los estados solo interesa "failed": Meta aceptó el mensaje pero no lo entregó.
+      for (const s of v.statuses || []) {
+        if (s.status === 'failed' && s.id) waitUntil(registrarNoEntregado(db, s).catch((err) => console.error('Mensaje no entregado', err)));
+      }
       for (const m of v.messages || []) {
         try {
           await procesarMensaje(db, m, nombres);

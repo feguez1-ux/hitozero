@@ -9,7 +9,7 @@
 const sdk = require('@anthropic-ai/sdk');
 const Anthropic = sdk.default || sdk;
 const { pedir, q } = require('./db');
-const { enviarTexto } = require('./whatsapp');
+const { enviarTexto, NO_ENTREGADO } = require('./whatsapp');
 const { avisar } = require('./correo');
 const cal = require('./calendario');
 const INSTRUCCIONES = require('./conocimiento');
@@ -154,6 +154,7 @@ async function actualizarLead(db, leadId, cambios) {
 function armarMensajes(filas) {
   const mensajes = [];
   for (const f of filas) {
+    if (f.autor === 'sistema' && f.texto.startsWith(NO_ENTREGADO)) continue; // el cliente nunca lo recibió
     const rol = f.autor === 'cliente' ? 'user' : 'assistant';
     let texto = f.texto;
     if (f.autor === 'felipe') texto = '[Experto del equipo] ' + texto;

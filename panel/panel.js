@@ -175,8 +175,15 @@
   // ---------- Rutas ----------
   function enrutar() {
     if (!usuario) return;
-    var m = location.hash.match(/^#\/lead\/([0-9a-f-]{36})$/i);
-    if (m) { mostrar('ficha'); cargarFicha(m[1]); }
+    var m = location.hash.match(/^#\/lead\/([0-9a-f-]{36})(\/whatsapp)?$/i);
+    if (m && m[2]) {
+      // Abre la ficha en su WhatsApp. La dirección vuelve a la de la ficha para que el enlace sirva otra vez.
+      history.replaceState(null, '', '#/lead/' + m[1]);
+      var abierta = leadActual && leadActual.id === m[1] && !$('vista-ficha').hidden;
+      if (!abierta) mostrar('ficha');
+      (abierta ? Promise.resolve() : cargarFicha(m[1])).then(function () { $('card-whatsapp').scrollIntoView({ block: 'start' }); });
+    }
+    else if (m) { mostrar('ficha'); cargarFicha(m[1]); }
     else if (location.hash === '#/nuevo') { mostrar('ficha'); prepararNuevo(); }
     else if (location.hash === '#/embudo') { mostrar('embudo'); cargarEmbudo(); }
     else if (location.hash === '#/asistente') { mostrar('asistente'); cargarAsistente(); }
@@ -401,8 +408,9 @@
     pintarLead();
     cargarHistorial();
     cargarReuniones();
-    cargarWhatsapp();
-    cargarSeguimientoFicha();
+    plantillaLead = null;
+    $('form-plantilla').hidden = true;
+    return Promise.all([cargarWhatsapp(), cargarSeguimientoFicha()]);
   }
 
   function pintarLead() {
@@ -479,6 +487,8 @@
     mensaje('lead-msg', 'Cambios guardados.', 'ok');
     if (cambioEstado) cargarHistorial();
     cargarSeguimientoFicha();
+    plantillaLead = null; // pudo cambiar el teléfono, el nombre o la etapa
+    cargarWhatsapp();
   });
 
   async function cargarHistorial() {
@@ -759,14 +769,103 @@
     var abierta = ultimoCliente && (Date.now() - new Date(ultimoCliente.created_at).getTime() < 24 * 3600 * 1000);
     $('form-responder').hidden = !abierta;
     pintarAgente(abierta, !!ultimoCliente);
+    $('form-plantilla').hidden = !!abierta;
+    if (!abierta) await cargarPlantilla();
   }
+
+  // Sin mensajes del cliente en 24 h, Meta solo permite el mensaje de seguimiento aprobado.
+  // Si no se puede enviar, se explica por qué y se ofrece llamar o enviar un correo.
+  var plantillaLead = null, plantillaTexto = '';
+  async function cargarPlantilla() {
+    var lead = leadActual;
+    if (plantillaLead === lead.id) return; // ya consultada en esta ficha
+    plantillaLead = lead.id;
+    $('plantilla-envio').hidden = true;
+    $('plantilla-info').textContent = 'Revisando si se le puede escribir…';
+    var alt = $('plantilla-alternativas');
+    alt.textContent = '';
+    if (lead.telefono) alt.appendChild(el('a', { class: 'sg-accion', href: 'tel:' + lead.telefono.replace(/[^+\d]/g, ''), text: 'Llamar' }));
+    if (lead.correo) alt.appendChild(el('a', { class: 'sg-accion', href: '/panel/documentos.html?lead=' + lead.id + '&plantilla=seguimiento', text: 'Preparar correo' }));
+    var p, falla;
+    try { p = await llamarResponder({ accion: 'consultar', lead_id: lead.id }); } catch (err) { falla = err.message; }
+    if (!leadActual || leadActual.id !== lead.id) return;
+    var puede = p && p.numero && (p.estado === 'APPROVED' || p.estado === 'DESCONOCIDO');
+    var info;
+    if (falla) { info = 'No se pudo revisar si se le puede escribir por WhatsApp: ' + falla; plantillaLead = null; }
+    else if (!p.numero) info = 'Falta su teléfono o está incompleto. Corrígelo en la ficha para escribirle por WhatsApp.';
+    else if (p.estado === 'APPROVED') info = 'Puedes enviarle este mensaje, aprobado por Meta. Cuando responda, podrás escribirle libremente.';
+    else if (p.estado === 'DESCONOCIDO') info = 'No pudimos confirmar si Meta ya aprobó este mensaje. Puedes intentar el envío: si no sale, te avisamos aquí.';
+    else if (p.estado === 'PENDING' || p.estado === 'NO_EXISTE') info = 'Todavía no se le puede escribir por WhatsApp: Meta debe aprobar antes el mensaje de seguimiento. Mientras tanto:';
+    else info = 'Meta no permite enviar el mensaje de seguimiento por ahora (estado: ' + p.estado + '). Mientras tanto:';
+    $('plantilla-info').textContent = info;
+    $('plantilla-envio').hidden = !puede;
+    if (puede) {
+      plantillaTexto = p.texto;
+      $('form-plantilla').tema.value = p.tema;
+      pintarPrevia();
+    }
+  }
+  function pintarPrevia() {
+    $('plantilla-previa').textContent = plantillaTexto.split('{{2}}').join($('form-plantilla').tema.value.trim().replace(/[.\s]+$/, '') || '…');
+  }
+  $('form-plantilla').tema.addEventListener('input', pintarPrevia);
+
+  async function llamarResponder(cuerpo) {
+    var s = await db.auth.getSession();
+    var token = s.data.session && s.data.session.access_token;
+    var resp = await fetch('/api/responder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(cuerpo)
+    });
+    var datos = await resp.json().catch(function () { return {}; });
+    if (!resp.ok || !datos.ok) throw new Error(datos.error || ('Error ' + resp.status));
+    return datos;
+  }
+
+  // Envía y actualiza la ficha sin tocar lo que Felipe tenga a medio escribir en ella.
+  async function enviarWhatsapp(boton, cuerpo, alEnviar) {
+    var lead = leadActual;
+    boton.disabled = true;
+    mensaje('responder-msg', 'Enviando…');
+    try {
+      var d = await llamarResponder(Object.assign({ lead_id: lead.id }, cuerpo));
+      window.dispatchEvent(new Event('hz-alertas-cambio'));
+      if (!leadActual || leadActual.id !== lead.id) return;
+      lead = leadActual;
+      if (d.proxima) {
+        lead.fecha_proxima_accion = d.proxima;
+        $('form-lead').fecha_proxima_accion.value = d.proxima;
+      }
+      alEnviar(lead);
+      mensaje('responder-msg', 'Enviado desde el número de Hito Zero.' + (d.aviso ? ' ' + d.aviso : ''), 'ok');
+      cargarWhatsapp();
+      cargarHistorial();
+      cargarSeguimientoFicha();
+    } catch (err) {
+      if (leadActual && leadActual.id === lead.id) mensaje('responder-msg', 'No se pudo enviar: ' + err.message, 'error');
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
+  $('form-plantilla').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, tema = f.tema.value.trim();
+    if (!leadActual || $('plantilla-envio').hidden) return;
+    if (!tema) { mensaje('responder-msg', 'Escribe sobre qué le escribes.', 'error'); return; }
+    enviarWhatsapp(f.querySelector('button'), { accion: 'plantilla', tema: tema }, function () {
+      $('plantilla-envio').hidden = true;
+      $('plantilla-info').textContent = 'Mensaje enviado. Cuando responda, podrás escribirle libremente.';
+    });
+  });
 
   function pintarAgente(abierta, hayMensajes) {
     var activo = leadActual.agente_activo !== false;
     $('btn-agente').textContent = activo ? 'Pausar asistente' : 'Reactivar asistente';
     var t = activo ? 'La asistente IA responde a este cliente.' : 'Asistente pausada en este cliente' +
       (leadActual.agente_motivo ? ': ' + leadActual.agente_motivo : '') + '. Respondes tú.';
-    if (hayMensajes && !abierta) t += ' Pasaron más de 24 h desde su último mensaje: WhatsApp no permite responder con texto libre hasta que vuelva a escribir.';
+    if (hayMensajes && !abierta) t += ' Pasaron más de 24 h desde su último mensaje: hasta que vuelva a escribir, WhatsApp solo permite el mensaje de seguimiento.';
     $('agente-estado').textContent = t;
   }
 
@@ -782,33 +881,15 @@
     cargarWhatsapp();
   });
 
-  $('form-responder').addEventListener('submit', async function (e) {
+  $('form-responder').addEventListener('submit', function (e) {
     e.preventDefault();
     if (!leadActual) return;
-    var f = e.target, texto = f.texto.value.trim();
+    var f = e.target, texto = f.texto.value.trim(), pausar = f.pausar.checked;
     if (!texto) { mensaje('responder-msg', 'Escribe el mensaje.', 'error'); return; }
-    var boton = f.querySelector('button');
-    boton.disabled = true;
-    mensaje('responder-msg', 'Enviando…');
-    try {
-      var s = await db.auth.getSession();
-      var token = s.data.session && s.data.session.access_token;
-      var resp = await fetch('/api/responder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ lead_id: leadActual.id, texto: texto, pausar: f.pausar.checked })
-      });
-      var datos = await resp.json().catch(function () { return {}; });
-      if (!resp.ok || !datos.ok) throw new Error(datos.error || ('Error ' + resp.status));
+    enviarWhatsapp(f.querySelector('button'), { texto: texto, pausar: pausar }, function (lead) {
       f.texto.value = '';
-      mensaje('responder-msg', 'Enviado.', 'ok');
-      if (f.pausar.checked) leadActual.agente_activo = false, leadActual.agente_motivo = 'Felipe respondió personalmente';
-      cargarWhatsapp();
-    } catch (err) {
-      mensaje('responder-msg', 'No se pudo enviar: ' + err.message, 'error');
-    } finally {
-      boton.disabled = false;
-    }
+      if (pausar) { lead.agente_activo = false; lead.agente_motivo = 'Felipe respondió personalmente'; }
+    });
   });
 
   // La conversación se actualiza sola mientras la ficha está abierta.
