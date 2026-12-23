@@ -127,7 +127,6 @@ textarea{resize:vertical}
 
 @media (max-width:1000px){
   .filtros-embudo{grid-template-columns:1fr 1fr}
-  .top-nav{margin-left:8px}
   .filtros{grid-template-columns:1fr 1fr}
   .filtros label:first-child{grid-column:span 2}
   .ficha{grid-template-columns:1fr}
@@ -161,8 +160,20 @@ textarea{resize:vertical}
 .btn.btn-rojo{background:var(--danger)}
 
 /* Menú en pantallas angostas: pasa a su propia fila y muestra todas las secciones. */
-@media (max-width:1100px){
+@media (max-width:1200px){
   .top{flex-wrap:wrap;gap:8px 16px}
   .top-nav{order:3;width:100%;margin:0;flex-wrap:wrap;gap:4px}
 }
 @media (max-width:600px){.top{padding:10px 14px}.top-nav a{padding:6px 10px}}
+
+/* Seguimiento: aviso, sugerencia y acciones (Embudo, ficha y Alertas) */
+.sg{font-size:13px;margin-top:8px}
+.sg-pendiente{background:#fff8ec;border:1px solid #f3c98b;border-radius:8px;padding:8px 10px}
+.sg-situacion{font-weight:600;color:var(--ink)}
+.sg-pendiente .sg-situacion{color:#8a4b00}
+.sg-sugerencia{margin-top:2px}
+.sg-acciones{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.sg .sg-accion,.tarjeta .sg-accion{color:var(--blue);font-weight:600;text-decoration:underline;padding:4px 6px 4px 0}
+.sg .sg-que{flex:1 1 120px;width:auto;min-width:0;max-width:min(100%,220px);margin:0;font-size:12.5px;padding:4px 6px}
+.sg .msg:empty,#seguimiento-msg:empty,#embudo-msg:empty{display:none}
+.sg-quieto{margin-top:6px}

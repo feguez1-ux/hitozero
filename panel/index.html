@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=9">
+  <link rel="stylesheet" href="/panel/panel.css?v=10">
 </head>
 <body>
   <!-- Ingreso -->
@@ -34,6 +34,7 @@
       <a href="#/" class="top-brand"><img src="/assets/logo-hitozero.png" alt="Hito Zero"><span>Leads</span></a>
       <nav class="top-nav" aria-label="Secciones">
         <a href="/panel/resumen.html">Resumen</a>
+        <a href="/panel/alertas.html">Alertas</a>
         <a href="#/" id="nav-lista">Listado</a>
         <a href="#/embudo" id="nav-embudo">Embudo</a>
         <a href="/panel/documentos.html">Plantillas</a>
@@ -72,6 +73,7 @@
         <label class="check"><input type="checkbox" name="cerrados"> Mostrar ganados y perdidos de más de 90 días</label>
       </form>
       <div class="barra"><p class="resumen" id="resumen-embudo" role="status"></p><a href="#/nuevo" class="btn btn-sm">+ Nuevo lead</a></div>
+      <p class="msg" id="embudo-msg" role="status"></p>
       <div class="kanban" id="kanban"></div>
     </main>
 
@@ -214,6 +216,12 @@
         </section>
 
         <aside class="lateral" id="ficha-lateral">
+          <section class="card" id="ficha-seguimiento" hidden>
+            <h2>Seguimiento</h2>
+            <div id="seguimiento-cuerpo"></div>
+          </section>
+          <p class="msg" id="seguimiento-msg" role="status"></p>
+
           <section class="card" id="card-whatsapp">
             <div class="card-head">
               <h2>WhatsApp</h2>
@@ -270,6 +278,8 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/panel.js?v=8"></script>
+  <script src="/panel/seguimiento.js?v=1"></script>
+  <script src="/panel/panel.js?v=9"></script>
+  <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

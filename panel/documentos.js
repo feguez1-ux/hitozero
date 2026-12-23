@@ -1,7 +1,7 @@
 // Sección "Plantillas" del panel (hitozero.cl/panel/documentos.html).
 // Elige cliente y plantilla, revisa la vista previa (generada por /api/documento con
 // el mismo formato que se envía), cambia el asunto o el texto si hace falta, elige quién lo recibe (contacto principal y socios) y envía.
-// Acepta ?lead=<id> para abrir con un cliente ya elegido.
+// Acepta ?lead=<id> y ?plantilla=<id> para abrir con un cliente y una plantilla ya elegidos.
 (function () {
   'use strict';
 
@@ -329,6 +329,9 @@
     var r = await db.from('leads').select('id,nombre,empresa,correo,contactos_adicionales,estado,updated_at').order('updated_at', { ascending: false });
     leads = r.data || [];
     var inicial = new URLSearchParams(location.search).get('lead');
+    // Con ?plantilla=<id> (desde el seguimiento del embudo) se abre ya elegida.
+    var opcion = $('plantillas').querySelector('input[value="' + CSS.escape(new URLSearchParams(location.search).get('plantilla') || '') + '"]');
+    if (opcion) { opcion.checked = true; plantilla = opcion.value; }
     if (inicial) elegirLead(inicial);
     pintarLeads();
     cargarHistorial();
