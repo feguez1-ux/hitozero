@@ -6,7 +6,7 @@
   var parametros = new URLSearchParams(location.search);
   var token = parametros.get('c') || '', soloVista = parametros.get('vista') === '1';
   var actual = null;
-  var fmt = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'long', timeStyle: 'short' });
+  var fmt = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'long', timeStyle: 'short', hourCycle: 'h23' });
 
   async function api(datos) {
     var r = await fetch('/api/cotizacion', {
@@ -76,6 +76,7 @@
   }
 
   function alEnviar(form, armar, listo) {
+    form.addEventListener('input', function () { form.querySelector('.msg').textContent = ''; });
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       if (soloVista) return;
