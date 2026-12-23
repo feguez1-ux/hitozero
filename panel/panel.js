@@ -409,7 +409,7 @@
     $('ficha-titulo').textContent = 'Cargando…';
     $('ficha-sub').textContent = '';
     $('ficha-estado').textContent = '';
-    ['lead-msg', 'seguimiento-msg', 'actividad-msg', 'responder-msg'].forEach(function (m) { mensaje(m, ''); });
+    ['lead-msg', 'seguimiento-msg', 'actividad-msg', 'responder-msg', 'cotizacion-msg'].forEach(function (m) { mensaje(m, ''); });
     $('chat').textContent = '';
     var r = await db.from('leads').select('*').eq('id', id).maybeSingle();
     if (r.error || !r.data) {
@@ -420,6 +420,7 @@
     pintarLead();
     cargarHistorial();
     var reunionesListas = reuniones.cargar(leadActual);
+    cargarCotizaciones();
     plantillaLead = null;
     $('form-plantilla').hidden = true;
     return Promise.all([cargarWhatsapp(), cargarSeguimientoFicha(), reunionesListas]);
@@ -579,6 +580,70 @@
       cargarFicha(id).then(function () { mensaje('seguimiento-msg', texto, 'ok'); });
     }));
     caja.hidden = false;
+  }
+
+  // ---------- Cotizaciones enviadas (el cliente las ve y acepta en /cotizacion/) ----------
+  var ESTADOS_COTIZACION = {
+    vigente: ['Vigente', 'e-contactado'], aceptada: ['Aceptada', 'e-ganado'], vencida: ['Vencida', 'e-diagnostico'],
+    reemplazada: ['Reemplazada', 'e-perdido'], anulada: ['Anulada', 'e-perdido']
+  };
+  async function cargarCotizaciones() {
+    var id = leadActual.id;
+    $('card-cotizaciones').hidden = true;
+    var r = await db.from('cotizaciones_estado')
+      .select('id,created_at,numero,monto,vence,token,estado,aperturas,primera_apertura,ultima_apertura,aceptada_at,aceptada_por')
+      .eq('lead_id', id).order('correlativo', { ascending: false });
+    if (!leadActual || leadActual.id !== id) return;
+    var lista = $('cotizaciones');
+    lista.textContent = '';
+    if (r.error) lista.appendChild(el('li', { text: textoError(r.error) }));
+    else r.data.forEach(function (c) { lista.appendChild(filaCotizacion(c)); });
+    $('card-cotizaciones').hidden = !r.error && !r.data.length;
+  }
+
+  function filaCotizacion(c) {
+    var e = ESTADOS_COTIZACION[c.estado];
+    var enlace = location.origin + '/cotizacion/?c=' + c.token;
+    var abierta = !c.aperturas ? 'Sin abrir todavía'
+      : 'Abierta el ' + fechaHora(c.primera_apertura) + (c.aperturas > 1 ? ' · ' + c.aperturas + ' veces, la última el ' + fechaHora(c.ultima_apertura) : '');
+    var acciones = [el('a', { class: 'sg-accion', href: enlace + '&vista=1', target: '_blank', rel: 'noopener', text: 'Ver como el cliente' })];
+    if (c.estado === 'vigente') {
+      var copiar = el('button', { type: 'button', class: 'btn-link', text: 'Copiar enlace' });
+      copiar.addEventListener('click', function () {
+        navigator.clipboard.writeText(enlace).then(
+          function () { mensaje('cotizacion-msg', 'Enlace copiado. Quien lo tenga puede ver y aceptar la cotización.', 'ok'); },
+          function () { mensaje('cotizacion-msg', 'No se pudo copiar. El enlace es: ' + enlace, 'error'); });
+      });
+      acciones.push(copiar);
+    }
+    if (c.estado === 'vigente' || c.estado === 'vencida') {
+      var anular = el('button', { type: 'button', class: 'btn-link btn-peligro', text: 'Anular' });
+      anular.addEventListener('click', function () { anularCotizacion(c); });
+      acciones.push(anular);
+    }
+    return el('li', null, [
+      el('div', { class: 'card-head' }, [el('strong', { text: 'N° ' + c.numero }), el('span', { class: 'badge ' + e[1], text: e[0] })]),
+      el('p', { text: fmtPesos.format(c.monto) }),
+      c.estado === 'aceptada' ? el('p', null, [el('b', { text: 'Aceptada por ' + c.aceptada_por }), ' el ' + fechaHora(c.aceptada_at)]) : null,
+      el('p', { text: abierta }),
+      el('p', { class: 'muted', text: 'Enviada el ' + fechaHora(c.created_at) + ' · ' + (c.estado === 'vencida' ? 'venció' : 'válida hasta') + ' el ' + fechaSimple(c.vence) }),
+      el('div', { class: 'sg-acciones' }, acciones)
+    ]);
+  }
+
+  function anularCotizacion(c) {
+    var dlg = $('dlg-anular');
+    $('anular-texto').textContent = 'El cliente ya no podrá aceptar la cotización N° ' + c.numero + '. No se puede deshacer, pero puedes enviar una nueva.';
+    dlg.returnValue = '';
+    dlg.addEventListener('close', async function () {
+      if (dlg.returnValue !== 'ok') return;
+      var r = await db.from('cotizaciones').update({ anulada_at: new Date().toISOString() }).eq('id', c.id);
+      mensaje('cotizacion-msg', r.error ? textoError(r.error) : 'Cotización N° ' + c.numero + ' anulada.', r.error ? 'error' : 'ok');
+      if (!leadActual) return;
+      cargarCotizaciones();
+      cargarSeguimientoFicha();
+    }, { once: true });
+    dlg.showModal();
   }
 
   // ---------- Embudo (kanban) ----------
