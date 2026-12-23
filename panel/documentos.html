@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=7">
+  <link rel="stylesheet" href="/panel/panel.css?v=8">
   <link rel="stylesheet" href="/panel/resumen.css?v=2">
-  <link rel="stylesheet" href="/panel/documentos.css?v=1">
+  <link rel="stylesheet" href="/panel/documentos.css?v=2">
 </head>
 <body>
   <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
@@ -32,7 +32,7 @@
 
     <main class="wrap">
       <h1>Documentos para clientes</h1>
-      <p class="sub">Correos y documentos con el formato de Hito Zero, listos para enviar. Solo eliges el cliente y la plantilla, y confirmas su correo. Cada envío queda en el historial del lead.</p>
+      <p class="sub">Correos y documentos con el formato de Hito Zero, listos para enviar. Solo eliges el cliente y la plantilla, y confirmas quién lo recibe. Cada envío queda en el historial del lead.</p>
 
       <div class="docs">
         <form id="form-doc" class="card stack" novalidate>
@@ -46,9 +46,17 @@
             <div id="plantillas"></div>
           </fieldset>
 
-          <label>Correo del cliente
-            <input type="email" id="para" autocomplete="off" placeholder="cliente@empresa.cl" required>
-          </label>
+          <fieldset class="destinatarios">
+            <legend>Se envía a</legend>
+            <div class="destinatario">
+              <input type="checkbox" id="para-incluir" aria-label="Incluir al contacto principal" checked hidden>
+              <label><span id="para-nombre">Correo del cliente</span>
+                <input type="email" id="para" autocomplete="off" placeholder="cliente@empresa.cl">
+              </label>
+            </div>
+            <div id="para-socios"></div>
+            <p class="muted" id="para-ayuda"></p>
+          </fieldset>
           <p class="muted">Sale desde contacto@hitozero.cl con tu firma. Las respuestas llegan a frodriguez@hitozero.cl y te queda una copia en contacto@.</p>
 
           <div class="acciones">
@@ -94,6 +102,6 @@
   </dialog>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/documentos.js?v=2"></script>
+  <script src="/panel/documentos.js?v=3"></script>
 </body>
 </html>
