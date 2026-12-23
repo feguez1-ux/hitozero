@@ -43,7 +43,7 @@
     reunion: 'Reunión', cambio_estado: 'Cambio de estado', sistema: 'Sistema'
   };
   var CAMPOS_LEAD = ['nombre', 'empresa', 'telefono', 'correo', 'industria', 'tamano_empresa', 'comuna', 'ciudad',
-    'estado', 'origen', 'monto_estimado', 'probabilidad', 'proxima_accion', 'fecha_proxima_accion', 'campana',
+    'estado', 'origen', 'monto_estimado', 'probabilidad', 'proxima_accion', 'fecha_proxima_accion',
     'motivo_perdida', 'mensaje', 'notas'];
   var CAMPOS_NUMERICOS = { monto_estimado: true, probabilidad: true };
   var ESTADOS_REUNION = { agendada: 'Agendada', cancelada: 'Cancelada', realizada: 'Realizada', no_asistio: 'No asistió' };
