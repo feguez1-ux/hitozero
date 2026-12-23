@@ -10,6 +10,17 @@
 .plantilla input{width:auto;margin-top:3px}
 .plantilla span{display:flex;flex-direction:column;gap:2px;font-size:13.5px}
 .plantilla strong{color:var(--navy)}
+.destinatarios{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+.destinatarios legend{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.destinatarios p{margin:0}
+.destinatario{display:flex;align-items:center;gap:10px}
+.destinatario:has(#para-incluir:not([hidden])){border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.destinatario>label{flex:1;min-width:0}
+.destinatario input[type=checkbox]{width:auto;flex:none;margin:0}
+#para-socios{display:flex;flex-direction:column;gap:8px}
+#para-socios:empty,#para-ayuda:empty{display:none}
+.destinatario.socio-doc{flex-direction:row;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.socio-doc span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere;font-weight:400;font-size:13.5px;color:var(--ink)}
 .vista iframe{width:100%;height:720px;border:1px solid var(--line);border-radius:10px;background:#f3f7fe;margin-top:10px}
 .adjuntos{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
 .adjunto{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;font-weight:600;font-size:13px}

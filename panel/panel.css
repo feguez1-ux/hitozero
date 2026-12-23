@@ -71,6 +71,9 @@ textarea{resize:vertical}
 .grid-form fieldset{border:0;padding:0;margin:0 0 18px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid-form legend{font:700 13px "Montserrat",sans-serif;color:var(--navy);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
 .span2{grid-column:span 2}
+.socios>.btn-link{padding-left:0;text-align:left}
+#socios-ayuda{display:block}
+.socio{display:grid;grid-template-columns:calc(50% - 6px) 1fr auto;gap:12px;align-items:end;margin-bottom:12px}
 .acciones{display:flex;align-items:center;gap:14px}
 .utm{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:18px 0 0;font-size:12.5px;color:var(--muted)}
 .utm:empty{display:none}
@@ -131,6 +134,8 @@ textarea{resize:vertical}
 @media (max-width:600px){
   .wrap{padding:14px}
   .grid-form fieldset{grid-template-columns:1fr}
+  .socio{grid-template-columns:1fr;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .socio .btn-link{justify-self:start}
   .span2{grid-column:auto}
   .top-user span{display:none}
 }

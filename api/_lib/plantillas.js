@@ -28,6 +28,14 @@ function escapar(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function primerNombre(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+// "Hola Ana:", "Hola Ana y Pedro:", "Hola Ana, Pedro e Ignacio:".
+function saludar(nombres) {
+  const n = nombres.map(primerNombre).filter(Boolean);
+  if (n.length < 2) return 'Hola ' + (n[0] || '') + ':';
+  const ultimo = n[n.length - 1];
+  const y = /^(i|hi(?![aeou]))/i.test(ultimo.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? ' e ' : ' y ';
+  return 'Hola ' + n.slice(0, -1).join(', ') + y + ultimo + ':';
+}
 function fechaLarga(d) {
   return new Intl.DateTimeFormat('es-CL', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' }).format(d);
 }
@@ -186,18 +194,18 @@ const PLANTILLAS = {
   reunion: {
     nombre: 'Agendar reunión de diagnóstico',
     descripcion: 'Invita al cliente a una reunión de 30 minutos, sin costo, por Google Meet.',
-    async armar(lead) {
-      const nombre = primerNombre(lead.nombre);
+    async armar(lead, extra, nombres = [lead.nombre]) {
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Agendemos una conversación · Hito Zero';
       const wa = 'https://wa.me/' + FIRMA.whatsapp + '?text=' + encodeURIComponent('Hola, quiero agendar la reunión de diagnóstico con Hito Zero.');
       const correo = correoMarca({
         titulo: 'Agendemos una conversación',
-        saludo: 'Hola ' + nombre + ':',
+        saludo: saludar(nombres),
         parrafos: [
-          'Gracias por tu interés en Hito Zero. Me gustaría invitarte a una reunión de diagnóstico de 30 minutos, sin costo ni compromiso, para conocer ' + (lead.empresa ? lead.empresa : 'tu empresa') + ' y ver juntos cómo ordenar y acelerar tu proceso comercial con tecnología e inteligencia artificial.',
+          t('Gracias por tu interés en Hito Zero. Me gustaría invitarte', 'Gracias por su interés en Hito Zero. Me gustaría invitarlos') + ' a una reunión de diagnóstico de 30 minutos, sin costo ni compromiso, para conocer ' + (lead.empresa ? lead.empresa : t('tu empresa', 'su empresa')) + ' y ver juntos cómo ordenar y acelerar ' + t('tu', 'su') + ' proceso comercial con tecnología e inteligencia artificial.',
           'En la reunión revisaremos:',
-          { lista: ['Cómo llegan hoy tus clientes y cómo les haces seguimiento.', 'Dónde se pierden oportunidades o tiempo.', 'Qué mejoras rápidas y qué sistema a medida podrían ayudarte.'] },
-          'Es por Google Meet (o presencial, si estás en Osorno). Para coordinar, responde este correo con dos o tres horarios que te acomoden entre lunes y jueves de 9:00 a 17:00 o el viernes de 9:00 a 14:00, o escríbeme directamente por WhatsApp:',
+          { lista: [t('Cómo llegan hoy tus clientes y cómo les haces seguimiento.', 'Cómo llegan hoy sus clientes y cómo les hacen seguimiento.'), 'Dónde se pierden oportunidades o tiempo.', 'Qué mejoras rápidas y qué sistema a medida podrían ' + t('ayudarte.', 'ayudarles.')] },
+          'Es por Google Meet (o presencial, si ' + t('estás', 'están') + ' en Osorno). Para coordinar, ' + t('responde este correo con dos o tres horarios que te acomoden', 'respondan este correo con dos o tres horarios que les acomoden') + ' entre lunes y jueves de 9:00 a 17:00 o el viernes de 9:00 a 14:00, o ' + t('escríbeme', 'escríbanme') + ' directamente por WhatsApp:',
           { boton: { texto: 'Coordinar por WhatsApp', url: wa } },
         ],
         cierre: 'Quedo atento. Saludos cordiales,',
@@ -209,15 +217,16 @@ const PLANTILLAS = {
   seguimiento: {
     nombre: 'Seguimiento de propuesta',
     descripcion: 'Recordatorio cordial para saber si revisó la propuesta y resolver dudas.',
-    async armar(lead) {
-      const nombre = primerNombre(lead.nombre);
+    async armar(lead, extra, nombres = [lead.nombre]) {
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Seguimiento de nuestra propuesta · Hito Zero';
       const correo = correoMarca({
         titulo: 'Seguimiento de nuestra propuesta',
-        saludo: 'Hola ' + nombre + ':',
+        saludo: saludar(nombres),
         parrafos: [
-          'Te escribo para saber si pudiste revisar la propuesta que te enviamos' + (lead.empresa ? ' para ' + lead.empresa : '') + ' y si tienes alguna duda o comentario.',
-          'Si te sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesites. Solo responde este correo o escríbeme por WhatsApp.',
+          t('Te escribo para saber si pudiste revisar la propuesta que te enviamos', 'Les escribo para saber si pudieron revisar la propuesta que les enviamos') + (lead.empresa ? ' para ' + lead.empresa : '') + t(' y si tienes', ' y si tienen') + ' alguna duda o comentario.',
+          t('Si te sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesites. Solo responde este correo o escríbeme por WhatsApp.',
+            'Si les sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesiten. Solo respondan este correo o escríbanme por WhatsApp.'),
           { boton: { texto: 'Escribir por WhatsApp', url: 'https://wa.me/' + FIRMA.whatsapp } },
         ],
         cierre: 'Quedo atento. Saludos cordiales,',
@@ -230,12 +239,12 @@ const PLANTILLAS = {
     nombre: 'Cotización',
     descripcion: 'Correo con la cotización en PDF. Usa el monto estimado del lead.',
     requiere: (lead) => (lead.monto_estimado > 0 ? null : 'Para enviar una cotización, primero ingresa el "Monto estimado" en la ficha del lead.'),
-    async armar(lead, extra) {
+    async armar(lead, extra, nombres = [lead.nombre]) {
       const hoy = new Date();
       const numero = extra && extra.numero ? 'HZ-' + new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric' }).format(hoy) + '-' + String(extra.numero).padStart(4, '0') : 'HZ-BORRADOR';
       const vence = new Date(hoy.getTime() + 15 * 86400000);
       const monto = Number(lead.monto_estimado) || 0;
-      const nombre = primerNombre(lead.nombre);
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Cotización ' + numero + ' · Hito Zero';
       const pdf = await pdfMarca(async ({ parrafo, titulo, seccion, tabla }) => {
         titulo('Cotización');
@@ -272,11 +281,12 @@ const PLANTILLAS = {
         parrafo('Hito Zero · ' + FIRMA.correo + ' · +56 9 2189 0707', { color: GRIS, size: 9.5 });
       });
       const correo = correoMarca({
-        titulo: 'Tu cotización está lista',
-        saludo: 'Hola ' + nombre + ':',
+        titulo: t('Tu cotización está lista', 'Su cotización está lista'),
+        saludo: saludar(nombres),
         parrafos: [
-          'Gracias por la conversación. Te adjunto la cotización N° ' + numero + (lead.empresa ? ' para ' + lead.empresa : '') + ', con el detalle del servicio, el valor y las condiciones.',
-          'La cotización tiene una validez de 15 días. Si quieres ajustar algo o revisarla juntos, responde este correo o escríbeme por WhatsApp.',
+          'Gracias por la conversación. ' + t('Te', 'Les') + ' adjunto la cotización N° ' + numero + (lead.empresa ? ' para ' + lead.empresa : '') + ', con el detalle del servicio, el valor y las condiciones.',
+          'La cotización tiene una validez de 15 días. ' + t('Si quieres ajustar algo o revisarla juntos, responde este correo o escríbeme por WhatsApp.',
+            'Si quieren ajustar algo o revisarla juntos, respondan este correo o escríbanme por WhatsApp.'),
           { boton: { texto: 'Conversar por WhatsApp', url: 'https://wa.me/' + FIRMA.whatsapp } },
         ],
       });
@@ -287,9 +297,9 @@ const PLANTILLAS = {
   nda: {
     nombre: 'Acuerdo de confidencialidad',
     descripcion: 'Correo con el acuerdo de confidencialidad recíproco en PDF, firmado por Hito Zero.',
-    async armar(lead) {
+    async armar(lead, extra, nombres = [lead.nombre]) {
       const hoy = new Date();
-      const nombre = primerNombre(lead.nombre);
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const blanco = '______________________________';
       const corto = '______________';
       const asunto = 'Acuerdo de confidencialidad · Hito Zero';
@@ -320,12 +330,13 @@ const PLANTILLAS = {
       });
       const correo = correoMarca({
         titulo: 'Acuerdo de confidencialidad',
-        saludo: 'Hola ' + nombre + ':',
+        saludo: saludar(nombres),
         parrafos: [
-          'Para avanzar con tranquilidad en el diagnóstico, te adjunto nuestro acuerdo de confidencialidad recíproco, ya firmado por Hito Zero. Protege la información que ambas partes compartan durante el proyecto, incluido el uso responsable de herramientas de inteligencia artificial.',
+          'Para avanzar con tranquilidad en el diagnóstico, ' + t('te', 'les') + ' adjunto nuestro acuerdo de confidencialidad recíproco, ya firmado por Hito Zero. Protege la información que ambas partes compartan durante el proyecto, incluido el uso responsable de herramientas de inteligencia artificial.',
           'Para firmarlo:',
-          { lista: ['Completa los datos de la empresa y del representante.', 'Fírmalo de forma electrónica o a mano y escanéalo.', 'Respóndeme este correo con el documento firmado.'] },
-          'Si tienes cualquier duda sobre el acuerdo, conversemos.',
+          { lista: t(['Completa los datos de la empresa y del representante.', 'Fírmalo de forma electrónica o a mano y escanéalo.', 'Respóndeme este correo con el documento firmado.'],
+            ['Completen los datos de la empresa y del representante.', 'Fírmenlo de forma electrónica o a mano y escanéenlo.', 'Respóndanme este correo con el documento firmado.']) },
+          t('Si tienes', 'Si tienen') + ' cualquier duda sobre el acuerdo, conversemos.',
         ],
       });
       return { asunto, ...correo, adjuntos: [{ nombre: 'Acuerdo-de-confidencialidad-Hito-Zero.pdf', contenido: pdf }] };

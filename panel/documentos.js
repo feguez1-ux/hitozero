@@ -1,6 +1,6 @@
 // Documentos para clientes (hitozero.cl/panel/documentos.html).
 // Elige cliente y plantilla, revisa la vista previa (generada por /api/documento con
-// el mismo formato que se envía) y envía. Solo se edita el correo del cliente.
+// el mismo formato que se envía), elige quién lo recibe (contacto principal y socios) y envía.
 // Acepta ?lead=<id> para abrir con un cliente ya elegido.
 (function () {
   'use strict';
@@ -19,7 +19,7 @@
 
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
-  var leads = [], leadActual = null, plantilla = null, vistaOk = false, urlsPdf = [];
+  var leads = [], leadActual = null, plantilla = null, vistaOk = false, urlsPdf = [], pedidoVista = 0;
   var fmtFechaHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' });
 
   function el(tag, attrs, hijos) {
@@ -65,7 +65,37 @@
   function elegirLead(id) {
     leadActual = leads.filter(function (l) { return l.id === id; })[0] || null;
     $('para').value = leadActual && leadActual.correo ? leadActual.correo : '';
+    pintarDestinatarios();
     actualizarVista();
+  }
+
+  // ---------- Destinatarios ----------
+  // Sin socios se ve solo el correo del cliente. Con socios, todos parten marcados y se puede quitar a alguno.
+  function pintarDestinatarios() {
+    var socios = (leadActual && leadActual.contactos_adicionales) || [];
+    var cont = $('para-socios'), incluir = $('para-incluir');
+    cont.textContent = '';
+    incluir.hidden = !socios.length;
+    incluir.checked = !socios.length || !!leadActual.correo;
+    $('para-nombre').textContent = socios.length ? leadActual.nombre + ' (contacto principal)' : 'Correo del cliente';
+    socios.forEach(function (s) {
+      var c = el('input', { type: 'checkbox', value: s.correo });
+      c.checked = true;
+      c.addEventListener('change', actualizarVista);
+      cont.appendChild(el('label', { class: 'destinatario socio-doc' }, [c, el('span', null, [
+        el('strong', { text: s.nombre }), el('span', { class: 'muted', text: s.correo })
+      ])]));
+    });
+    $('para-ayuda').textContent = socios.length ? 'Desmarca a quien no deba recibirlo. Es un solo correo: todos ven quiénes lo recibieron.' : '';
+  }
+  // Lo que recibe /api/documento; correos = lista final sin repetidos, para confirmar.
+  function destinatarios() {
+    var principal = $('para-incluir').checked, para = $('para').value.trim().toLowerCase();
+    var socios = Array.prototype.map.call($('para-socios').querySelectorAll('input:checked'), function (c) { return c.value; });
+    return {
+      para: para, socios: socios, sin_principal: !principal,
+      correos: (principal ? [para] : []).concat(socios.filter(function (c) { return !principal || c !== para; }))
+    };
   }
 
   // ---------- Plantillas ----------
@@ -90,16 +120,18 @@
     $('vista-vacia').hidden = false;
   }
   async function actualizarVista() {
+    var pedido = ++pedidoVista;
     vistaOk = false;
     $('btn-enviar').disabled = true;
     limpiarVista();
     mensaje('');
     if (!leadActual || !plantilla) return;
-    var pedido = leadActual.id + plantilla;
+    var d = destinatarios();
+    if (d.sin_principal && !d.socios.length) { $('vista-vacia').textContent = 'Elige al menos un destinatario.'; return; }
     $('vista-vacia').textContent = 'Preparando vista previa…';
     try {
-      var j = await api({ accion: 'vista', plantilla: plantilla, lead_id: leadActual.id });
-      if (pedido !== (leadActual && leadActual.id) + plantilla) return; // cambió la selección
+      var j = await api({ accion: 'vista', plantilla: plantilla, lead_id: leadActual.id, para: d.para, socios: d.socios, sin_principal: d.sin_principal });
+      if (pedido !== pedidoVista) return; // cambió la selección
       $('vista-asunto').textContent = 'Asunto: ' + j.asunto;
       // <base>: un clic en los enlaces del correo no reemplaza la vista previa (el sandbox bloquea la ventana nueva).
       $('vista-correo').srcdoc = j.html.replace('<body', '<head><base target="_blank"></head><body');
@@ -115,28 +147,29 @@
       vistaOk = true;
       $('btn-enviar').disabled = false;
     } catch (e) {
-      $('vista-vacia').textContent = e.message;
+      if (pedido === pedidoVista) $('vista-vacia').textContent = e.message;
     }
   }
 
   // ---------- Envío ----------
   $('form-doc').addEventListener('submit', function (e) {
     e.preventDefault();
-    var para = $('para').value.trim();
+    var d = destinatarios();
     if (!vistaOk || !leadActual || !plantilla) return;
-    if (!$('para').checkValidity() || !para) { mensaje('Revisa el correo del cliente.', 'error'); return; }
-    $('confirmar-texto').textContent = '“' + NOMBRES[plantilla] + '” para ' + etiquetaLead(leadActual) + ' a ' + para + '.';
+    if (!d.sin_principal && (!$('para').checkValidity() || !d.para)) { mensaje('Revisa el correo del cliente.', 'error'); return; }
+    $('confirmar-texto').textContent = '“' + NOMBRES[plantilla] + '” para ' + etiquetaLead(leadActual) + ' a ' + d.correos.join(', ') + '.';
     $('dlg-confirmar').showModal();
   });
   $('dlg-confirmar').addEventListener('close', async function () {
     if ($('dlg-confirmar').returnValue !== 'ok') return;
     var boton = $('btn-enviar');
+    var d = destinatarios(), lead = leadActual;
     boton.disabled = true;
     mensaje('Enviando…');
     try {
-      var j = await api({ accion: 'enviar', plantilla: plantilla, lead_id: leadActual.id, para: $('para').value.trim() });
-      mensaje('Enviado' + (j.numero ? ' (cotización N° ' + j.numero + ')' : '') + '. Quedó en el historial del lead.', 'ok');
-      if (!leadActual.correo) leadActual.correo = $('para').value.trim();
+      var j = await api({ accion: 'enviar', plantilla: plantilla, lead_id: lead.id, para: d.para, socios: d.socios, sin_principal: d.sin_principal });
+      mensaje('Enviado' + (d.correos.length > 1 ? ' a ' + d.correos.length + ' personas' : '') + (j.numero ? ' (cotización N° ' + j.numero + ')' : '') + '. Quedó en el historial del lead.', 'ok');
+      if (!lead.correo && !d.sin_principal) lead.correo = d.para;
       cargarHistorial();
     } catch (err) {
       mensaje(err.message, 'error');
@@ -146,7 +179,7 @@
 
   // ---------- Historial ----------
   async function cargarHistorial() {
-    var r = await db.from('documentos_enviados').select('created_at,plantilla,para,numero,leads(id,nombre,empresa)').order('created_at', { ascending: false }).limit(25);
+    var r = await db.from('documentos_enviados').select('created_at,plantilla,para,otros_destinatarios,numero,leads(id,nombre,empresa)').order('created_at', { ascending: false }).limit(25);
     var tb = $('historial-envios');
     while (tb.firstChild) tb.removeChild(tb.firstChild);
     var filas = r.data || [];
@@ -157,7 +190,7 @@
         el('td', { text: fmtFechaHora.format(new Date(d.created_at)) }),
         el('td', null, [d.leads ? el('a', { href: '/panel/#/lead/' + d.leads.id, text: etiquetaLead(d.leads) }) : '—']),
         el('td', { text: (NOMBRES[d.plantilla] || d.plantilla) + (d.numero ? ' N° ' + d.numero : '') }),
-        el('td', { text: d.para })
+        el('td', { text: [d.para].concat(d.otros_destinatarios || []).join(', ') })
       ]));
     });
   }
@@ -175,7 +208,7 @@
     $('vista-docs').hidden = false;
 
     pintarPlantillas();
-    var r = await db.from('leads').select('id,nombre,empresa,correo,estado,updated_at').order('updated_at', { ascending: false });
+    var r = await db.from('leads').select('id,nombre,empresa,correo,contactos_adicionales,estado,updated_at').order('updated_at', { ascending: false });
     leads = r.data || [];
     var inicial = new URLSearchParams(location.search).get('lead');
     if (inicial) elegirLead(inicial);
@@ -185,6 +218,13 @@
 
   $('buscar').addEventListener('input', pintarLeads);
   $('lead').addEventListener('change', function () { elegirLead($('lead').value); });
+  $('para-incluir').addEventListener('change', actualizarVista);
+  // Escribir el correo del contacto principal lo vuelve a incluir.
+  $('para').addEventListener('input', function () {
+    if ($('para-incluir').checked || !$('para').value.trim()) return;
+    $('para-incluir').checked = true;
+    actualizarVista();
+  });
   $('btn-salir').addEventListener('click', async function () { await db.auth.signOut(); location.replace('/panel/'); });
   db.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') location.replace('/panel/'); });
 
