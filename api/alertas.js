@@ -31,8 +31,17 @@ function linea(a) {
   return '• ' + quien + plan + (detalle ? ': ' + detalle : '') + '\n  ' + a.situacion + '. ' + (a.sugerencia || '');
 }
 
-function armarCorreo(alertas) {
+// Respaldo atrasado: segunda vía de aviso, por si el script de Google Drive dejó de funcionar.
+function lineaRespaldo(estado) {
+  if (!estado || !estado.atrasado) return null;
+  return ['Respaldo atrasado', (estado.ultima ? 'la última copia de tus datos es del ' + fmtFechaHora.format(new Date(estado.ultima)) : 'aún no llega la primera copia') +
+    '\nRevisa el correo de Google con el error o pide a Claude que lo vea.'];
+}
+
+function armarCorreo(alertas, estadoRespaldo) {
   const filas = [];
+  const respaldo = lineaRespaldo(estadoRespaldo);
+  if (respaldo) filas.push(respaldo);
   for (const [tipo, titulo] of TIPOS) {
     const grupo = alertas.filter((a) => a.tipo === tipo);
     if (!grupo.length) continue;
@@ -40,7 +49,7 @@ function armarCorreo(alertas) {
     if (grupo.length > MAX_POR_TIPO) lineas.push('… y ' + (grupo.length - MAX_POR_TIPO) + ' más en el panel');
     filas.push([titulo + ' (' + grupo.length + ')', '\n' + lineas.join('\n')]);
   }
-  const n = alertas.length;
+  const n = alertas.length + (respaldo ? 1 : 0);
   const panel = (process.env.PANEL_URL || 'https://hitozero.cl/panel/').replace(/\/?$/, '/');
   return {
     asunto: 'Tus pendientes de hoy: ' + n + (n === 1 ? ' alerta' : ' alertas'),
@@ -61,7 +70,10 @@ module.exports = async (req, res) => {
     if (valido !== true) return res.status(401).json({ ok: false });
 
     const alertas = (await pedir(db, 'rpc/alertas_activas', { method: 'POST', body: '{}' })).filter((a) => !a.pospuesta_hasta);
-    if (!alertas.length) return res.status(200).json({ ok: true, enviado: false, motivo: 'sin alertas' });
+    // Si el estado no se puede leer, el correo comercial sale igual.
+    const respaldo = await pedir(db, 'rpc/respaldo_estado', { method: 'POST', body: '{}' })
+      .catch((e) => { console.error('respaldo_estado', e); return null; });
+    if (!alertas.length && !(respaldo && respaldo.atrasado)) return res.status(200).json({ ok: true, enviado: false, motivo: 'sin alertas' });
 
     // Se marca el día antes de enviar, para que dos llamadas no manden dos correos.
     const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
@@ -70,7 +82,7 @@ module.exports = async (req, res) => {
     });
     if (!marcado || !marcado.length) return res.status(200).json({ ok: true, enviado: false, motivo: 'apagado o ya enviado hoy' });
 
-    const enviado = await avisar(armarCorreo(alertas));
+    const enviado = await avisar(armarCorreo(alertas, respaldo));
     return res.status(enviado ? 200 : 502).json({ ok: enviado, enviado, alertas: alertas.length });
   } catch (e) {
     console.error('alertas', e);

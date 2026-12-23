@@ -172,6 +172,19 @@
     cargar();
   });
 
+  // ---------- Respaldo ----------
+  async function cargarRespaldo() {
+    var r = await db.rpc('respaldo_estado');
+    var p = $('al-respaldo');
+    p.classList.remove('al-atrasado');
+    if (r.error) { p.textContent = 'No se pudo consultar el estado del respaldo.'; return; }
+    var e = r.data;
+    if (!e.configurado) p.textContent = 'Todavía no está activado: hoy tus datos no tienen copia.';
+    else if (e.atrasado) p.textContent = e.ultima ? 'Atrasado. La última copia es del ' + fmtFechaHora.format(new Date(e.ultima)) : 'Atrasado. Aún no llega la primera copia.';
+    else p.textContent = e.ultima ? 'Al día. Última copia: ' + fmtFechaHora.format(new Date(e.ultima)) : 'Activado. Falta la primera copia.';
+    p.classList.toggle('al-atrasado', !e.configurado || e.atrasado);
+  }
+
   // ---------- Inicio ----------
   async function iniciar() {
     var s = await db.auth.getSession();
@@ -182,7 +195,7 @@
     $('usuario').textContent = session.user.email;
     $('cargando').hidden = true;
     $('vista-alertas').hidden = false;
-    await Promise.all([cargar(), cargarConfig()]);
+    await Promise.all([cargar(), cargarConfig(), cargarRespaldo()]);
   }
 
   $('btn-actualizar').addEventListener('click', function () { mensaje('al-msg', ''); cargar(); });
