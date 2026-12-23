@@ -488,7 +488,7 @@
         var ahora = p.medios[a.n - 1];
         if (!ahora || ahora.url === a.url) return;
         var cual = p.medios.length > 1 ? ', ' + (p.tipo === 'historia' ? 'historia ' : 'lámina ') + a.n : '';
-        $('listo-antes').appendChild(el('div', { class: 'antes-ahora' }, [figura('Antes' + cual, a.url, ahora.tipo === 'video'), figura('Ahora' + cual, ahora.url, ahora.tipo === 'video')]));
+        $('listo-antes').appendChild(el('div', { class: 'antes-ahora' }, [figura('Antes' + cual, a.url, /\.(mp4|mov)$/i.test(a.url)), figura('Ahora' + cual, ahora.url, ahora.tipo === 'video')]));
       });
     }
     // Paso 3

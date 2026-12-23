@@ -3,8 +3,8 @@
 //   POST (Supabase, cada 5 minutos si hay algo pendiente; ver 0013_publicacion_instagram.sql)
 //     Publica las piezas que devuelve marketing_por_publicar(): aprobadas, con imágenes o video,
 //     en su fecha y hora, y con el interruptor del panel encendido.
-//     Una pieza "historia" lleva una o más imágenes: salen de a una, en orden, y ig_avance
-//     cuenta las que ya salieron.
+//     Una pieza "historia" lleva una o más imágenes o videos: salen de a uno, en orden, y ig_avance
+//     cuenta los que ya salieron.
 //   GET (panel, con la sesión del administrador)
 //     Dice si la conexión con Instagram funciona. No publica nada.
 //
@@ -94,12 +94,13 @@ async function crearContenedor(p) {
     if (p.portada) datos.cover_url = absoluta(p.portada);
     return (await ig(IG_ID + '/media', datos)).id;
   }
-  if (videos.length) throw new Error('Las publicaciones y las historias llevan solo imágenes. Para un video usa el tipo Reel.');
   if (p.tipo === 'historia') {
     const m = p.medios[avance(p)];
-    if (!m) throw new Error('No quedan imágenes por publicar en esta historia.');
-    return (await ig(IG_ID + '/media', { media_type: 'STORIES', image_url: absoluta(m.url) })).id;
+    if (!m) throw new Error('No quedan imágenes ni videos por publicar en esta historia.');
+    const archivo = m.tipo === 'video' ? { video_url: absoluta(m.url) } : { image_url: absoluta(m.url) };
+    return (await ig(IG_ID + '/media', Object.assign({ media_type: 'STORIES' }, archivo))).id;
   }
+  if (videos.length) throw new Error('Las publicaciones llevan solo imágenes. Para un video usa el tipo Reel.');
   const imagen = (m) => Object.assign({ image_url: absoluta(m.url) }, m.alt ? { alt_text: String(m.alt).slice(0, 1000) } : {});
   if (p.medios.length === 1) return (await ig(IG_ID + '/media', Object.assign(imagen(p.medios[0]), { caption: p.texto }))).id;
   const hijos = [];
@@ -137,7 +138,7 @@ async function marcarPublicada(db, p, mediaId) {
   return 'publicada';
 }
 
-// Después de publicar: si es una historia y quedan imágenes, deja lista la siguiente.
+// Después de publicar: si es una historia y quedan imágenes o videos, deja lista la siguiente.
 async function terminar(db, p, mediaId) {
   if (p.tipo !== 'historia' || avance(p) + 1 >= p.medios.length) return marcarPublicada(db, p, mediaId);
   await cambiar(db, p.id, { ig_avance: avance(p) + 1, ig_estado: 'pendiente', ig_contenedor: null, ig_huella: null, ig_intentos: 0, ig_turno: null });
@@ -228,7 +229,7 @@ module.exports = async (req, res) => {
     const [pieza] = (await pedir(db, 'rpc/marketing_por_publicar', { method: 'POST', body: '{}' })) || [];
     const inicio = Date.now();
     let resultado = pieza ? await procesar(db, pieza) : 'nada';
-    // Las demás imágenes de una historia salen seguidas; si no alcanza el tiempo, siguen en 5 minutos.
+    // Lo que queda de una historia sale seguido; si no alcanza el tiempo, sigue en 5 minutos.
     while (resultado === 'siguiente' && Date.now() - inicio < 90000) {
       const [sigue] = await pedir(db, 'marketing_piezas?select=*&estado=eq.aprobada&id=eq.' + q(pieza.id));
       if (!sigue) break;
