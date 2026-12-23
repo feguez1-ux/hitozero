@@ -26,6 +26,8 @@ const SITIO = 'https://www.hitozero.cl';
 // los filtros de spam desconfían de los enlaces a un dominio distinto al del remitente.
 const WHATSAPP = SITIO + '/whatsapp';
 const WHATSAPP_REUNION = SITIO + '/whatsapp-reunion';
+// Página donde el cliente revisa y acepta su cotización. Sin token (vista previa) no muestra ninguna.
+const enlaceCotizacion = (token) => SITIO + '/cotizacion/' + (token ? '?c=' + token : '');
 
 // ---------- Utilidades ----------
 function escapar(s) {
@@ -287,7 +289,7 @@ const PLANTILLAS = {
 
   cotizacion: {
     nombre: 'Cotización',
-    descripcion: 'Correo con la cotización en PDF. Usa el monto estimado del lead.',
+    descripcion: 'Correo con la cotización en PDF y un enlace para aceptarla en línea. Usa el monto estimado del lead.',
     requiere: (lead) => (lead.monto_estimado > 0 ? null : 'Para enviar una cotización, primero ingresa el "Monto estimado" en la ficha del lead.'),
     async armar(lead, extra, nombres = [lead.nombre]) {
       const hoy = new Date();
@@ -296,9 +298,28 @@ const PLANTILLAS = {
       const monto = Number(lead.monto_estimado) || 0;
       const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Cotización ' + numero + ' · Hito Zero';
+      // Una sola fuente para el PDF y la página donde el cliente la acepta (cotizacion/).
+      const contenido = {
+        fecha: fechaLarga(hoy),
+        vence: fechaLarga(vence),
+        empresa: lead.empresa || null,
+        contacto: lead.nombre || null,
+        servicio: 'Consultoría comercial y desarrollo de un sistema a medida con inteligencia artificial, orientado a ordenar la captación, el seguimiento y el cierre de clientes.',
+        etapas: ['Diagnóstico del proceso comercial y de las herramientas actuales.',
+          'Diseño de la solución y plan de implementación.',
+          'Implementación y puesta en marcha del sistema.',
+          'Capacitación del equipo y acompañamiento durante 30 días.'],
+        detalle: [['Consultoría y sistema a medida (etapas 1 a 4)', pesos(monto)]],
+        total: pesos(monto),
+        condiciones: ['Valores en pesos chilenos. Se emite boleta de honorarios.',
+          'Forma de pago: 50% al aceptar la cotización y 50% a la entrega.',
+          'Validez de la cotización: 15 días, hasta el ' + fechaLarga(vence) + '.',
+          'Plazos de implementación según el diagnóstico; se informan antes de iniciar.',
+          'Los servicios de terceros (licencias, hosting, mensajería, publicidad) no están incluidos, salvo que se indique.'],
+      };
       const pdf = await pdfMarca(async ({ parrafo, titulo, seccion, tabla }) => {
         titulo('Cotización');
-        parrafo([{ t: 'N° ' + numero, b: true }, { t: '  ·  Osorno, ' + fechaLarga(hoy) }], { centrado: true, despues: 16 });
+        parrafo([{ t: 'N° ' + numero, b: true }, { t: '  ·  Osorno, ' + contenido.fecha }], { centrado: true, despues: 16 });
         seccion('Cliente');
         tabla([
           ['Empresa', lead.empresa || '—'],
@@ -307,26 +328,15 @@ const PLANTILLAS = {
           ['Teléfono', lead.telefono || '—'],
         ], { encabezado: false, col1: 120 });
         seccion('Servicio propuesto');
-        parrafo('Consultoría comercial y desarrollo de un sistema a medida con inteligencia artificial, orientado a ordenar la captación, el seguimiento y el cierre de clientes.');
+        parrafo(contenido.servicio);
         parrafo([{ t: 'Etapas incluidas:', b: true }], { despues: 2 });
-        ['1. Diagnóstico del proceso comercial y de las herramientas actuales.',
-          '2. Diseño de la solución y plan de implementación.',
-          '3. Implementación y puesta en marcha del sistema.',
-          '4. Capacitación del equipo y acompañamiento durante 30 días.'].forEach((l) => parrafo(l, { despues: 0 }));
+        contenido.etapas.forEach((e, i) => parrafo((i + 1) + '. ' + e, { despues: 0 }));
         seccion('Valor');
-        tabla([
-          ['Detalle', 'Monto'],
-          ['Consultoría y sistema a medida (etapas 1 a 4)', pesos(monto)],
-          ['Total', pesos(monto), true],
-        ], { derechaNum: true });
+        tabla([['Detalle', 'Monto'], ...contenido.detalle, ['Total', contenido.total, true]], { derechaNum: true });
         seccion('Condiciones');
-        ['Valores en pesos chilenos. Se emite boleta de honorarios.',
-          'Forma de pago: 50% al aceptar la cotización y 50% a la entrega.',
-          'Validez de la cotización: 15 días, hasta el ' + fechaLarga(vence) + '.',
-          'Plazos de implementación según el diagnóstico; se informan antes de iniciar.',
-          'Los servicios de terceros (licencias, hosting, mensajería, publicidad) no están incluidos, salvo que se indique.'].forEach((l) => parrafo('• ' + l, { despues: 2 }));
+        contenido.condiciones.forEach((l) => parrafo('• ' + l, { despues: 2 }));
         seccion('Aceptación');
-        parrafo('Para aceptar, basta con responder el correo de envío confirmando la cotización N° ' + numero + '.');
+        parrafo('Para aceptar la cotización N° ' + numero + ', use el botón “Ver y aceptar la cotización” del correo de envío, o responda ese correo confirmándola.');
         parrafo([{ t: FIRMA.nombre, b: true }], { despues: 0 });
         parrafo('Hito Zero · ' + FIRMA.correo + ' · +56 9 2189 0707', { color: GRIS, size: 9.5 });
       });
@@ -335,12 +345,15 @@ const PLANTILLAS = {
         saludo: saludar(nombres),
         parrafos: [
           'Gracias por la conversación. ' + t('Te', 'Les') + ' adjunto la cotización N° ' + numero + (lead.empresa ? ' para ' + lead.empresa : '') + ', con el detalle del servicio, el valor y las condiciones.',
-          'La cotización tiene una validez de 15 días. ' + t('Si quieres ajustar algo o revisarla juntos, responde este correo o escríbeme por WhatsApp.',
-            'Si quieren ajustar algo o revisarla juntos, respondan este correo o escríbanme por WhatsApp.'),
-          { boton: { texto: 'Conversar por WhatsApp', url: WHATSAPP } },
+          'La cotización tiene una validez de 15 días. ' + t('Puedes revisarla, hacer una consulta o aceptarla en línea aquí:', 'Pueden revisarla, hacer una consulta o aceptarla en línea aquí:'),
+          { boton: { texto: 'Ver y aceptar la cotización', url: enlaceCotizacion(extra && extra.token) } },
+          t('Si quieres ajustar algo o conversarla, responde este correo.', 'Si quieren ajustar algo o conversarla, respondan este correo.'),
         ],
       });
-      return { asunto, ...correo, adjuntos: [{ nombre: 'Cotizacion-' + numero + '-Hito-Zero.pdf', contenido: pdf }], numero, monto };
+      return {
+        asunto, ...correo, adjuntos: [{ nombre: 'Cotizacion-' + numero + '-Hito-Zero.pdf', contenido: pdf }], numero, monto,
+        cotizacion: { contenido, vence: new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(vence) },
+      };
     },
   },
 

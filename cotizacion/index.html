@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#061443">
+  <title>Cotización · Hito Zero</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/cotizacion/cotizacion.css?v=1">
+</head>
+<body>
+  <header><a href="/"><img src="/assets/logo-hitozero.png" alt="Hito Zero" width="640" height="131"></a></header>
+  <main>
+    <p id="carga" role="status">Cargando tu cotización…</p>
+    <article id="cotizacion" hidden>
+      <div id="aviso" class="aviso" role="status" hidden></div>
+      <section class="hoja">
+        <p class="numero" id="numero"></p>
+        <h1 id="titulo"></h1>
+        <p class="suave" id="fechas"></p>
+        <div class="total"><span>Total</span><strong id="total"></strong></div>
+        <h2>Servicio propuesto</h2>
+        <p id="servicio"></p>
+        <h3>Etapas incluidas</h3>
+        <ol id="etapas"></ol>
+        <h2>Valor</h2>
+        <table><tbody id="detalle"></tbody></table>
+        <h2>Condiciones</h2>
+        <ul id="condiciones"></ul>
+        <a id="pdf" class="secundario" target="_blank" rel="noopener">Ver el PDF</a>
+      </section>
+
+      <section class="hoja" id="caja-aceptar" hidden>
+        <h2>Aceptar la cotización</h2>
+        <form id="form-aceptar" novalidate>
+          <label>Tu nombre y apellido<input name="nombre" autocomplete="name" maxlength="120" required></label>
+          <label class="casilla"><input type="checkbox" name="acepto" required><span id="declaracion"></span></label>
+          <button type="submit">Acepto la cotización</button>
+          <p class="msg" role="alert"></p>
+          <p class="suave">Quedarán registrados tu nombre, la fecha y esta versión de la cotización. No se cobra nada en esta página: te contactaremos para coordinar el pago inicial y la fecha de inicio.</p>
+        </form>
+      </section>
+
+      <section class="hoja" id="caja-consulta">
+        <h2>¿Tienes una consulta?</h2>
+        <form id="form-consulta" novalidate>
+          <label>Tu nombre y apellido<input name="nombre" autocomplete="name" maxlength="120" required></label>
+          <label>Consulta<textarea name="mensaje" rows="4" maxlength="2000" required></textarea></label>
+          <button type="submit" class="secundario">Enviar consulta</button>
+          <p class="msg" role="alert"></p>
+        </form>
+      </section>
+    </article>
+  </main>
+  <footer>Hito Zero · <a href="mailto:contacto@hitozero.cl">contacto@hitozero.cl</a> · <a href="/whatsapp">WhatsApp +56 9 2189 0707</a> · <a href="/privacidad.html">Privacidad</a></footer>
+  <script src="/cotizacion/cotizacion.js?v=1"></script>
+</body>
+</html>

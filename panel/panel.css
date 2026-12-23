@@ -182,3 +182,8 @@ textarea{resize:vertical}
 #responder-msg:empty,#plantilla-alternativas:empty{display:none}
 #card-whatsapp{scroll-margin-top:72px}
 @media (max-width:1200px){#card-whatsapp{scroll-margin-top:150px}}
+
+/* Cotizaciones en la ficha */
+.cotizaciones{margin:12px 0 10px}
+#card-cotizaciones a.sg-accion{color:var(--blue);font-weight:600}
+#cotizacion-msg:empty{display:none}
