@@ -1,4 +1,4 @@
-// Función de Vercel: correos y documentos tipo de Hito Zero para un lead (panel → Documentos).
+// Función de Vercel: correos y documentos tipo de Hito Zero para un lead (panel → Plantillas).
 // Solo administradores: el panel envía el token de sesión de Supabase y aquí se valida.
 //
 // POST /api/documento  { accion: 'vista' | 'enviar', plantilla, lead_id, para, socios, sin_principal, edicion }
