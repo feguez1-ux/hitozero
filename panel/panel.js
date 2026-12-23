@@ -31,6 +31,13 @@
     ['mediana', 'Mediana: $' + millones(LIMITES_UF.pequena) + ' a $' + millones(LIMITES_UF.mediana) + ' millones'],
     ['grande', 'Grande: más de $' + millones(LIMITES_UF.mediana) + ' millones']
   ];
+  // Probabilidad de cierre: se elige por nivel y se guarda un porcentaje, que pondera los montos del embudo y del Resumen.
+  var PROBABILIDADES = [['', 'Sin definir'], ['80', 'Alta'], ['50', 'Media'], ['20', 'Baja']];
+  // Valor de la lista que corresponde a un porcentaje guardado (los antiguos pueden ser cualquiera de 0 a 100).
+  function nivelProbabilidad(p) {
+    if (p == null) return '';
+    return p >= 65 ? '80' : p >= 35 ? '50' : '20';
+  }
   var TIPOS_ACTIVIDAD = {
     nota: 'Nota', llamada: 'Llamada', correo: 'Correo', whatsapp: 'WhatsApp',
     reunion: 'Reunión', cambio_estado: 'Cambio de estado', sistema: 'Sistema'
@@ -261,6 +268,7 @@
   opciones(formLead.estado, ESTADOS);
   opciones(formLead.origen, ORIGENES);
   opciones(formLead.tamano_empresa, TAMANOS);
+  opciones(formLead.probabilidad, PROBABILIDADES);
   $('tamano-uf').textContent = 'Pesos aproximados con la UF del ' + fechaSimple(UF_REF.fecha) + ' (' + fmtPesos.format(UF_REF.valor) + ').';
 
   function actualizarMotivo() {
@@ -360,6 +368,7 @@
       var v = l[c];
       formLead[c].value = v == null ? '' : String(v);
     });
+    formLead.probabilidad.value = nivelProbabilidad(l.probabilidad);
     actualizarMotivo();
     var utm = $('ficha-utm');
     utm.textContent = '';
@@ -378,6 +387,8 @@
       else if (CAMPOS_NUMERICOS[c]) datos[c] = Number(v);
       else datos[c] = v;
     });
+    // Si no se cambió el nivel, se conserva el porcentaje exacto que ya tenía el lead.
+    if (!modoNuevo && formLead.probabilidad.value === nivelProbabilidad(leadActual.probabilidad)) datos.probabilidad = leadActual.probabilidad;
     if (!datos.nombre) { mensaje('lead-msg', 'El nombre es obligatorio.', 'error'); return; }
     if (!datos.telefono && !datos.correo) { mensaje('lead-msg', 'Ingresa al menos teléfono o correo.', 'error'); return; }
     if (datos.estado === 'perdido' && !datos.motivo_perdida) { mensaje('lead-msg', 'Indica el motivo de pérdida.', 'error'); formLead.motivo_perdida.focus(); return; }
@@ -577,7 +588,7 @@
     var card = el('article', { class: 'tarjeta', draggable: 'true', 'data-id': l.id }, [
       el('a', { href: '#/lead/' + l.id, text: l.nombre }),
       l.empresa ? el('div', { class: 'muted', text: l.empresa }) : null,
-      l.monto_estimado != null ? el('div', { class: 'monto', text: fmtPesos.format(l.monto_estimado) + (l.probabilidad != null ? ' · ' + l.probabilidad + '%' : '') }) : null,
+      l.monto_estimado != null ? el('div', { class: 'monto', text: fmtPesos.format(l.monto_estimado) + (l.probabilidad != null ? ' · prob. ' + etiqueta(PROBABILIDADES, nivelProbabilidad(l.probabilidad)).toLowerCase() : '') }) : null,
       l.proxima_accion || l.fecha_proxima_accion
         ? el('div', { class: vencida ? 'vencida' : 'muted', text: (l.proxima_accion || 'Próxima acción') + (l.fecha_proxima_accion ? ' · ' + fechaSimple(l.fecha_proxima_accion) : '') })
         : null,
