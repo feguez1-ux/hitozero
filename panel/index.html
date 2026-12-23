@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=11">
+  <link rel="stylesheet" href="/panel/panel.css?v=12">
 </head>
 <body>
   <!-- Ingreso -->
@@ -37,6 +37,7 @@
         <a href="/panel/alertas.html">Alertas</a>
         <a href="#/" id="nav-lista">Listado</a>
         <a href="#/embudo" id="nav-embudo">Embudo</a>
+        <a href="/panel/clientes.html">Clientes</a>
         <a href="/panel/documentos.html">Plantillas</a>
         <a href="/panel/marketing.html">Marketing</a>
         <a href="#/asistente" id="nav-asistente">Asistente</a>
@@ -216,6 +217,11 @@
         </section>
 
         <aside class="lateral" id="ficha-lateral">
+          <section class="card" id="ficha-cliente" hidden>
+            <h2>Cliente</h2>
+            <p class="muted">Negocio ganado. Sus proyectos, entregas y cobros están en Clientes.</p>
+            <a class="btn btn-sm" id="enlace-cliente" href="/panel/clientes.html">Ver o crear su proyecto</a>
+          </section>
           <section class="card" id="ficha-seguimiento" hidden>
             <h2>Seguimiento</h2>
             <div id="seguimiento-cuerpo"></div>
@@ -288,7 +294,7 @@
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
   <script src="/panel/seguimiento.js?v=2"></script>
-  <script src="/panel/panel.js?v=10"></script>
+  <script src="/panel/panel.js?v=11"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

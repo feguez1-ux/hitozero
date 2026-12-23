@@ -15,8 +15,14 @@ const TIPOS = [
   ['reunion_proxima', 'Reuniones próximas'],
   ['seguimiento', 'Seguimientos vencidos o para hoy'],
   ['retomar', 'Clientes por retomar'],
+  ['cobro_vencido', 'Cobros vencidos'],
+  ['cobro_por_vencer', 'Cobros por vencer'],
+  ['entrega', 'Entregas de proyectos'],
+  ['ganado_sin_proyecto', 'Ganados sin proyecto'],
   ['reunion_sin_resultado', 'Reuniones sin resultado registrado'],
 ];
+
+const SOLO_FECHA = ['cobro_vencido', 'cobro_por_vencer', 'entrega', 'ganado_sin_proyecto'];
 
 const fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, day: 'numeric', month: 'short' });
 const fmtFechaHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -25,6 +31,8 @@ function linea(a) {
   const quien = a.nombre + (a.empresa ? ' · ' + a.empresa : '');
   const f = new Date(a.fecha);
   const detalle = String(a.detalle || '').replace(/\s+/g, ' ').slice(0, 120);
+  // Cobros y entregas: fecha sin hora.
+  if (SOLO_FECHA.includes(a.tipo)) return '• ' + quien + ' (' + fmtFecha.format(f) + '): ' + detalle;
   // Alertas de un lead: qué tenía anotado, situación y sugerencia. Alertas de reuniones: fecha y detalle.
   if (!a.situacion) return '• ' + quien + ' (' + fmtFechaHora.format(f) + '): ' + detalle;
   const plan = a.tipo === 'seguimiento' ? ' (' + fmtFecha.format(f) + ')' : '';

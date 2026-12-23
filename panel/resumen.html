@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=10">
+  <link rel="stylesheet" href="/panel/panel.css?v=12">
   <link rel="stylesheet" href="/panel/resumen.css?v=2">
   <link rel="stylesheet" href="/panel/marketing-plan.css?v=1">
 </head>
@@ -25,6 +25,7 @@
         <a href="/panel/alertas.html">Alertas</a>
         <a href="/panel/#/">Listado</a>
         <a href="/panel/#/embudo">Embudo</a>
+        <a href="/panel/clientes.html">Clientes</a>
         <a href="/panel/documentos.html">Plantillas</a>
         <a href="/panel/marketing.html">Marketing</a>
         <a href="/panel/#/asistente">Asistente</a>
@@ -80,6 +81,13 @@
           <h2>Seguimiento pendiente</h2>
           <p class="sub">Próximas acciones vencidas o para hoy, y leads nuevos sin contactar hace más de 24 horas.</p>
           <ul class="lista rs-lista" id="seguimiento"></ul>
+        </section>
+
+        <!-- Proyectos y cobros (resumen-proyectos.js) -->
+        <section class="card">
+          <div class="card-head"><h2>Proyectos y cobros</h2><a href="/panel/clientes.html#/cobros">Ver cobros</a></div>
+          <p class="sub">Situación actual, sin filtro de periodo.</p>
+          <dl class="cifras" id="rs-proyectos"></dl>
         </section>
 
         <!-- Embudo -->
@@ -158,6 +166,7 @@
   <script src="/panel/marketing-plan-config.js?v=1"></script>
   <script src="/panel/marketing-resultados.js?v=1"></script>
   <script src="/panel/resumen.js?v=3"></script>
+  <script src="/panel/resumen-proyectos.js?v=1"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

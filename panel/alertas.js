@@ -15,9 +15,20 @@
     { id: 'reunion_proxima', titulo: 'Reuniones próximas', ayuda: 'Revisa la ficha del cliente antes de entrar.' },
     { id: 'seguimiento', titulo: 'Seguimientos vencidos o para hoy', ayuda: 'Los agendaste tú, o quedaron agendados al registrar un contacto.' },
     { id: 'retomar', titulo: 'Clientes por retomar', ayuda: 'No tienen próxima acción agendada y pasó el plazo de su etapa.' },
+    { id: 'cobro_vencido', titulo: 'Cobros vencidos', ayuda: 'Pasó la fecha y queda saldo. Abre el proyecto para registrar el pago o preparar el recordatorio.' },
+    { id: 'cobro_por_vencer', titulo: 'Cobros por vencer', ayuda: 'Vencen en los próximos días.' },
+    { id: 'entrega', titulo: 'Entregas de proyectos', ayuda: 'Atrasadas o con fecha comprometida cerca.' },
+    { id: 'ganado_sin_proyecto', titulo: 'Ganados sin proyecto', ayuda: 'Pásalos a cliente para llevar sus entregas y cobros.' },
     { id: 'reunion_sin_resultado', titulo: 'Reuniones sin resultado', ayuda: 'Ya pasaron: indica si se realizaron.' }
   ];
-  var CAMPOS_CONFIG = ['dias_nuevo', 'dias_contactado', 'dias_reunion_agendada', 'dias_diagnostico', 'dias_propuesta', 'dias_negociacion', 'horas_reunion'];
+  // Avisos que se resuelven en Clientes. La clave de los tres primeros es "tipo:proyecto:…".
+  var DE_PROYECTO = ['cobro_vencido', 'cobro_por_vencer', 'entrega'];
+  function enlace(a) {
+    if (DE_PROYECTO.indexOf(a.tipo) >= 0) return '/panel/clientes.html#/proyecto/' + a.clave.split(':')[1];
+    if (a.tipo === 'ganado_sin_proyecto') return '/panel/clientes.html#/lead/' + a.lead_id;
+    return '/panel/#/lead/' + a.lead_id;
+  }
+  var CAMPOS_CONFIG = ['dias_nuevo', 'dias_contactado', 'dias_reunion_agendada', 'dias_diagnostico', 'dias_propuesta', 'dias_negociacion', 'horas_reunion', 'dias_entrega', 'dias_cobro'];
 
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
@@ -51,6 +62,11 @@
   function cuando(a) {
     var f = new Date(a.fecha);
     if (a.tipo === 'seguimiento') return ymd(f) === ymd(new Date()) ? 'Para hoy' : 'Venció el ' + fmtFecha.format(f);
+    if (DE_PROYECTO.indexOf(a.tipo) >= 0) {
+      var dia = ymd(f), hoy = ymd(new Date());
+      return (dia < hoy ? 'Venció el ' : dia === hoy ? 'Hoy, ' : 'Para el ') + fmtFecha.format(f);
+    }
+    if (a.tipo === 'ganado_sin_proyecto') return '';
     if (a.tipo === 'reunion_proxima') return fmtFechaHora.format(f) + ' (' + relativo(f) + ')';
     if (a.tipo === 'retomar' || a.tipo === 'whatsapp') return ''; // lo dice la situación
     return fmtFechaHora.format(f);
@@ -86,6 +102,11 @@
         }, 'Reunión con ' + a.nombre + ' marcada: ' + e[1].toLowerCase() + '.'));
       });
     }
+    if (DE_PROYECTO.indexOf(a.tipo) >= 0 || a.tipo === 'ganado_sin_proyecto') {
+      lista.push(botonAccion('Recordar en 3 días', function () {
+        return db.from('alertas_pospuestas').upsert({ clave: a.clave, hasta: new Date(Date.now() + 3 * DIA).toISOString() });
+      }, 'Te lo recordaremos en 3 días.'));
+    }
     return lista;
   }
 
@@ -94,7 +115,7 @@
     var partes = [cuando(a), a.detalle].filter(Boolean);
     return el('li', { class: 'al-item' }, [
       el('div', { class: 'al-texto' }, [
-        el('a', { href: '/panel/#/lead/' + a.lead_id, text: a.nombre + (a.empresa ? ' · ' + a.empresa : '') }),
+        el('a', { href: enlace(a), text: a.nombre + (a.empresa ? ' · ' + a.empresa : '') }),
         partes.length ? el('p', { text: partes.join(' · ') }) : null,
         // Las alertas de un lead traen situación, sugerencia y acciones; las de reuniones, solo botones.
         a.situacion && !a.pospuesta_hasta ? seguimiento.bloque(a, confirmar) : null
