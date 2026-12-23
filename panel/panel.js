@@ -14,9 +14,15 @@
     ['ganado', 'Ganado'], ['perdido', 'Perdido']
   ];
   var ORIGENES = [
-    ['web', 'Web'], ['whatsapp', 'WhatsApp'], ['meta_lead_ads', 'Meta Lead Ads'],
+    ['web', 'Web'], ['whatsapp', 'WhatsApp'], ['instagram', 'Instagram'], ['meta_lead_ads', 'Meta Lead Ads'],
     ['referido', 'Referido'], ['contacto_directo', 'Contacto directo'], ['otro', 'Otro']
   ];
+  var SIN_ORIGEN = 'sin_registrar'; // solo en el panel: en la base el origen queda vacío
+  function nombreOrigen(o) { return o ? etiqueta(ORIGENES, o) : 'Sin registrar'; }
+  function filtrarOrigen(q, valor) {
+    if (!valor) return q;
+    return valor === SIN_ORIGEN ? q.is('origen', null) : q.eq('origen', valor);
+  }
   // Tamaño según ventas anuales sin IVA (Ley 20.416, art. 2, y SII). Los límites oficiales están en UF;
   // los pesos son una referencia redondeada a decenas de millones. Para actualizarlos basta con cambiar UF_REF.
   var UF_REF = { valor: 41606.18, fecha: '2026-12-22' }; // sii.cl/valores_y_fechas/uf/uf2026.htm
@@ -194,7 +200,7 @@
   // ---------- Listado ----------
   var filtros = $('filtros');
   opciones(filtros.estado, ESTADOS);
-  opciones(filtros.origen, ORIGENES);
+  opciones(filtros.origen, ORIGENES.concat([[SIN_ORIGEN, 'Sin registrar']]));
   var tBusqueda = null, consulta = 0;
 
   filtros.addEventListener('input', function (e) {
@@ -221,7 +227,7 @@
       .order('created_at', { ascending: false })
       .limit(500);
     if (filtros.estado.value) q = q.eq('estado', filtros.estado.value);
-    if (filtros.origen.value) q = q.eq('origen', filtros.origen.value);
+    q = filtrarOrigen(q, filtros.origen.value);
     if (filtros.desde.value) q = q.gte('created_at', inicioDia(filtros.desde.value));
     if (filtros.hasta.value) q = q.lt('created_at', inicioDia(filtros.hasta.value, 1));
     var texto = filtros.q.value.replace(/[,()*%\\:"']/g, ' ').trim();
@@ -254,7 +260,7 @@
         el('td', { class: 'muted', text: fechaHora(l.created_at) }),
         el('td', null, [el('div', { class: 'nombre', text: l.nombre }), el('div', { class: 'muted', text: l.correo || l.telefono || '' })]),
         el('td', { text: l.empresa || '—' }),
-        el('td', { text: etiqueta(ORIGENES, l.origen) }),
+        el('td', { text: nombreOrigen(l.origen) }),
         el('td', null, [badge(l.estado)]),
         el('td', { class: 'num', text: l.monto_estimado != null ? fmtPesos.format(l.monto_estimado) : '—' }),
         el('td', null, [proxima])
@@ -273,7 +279,7 @@
   // ---------- Ficha ----------
   var formLead = $('form-lead');
   opciones(formLead.estado, ESTADOS);
-  opciones(formLead.origen, ORIGENES);
+  opciones(formLead.origen, [['', '¿Cómo llegó?']].concat(ORIGENES, [[SIN_ORIGEN, 'No lo sé']]));
   opciones(formLead.tamano_empresa, TAMANOS);
   opciones(formLead.probabilidad, PROBABILIDADES);
   $('tamano-uf').textContent = 'Pesos aproximados con la UF del ' + fechaSimple(UF_REF.fecha) + ' (' + fmtPesos.format(UF_REF.valor) + ').';
@@ -359,7 +365,7 @@
     $('ficha-sub').textContent = 'Para referidos y contactos directos. Obligatorio: nombre y al menos teléfono o correo.';
     $('ficha-utm').textContent = '';
     formLead.estado.value = 'nuevo';
-    formLead.origen.value = 'referido';
+    formLead.origen.value = '';
     formLead.tamano_empresa.value = '';
     actualizarMotivo();
     mensaje('lead-msg', '');
@@ -413,19 +419,26 @@
     return Promise.all([cargarWhatsapp(), cargarSeguimientoFicha()]);
   }
 
+  // "WhatsApp (vino desde Instagram)": cuando el dato automático dice de dónde venía.
+  function canalPreciso(l) {
+    var c = window.CanalesLeads.canalDe(l);
+    return (l.origen === 'web' || l.origen === 'whatsapp') && c !== l.origen ? ' (vino desde ' + window.CanalesLeads.NOMBRES[c] + ')' : '';
+  }
+
   function pintarLead() {
     var l = leadActual;
     $('ficha-titulo').textContent = l.nombre + (l.empresa ? ' · ' + l.empresa : '');
     var b = $('ficha-estado');
     b.className = 'badge e-' + l.estado;
     b.textContent = etiqueta(ESTADOS, l.estado);
-    $('ficha-sub').textContent = 'Ingresó el ' + fechaHora(l.created_at) + ' · origen ' + etiqueta(ORIGENES, l.origen) +
+    $('ficha-sub').textContent = 'Ingresó el ' + fechaHora(l.created_at) + ' · origen ' + nombreOrigen(l.origen) + canalPreciso(l) +
       ' · última modificación ' + fechaHora(l.updated_at);
     CAMPOS_LEAD.forEach(function (c) {
       var v = l[c];
       formLead[c].value = v == null ? '' : String(v);
     });
     formLead.probabilidad.value = nivelProbabilidad(l.probabilidad);
+    formLead.origen.value = l.origen || SIN_ORIGEN;
     actualizarMotivo();
     pintarSocios(l.contactos_adicionales);
     var utm = $('ficha-utm');
@@ -449,6 +462,8 @@
     if (!modoNuevo && formLead.probabilidad.value === nivelProbabilidad(leadActual.probabilidad)) datos.probabilidad = leadActual.probabilidad;
     if (!datos.nombre) { mensaje('lead-msg', 'El nombre es obligatorio.', 'error'); return; }
     if (!datos.telefono && !datos.correo) { mensaje('lead-msg', 'Ingresa al menos teléfono o correo.', 'error'); return; }
+    if (!datos.origen) { mensaje('lead-msg', 'Elige cómo llegó este lead. Si no lo sabes, marca "No lo sé".', 'error'); formLead.origen.focus(); return; }
+    if (datos.origen === SIN_ORIGEN) datos.origen = null;
     var socios = leerSocios(datos.correo);
     if (socios.error) { mensaje('lead-msg', socios.error, 'error'); socios.campo.focus(); return; }
     datos.contactos_adicionales = socios.lista;
@@ -591,7 +606,7 @@
 
   // ---------- Embudo (kanban) ----------
   var filtrosEmbudo = $('filtros-embudo');
-  opciones(filtrosEmbudo.origen, ORIGENES);
+  opciones(filtrosEmbudo.origen, ORIGENES.concat([[SIN_ORIGEN, 'Sin registrar']]));
   var leadsEmbudo = [], seguimientoEmbudo = null, consultaEmbudo = 0, tBusquedaEmbudo = null;
 
   filtrosEmbudo.addEventListener('input', function (e) {
@@ -606,7 +621,7 @@
       .select('id,nombre,empresa,estado,origen,monto_estimado,probabilidad,proxima_accion,fecha_proxima_accion,updated_at')
       .order('updated_at', { ascending: false })
       .limit(1000);
-    if (filtrosEmbudo.origen.value) q = q.eq('origen', filtrosEmbudo.origen.value);
+    q = filtrarOrigen(q, filtrosEmbudo.origen.value);
     if (!filtrosEmbudo.cerrados.checked) {
       var limite = new Date(Date.now() - 90 * 864e5).toISOString();
       q = q.or('estado.not.in.(ganado,perdido),updated_at.gte.' + limite);

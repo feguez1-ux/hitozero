@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=10">
-  <link rel="stylesheet" href="/panel/resumen.css?v=2">
+  <link rel="stylesheet" href="/panel/resumen.css?v=3">
   <link rel="stylesheet" href="/panel/marketing-plan.css?v=1">
 </head>
 <body>
@@ -66,6 +66,21 @@
         <div id="mk-resultados" class="pr-tablero"><p>Cargando…</p></div>
       </section>
 
+      <!-- Canales: qué trae clientes (canales.js) -->
+      <section class="card rs-ancho cn-tarjeta" aria-labelledby="canales-titulo">
+        <h2 id="canales-titulo">¿De dónde vienen mis mejores clientes?</h2>
+        <p class="cn-respuesta" id="canales-respuesta">Cargando…</p>
+        <p class="sub" id="canales-detalle"></p>
+        <div class="tabla-wrap" id="canales-tabla" hidden>
+          <table class="tabla tabla-fija cn-tabla">
+            <thead><tr><th>Canal</th><th class="num">Leads</th><th class="num">Con reunión</th><th class="num">Con propuesta</th><th class="num">Ganados</th><th class="num">Monto ganado</th></tr></thead>
+            <tbody id="canales"></tbody>
+          </table>
+        </div>
+        <p class="kpi-nota cn-nota" id="canales-campanas"></p>
+        <p class="kpi-nota cn-nota">Cuenta todos tus leads desde el inicio, sin importar el periodo elegido arriba. "Con reunión" y "Con propuesta" son los que alcanzaron esa etapa. El monto es el estimado en la ficha de cada negocio ganado.</p>
+      </section>
+
       <div class="rs-grid">
         <!-- Hoy -->
         <section class="card">
@@ -90,15 +105,6 @@
           <p class="kpi-nota" id="perdidas"></p>
         </section>
 
-        <!-- Origen -->
-        <section class="card">
-          <h2>¿De dónde llegan los leads?</h2>
-          <p class="sub">Leads nuevos del periodo por origen y por campaña.</p>
-          <div class="barras" id="origenes" role="list"></div>
-          <h2 class="rs-sub">Campañas</h2>
-          <div class="barras" id="campanas" role="list"></div>
-        </section>
-
         <!-- WhatsApp -->
         <section class="card">
           <h2>WhatsApp</h2>
@@ -114,7 +120,7 @@
         </section>
 
         <!-- Visitas web -->
-        <section class="card">
+        <section class="card rs-doble">
           <h2>Visitas a hitozero.cl</h2>
           <p class="sub">Contador propio sin cookies. No cuenta robots ni tus visitas desde este navegador.</p>
           <dl class="cifras">
@@ -157,7 +163,8 @@
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
   <script src="/panel/marketing-plan-config.js?v=1"></script>
   <script src="/panel/marketing-resultados.js?v=1"></script>
-  <script src="/panel/resumen.js?v=3"></script>
+  <script src="/panel/canales.js?v=1"></script>
+  <script src="/panel/resumen.js?v=4"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

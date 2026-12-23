@@ -130,7 +130,10 @@ async function buscarLead(db, telefono) {
 
 // hitozero.cl/agenda (enlace del perfil de Instagram) abre WhatsApp con esta frase escrita: ver vercel.json.
 function procedencia(texto) {
-  return /\bvengo de instagram\b/i.test(texto) ? { utm_source: 'instagram', utm_medium: 'perfil' } : {};
+  if (/\bvengo de instagram\b/i.test(texto)) return { utm_source: 'instagram', utm_medium: 'perfil' };
+  // Frase del botón de WhatsApp de la web: ver script.js.
+  if (/\bquiero agendar una consultor[ií]a gratuita\b/i.test(texto)) return { utm_source: 'hitozero.cl', utm_medium: 'boton_whatsapp' };
+  return {};
 }
 
 async function crearLead(db, { nombre, telefono, texto }) {
