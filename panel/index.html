@@ -178,6 +178,11 @@
               <label>Empresa<input name="empresa" maxlength="160"></label>
               <label>Teléfono<input name="telefono" maxlength="30" inputmode="tel"></label>
               <label>Correo<input name="correo" type="email" maxlength="200"></label>
+              <div class="span2 socios">
+                <div id="socios"></div>
+                <button type="button" class="btn-link" id="btn-socio">+ Agregar socio u otra persona de la empresa</button>
+                <span class="muted" id="socios-ayuda">Opcional, hasta 3. También reciben los documentos que envíes.</span>
+              </div>
               <label>Industria<input name="industria" maxlength="80"></label>
               <label>Tamaño de empresa (ventas anuales)<select name="tamano_empresa" aria-describedby="tamano-ayuda"></select></label>
               <p class="muted span2 ayuda" id="tamano-ayuda">Ventas anuales sin IVA. Límites oficiales: micro hasta 2.400 UF, pequeña hasta 25.000 UF, mediana hasta 100.000 UF y grande sobre 100.000 UF. <span id="tamano-uf"></span> Fuente: <a href="https://www.bcn.cl/leychile/navegar?idNorma=1010668" target="_blank" rel="noopener">Ley 20.416</a> y <a href="https://www.sii.cl/sobre_el_sii/estadisticas_de_empresas.html" target="_blank" rel="noopener">SII</a>.</p>
