@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=7">
+  <link rel="stylesheet" href="/panel/panel.css?v=8">
 </head>
 <body>
   <!-- Ingreso -->
@@ -179,7 +179,8 @@
               <label>Teléfono<input name="telefono" maxlength="30" inputmode="tel"></label>
               <label>Correo<input name="correo" type="email" maxlength="200"></label>
               <label>Industria<input name="industria" maxlength="80"></label>
-              <label>Tamaño de empresa<select name="tamano_empresa"></select></label>
+              <label>Tamaño de empresa (ventas anuales)<select name="tamano_empresa" aria-describedby="tamano-ayuda"></select></label>
+              <p class="muted span2 ayuda" id="tamano-ayuda">Ventas anuales sin IVA. Límites oficiales: micro hasta 2.400 UF, pequeña hasta 25.000 UF, mediana hasta 100.000 UF y grande sobre 100.000 UF. <span id="tamano-uf"></span> Fuente: <a href="https://www.bcn.cl/leychile/navegar?idNorma=1010668" target="_blank" rel="noopener">Ley 20.416</a> y <a href="https://www.sii.cl/sobre_el_sii/estadisticas_de_empresas.html" target="_blank" rel="noopener">SII</a>.</p>
               <label>Comuna<input name="comuna" maxlength="80"></label>
               <label>Ciudad<input name="ciudad" maxlength="80"></label>
             </fieldset>
@@ -265,6 +266,6 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/panel.js?v=6"></script>
+  <script src="/panel/panel.js?v=7"></script>
 </body>
 </html>

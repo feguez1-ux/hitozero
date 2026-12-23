@@ -17,7 +17,20 @@
     ['web', 'Web'], ['whatsapp', 'WhatsApp'], ['meta_lead_ads', 'Meta Lead Ads'],
     ['referido', 'Referido'], ['contacto_directo', 'Contacto directo'], ['otro', 'Otro']
   ];
-  var TAMANOS = [['', 'Sin definir'], ['micro', 'Micro'], ['pequena', 'Pequeña'], ['mediana', 'Mediana'], ['grande', 'Grande']];
+  // Tamaño según ventas anuales sin IVA (Ley 20.416, art. 2, y SII). Los límites oficiales están en UF;
+  // los pesos son una referencia redondeada a decenas de millones. Para actualizarlos basta con cambiar UF_REF.
+  var UF_REF = { valor: 41606.18, fecha: '2026-12-22' }; // sii.cl/valores_y_fechas/uf/uf2026.htm
+  var LIMITES_UF = { micro: 2400, pequena: 25000, mediana: 100000 };
+  function millones(uf) {
+    return (Math.round(uf * UF_REF.valor / 1e7) * 10).toLocaleString('es-CL', { useGrouping: 'always' });
+  }
+  var TAMANOS = [
+    ['', 'Sin definir'],
+    ['micro', 'Micro: hasta $' + millones(LIMITES_UF.micro) + ' millones'],
+    ['pequena', 'Pequeña: $' + millones(LIMITES_UF.micro) + ' a $' + millones(LIMITES_UF.pequena) + ' millones'],
+    ['mediana', 'Mediana: $' + millones(LIMITES_UF.pequena) + ' a $' + millones(LIMITES_UF.mediana) + ' millones'],
+    ['grande', 'Grande: más de $' + millones(LIMITES_UF.mediana) + ' millones']
+  ];
   var TIPOS_ACTIVIDAD = {
     nota: 'Nota', llamada: 'Llamada', correo: 'Correo', whatsapp: 'WhatsApp',
     reunion: 'Reunión', cambio_estado: 'Cambio de estado', sistema: 'Sistema'
@@ -248,6 +261,7 @@
   opciones(formLead.estado, ESTADOS);
   opciones(formLead.origen, ORIGENES);
   opciones(formLead.tamano_empresa, TAMANOS);
+  $('tamano-uf').textContent = 'Pesos aproximados con la UF del ' + fechaSimple(UF_REF.fecha) + ' (' + fmtPesos.format(UF_REF.valor) + ').';
 
   function actualizarMotivo() {
     $('campo-motivo').hidden = formLead.estado.value !== 'perdido';
