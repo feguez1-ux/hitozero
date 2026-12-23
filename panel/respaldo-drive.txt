@@ -1,0 +1,112 @@
+// Respaldo diario de Hito Zero en Google Drive.
+// Lo generó hitozero.cl/panel/respaldo.html. No compartas este código: incluye tu token de acceso.
+// Cada noche pide una copia ya cifrada, la guarda en la carpeta "Respaldos Hito Zero" y comprueba
+// que quedó idéntica. Si algo falla, te llega un correo.
+
+const API = '__API__';
+const LLAVE = '__LLAVE__';
+const TOKEN = '__TOKEN__';
+const CARPETA = 'Respaldos Hito Zero';
+const ZONA = 'America/Santiago';
+const DIAS = 30;    // se guarda todo lo de los últimos 30 días
+const MESES = 12;   // y la primera copia de cada uno de los últimos 12 meses
+
+// Ejecuta esta función una sola vez: programa la copia de cada noche y hace la primera.
+function instalar() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'respaldar') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('respaldar').timeBased().atHour(22).everyDays(1).inTimezone(ZONA).create();
+  respaldar();
+}
+
+function respaldar() {
+  try {
+    const texto = llamar('respaldo_generar', { p_token: TOKEN });
+    const copia = JSON.parse(texto);
+    if (copia.tipo !== 'respaldo-hitozero' || !copia.datos || !copia.llave_privada) throw new Error('La copia llegó incompleta');
+
+    const carpeta = obtenerCarpeta();
+    const nombre = 'hitozero-' + Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd-HHmm') + '.json';
+    const archivo = carpeta.createFile(nombre, texto, 'application/json');
+    if (huella(DriveApp.getFileById(archivo.getId()).getBlob().getBytes()) !== huella(Utilities.newBlob(texto).getBytes())) {
+      throw new Error('El archivo guardado en Drive no quedó igual a la copia');
+    }
+    llamar('respaldo_confirmar', { p_token: TOKEN, p_id: copia.id, p_archivo: archivo.getId() });
+    borrarAntiguas(carpeta);
+    revisarAcceso(carpeta);
+    console.log('Copia guardada: ' + nombre);
+  } catch (e) {
+    avisar('Falló el respaldo de Hito Zero',
+      'La copia de hoy no se completó.\n\nMotivo: ' + e.message + '\n\nTus copias anteriores siguen en Drive. ' +
+      'Se intentará de nuevo mañana. Si se repite, pide a Claude que lo revise.');
+    throw e;
+  }
+}
+
+// Llama a la base; si la conexión falla, reintenta dos veces.
+function llamar(funcion, datos) {
+  let error = '';
+  for (let i = 0; i < 3; i++) {
+    if (i) Utilities.sleep(20000 * i);
+    try {
+      const r = UrlFetchApp.fetch(API + '/rest/v1/rpc/' + funcion, {
+        method: 'post', contentType: 'application/json', headers: { apikey: LLAVE },
+        payload: JSON.stringify(datos), muteHttpExceptions: true
+      });
+      if (r.getResponseCode() === 200) return r.getContentText('UTF-8');
+      error = 'respuesta ' + r.getResponseCode() + ' de la base: ' + r.getContentText().slice(0, 200);
+    } catch (e) { error = e.message; }
+  }
+  throw new Error(error);
+}
+
+function obtenerCarpeta() {
+  const guardado = PropertiesService.getScriptProperties();
+  const id = guardado.getProperty('carpeta');
+  if (id) {
+    try {
+      const c = DriveApp.getFolderById(id);
+      if (!c.isTrashed()) return c;
+    } catch (e) { /* la borraron: se crea otra */ }
+  }
+  const nueva = DriveApp.createFolder(CARPETA);
+  guardado.setProperty('carpeta', nueva.getId());
+  return nueva;
+}
+
+// Solo toca archivos creados por este script; van a la papelera, no se eliminan de inmediato.
+function borrarAntiguas(carpeta) {
+  const copias = [];
+  const it = carpeta.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    const m = /^hitozero-(\d{4}-\d{2})-\d{2}-\d{4}\.json$/.exec(f.getName());
+    if (m) copias.push({ archivo: f, nombre: f.getName(), mes: m[1] });
+  }
+  copias.sort(function (a, b) { return a.nombre < b.nombre ? -1 : 1; });
+  const primeras = {};
+  copias.forEach(function (c) { if (!primeras[c.mes]) primeras[c.mes] = c.nombre; });
+  const mesesGuardados = Object.keys(primeras).sort().slice(-MESES);
+  const limite = 'hitozero-' + Utilities.formatDate(new Date(Date.now() - DIAS * 86400000), ZONA, 'yyyy-MM-dd');
+  copias.forEach(function (c) {
+    const mensual = mesesGuardados.indexOf(c.mes) >= 0 && primeras[c.mes] === c.nombre;
+    if (c.nombre < limite && !mensual) c.archivo.setTrashed(true);
+  });
+}
+
+function revisarAcceso(carpeta) {
+  const abierta = carpeta.getSharingAccess() !== DriveApp.Access.PRIVATE;
+  if (abierta || carpeta.getEditors().length || carpeta.getViewers().length) {
+    avisar('La carpeta de respaldos está compartida',
+      'La carpeta "' + CARPETA + '" debería ser solo tuya. Los archivos están cifrados, pero quítale el acceso a los demás: ' + carpeta.getUrl());
+  }
+}
+
+function huella(bytes) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes));
+}
+
+function avisar(asunto, texto) {
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), asunto, texto);
+}

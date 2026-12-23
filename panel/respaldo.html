@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Respaldo · Hito Zero</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/panel.css?v=12">
+  <link rel="stylesheet" href="/panel/resumen.css?v=2">
+  <link rel="stylesheet" href="/panel/respaldo.css?v=1">
+</head>
+<body>
+  <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
+
+  <div id="vista-respaldo" hidden>
+    <header class="top">
+      <a href="/panel/#/" class="top-brand"><img src="/assets/logo-hitozero.png" alt="Hito Zero"><span>Leads</span></a>
+      <nav class="top-nav" aria-label="Secciones">
+        <a href="/panel/resumen.html">Resumen</a>
+        <a href="/panel/alertas.html">Alertas</a>
+        <a href="/panel/#/">Listado</a>
+        <a href="/panel/#/embudo">Embudo</a>
+        <a href="/panel/clientes.html">Clientes</a>
+        <a href="/panel/documentos.html">Plantillas</a>
+        <a href="/panel/marketing.html">Marketing</a>
+        <a href="/panel/#/asistente">Asistente WSP</a>
+      </nav>
+      <div class="top-user"><span id="usuario"></span><button type="button" id="btn-salir" class="btn-link">Salir</button></div>
+    </header>
+
+    <main class="wrap rp">
+      <div class="rs-cabecera">
+        <div>
+          <h1>Respaldo de tus datos</h1>
+          <p class="sub" id="rp-estado">Cargando…</p>
+        </div>
+      </div>
+      <p class="msg" id="rp-msg" role="status"></p>
+
+      <section class="card" id="rp-activar" hidden>
+        <h2>Activar el respaldo</h2>
+        <ol class="rp-pasos">
+          <li>
+            <b>Crea la clave de tus copias.</b>
+            <p class="muted">Es la única forma de abrirlas. Guárdala en tu gestor de contraseñas y también en papel: si se pierde, nadie puede recuperar las copias, tampoco Claude.</p>
+            <form id="form-clave" class="stack">
+              <input type="text" name="usuario" autocomplete="username" value="respaldo-hitozero" class="rp-oculto" tabindex="-1" aria-hidden="true" readonly>
+              <label>Clave
+                <input type="text" name="clave" autocomplete="new-password" minlength="16" required spellcheck="false" autocapitalize="off">
+              </label>
+              <button type="button" class="btn-link rp-izq" id="btn-generar">Crear otra clave segura</button>
+              <label class="check"><input type="checkbox" name="guardada" required> Ya la guardé en mi gestor y en papel</label>
+              <div class="acciones">
+                <button type="submit" class="btn btn-sm">Usar esta clave</button>
+                <span class="msg" id="clave-msg" role="status"></span>
+              </div>
+            </form>
+          </li>
+          <li id="paso-codigo" class="rp-espera">
+            <b>Copia el código para tu Google Drive.</b>
+            <p class="muted">Se muestra solo esta vez. Si cierras la página antes de terminar, empieza de nuevo desde el paso 1.</p>
+            <button type="button" class="btn btn-sm" id="btn-copiar" disabled>Copiar código</button>
+            <span class="msg" id="copiar-msg" role="status"></span>
+          </li>
+          <li id="paso-google" class="rp-espera">
+            <b>Pégalo en Google.</b>
+            <p class="muted"><a href="https://script.google.com/create" target="_blank" rel="noopener">Abre un proyecto nuevo de Apps Script</a> con tu cuenta frodriguez@hitozero.cl. Borra lo que aparece, pega el código y guarda con Ctrl+S.</p>
+          </li>
+          <li id="paso-ejecutar" class="rp-espera">
+            <b>Ejecútalo una vez.</b>
+            <p class="muted">Arriba, elige la función <b>instalar</b> y presiona <b>Ejecutar</b>. Google te pedirá permiso para crear archivos en tu Drive, enviarte correos y funcionar cada noche. Al terminar, vuelve aquí.</p>
+            <button type="button" class="btn btn-sm" id="btn-comprobar" disabled>Comprobar que llegó la copia</button>
+            <span class="msg" id="comprobar-msg" role="status"></span>
+          </li>
+        </ol>
+      </section>
+
+      <section class="card" id="rp-abrir">
+        <h2>Comprobar o recuperar una copia</h2>
+        <p class="muted">Descarga una copia desde la carpeta "Respaldos Hito Zero" de tu Drive y elígela aquí. Se abre solo en este computador y no cambia nada en tu sistema.</p>
+        <form id="form-abrir" class="rp-abrir">
+          <label>Archivo de la copia
+            <input type="file" name="archivo" accept=".json,application/json" required>
+          </label>
+          <label>Clave de tus copias
+            <input type="password" name="clave" autocomplete="off" required>
+          </label>
+          <div class="acciones">
+            <button type="submit" class="btn btn-sm">Abrir copia</button>
+            <span class="msg" id="abrir-msg" role="status"></span>
+          </div>
+        </form>
+
+        <div id="rp-contenido" hidden>
+          <p id="rp-resumen"></p>
+          <div class="tabla-wrap">
+            <table class="tabla rp-tabla">
+              <thead><tr><th>Recuperar</th><th>Datos</th><th class="num">En la copia</th><th class="num">Hoy</th></tr></thead>
+              <tbody id="rp-filas"></tbody>
+            </table>
+          </div>
+          <form id="form-sql" class="stack rp-sql">
+            <h2>Recuperar</h2>
+            <label class="check"><input type="radio" name="modo" value="faltantes" checked> <span><b>Traer solo lo que falta.</b> Repone lo borrado y no toca lo demás. También vuelve lo que borraste a propósito.</span></label>
+            <label class="check"><input type="radio" name="modo" value="completo"> <span><b>Dejar todo como en la copia.</b> Se pierde lo que hayas cambiado o agregado después de esa fecha.</span></label>
+            <p class="muted">Descargarás un archivo con las instrucciones para la base. Ábrelo, copia su contenido, pégalo en el <a href="https://supabase.com/dashboard/project/oyrveduzpclurohzqfsp/sql/new" target="_blank" rel="noopener">editor de Supabase</a> y presiona Run. Si algo no calza, no se cambia nada. Bórralo al terminar, porque tiene datos de clientes sin cifrar.</p>
+            <div class="acciones">
+              <button type="submit" class="btn btn-sm">Descargar archivo de recuperación</button>
+              <span class="msg" id="sql-msg" role="status"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <p id="rp-cambiar" hidden><button type="button" class="btn-link rp-izq" id="btn-cambiar">Cambiar la clave o volver a instalar el código</button></p>
+    </main>
+  </div>
+
+  <script src="/panel/vendor/supabase-2.120.1.js"></script>
+  <script src="/panel/vendor/openpgp-6.3.3.js"></script>
+  <script src="/panel/aviso-alertas.js?v=1"></script>
+  <script src="/panel/respaldo-nucleo.js?v=1"></script>
+  <script src="/panel/respaldo.js?v=1"></script>
+</body>
+</html>

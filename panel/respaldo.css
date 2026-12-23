@@ -1,0 +1,21 @@
+/* Respaldo de datos. Usa las variables y componentes de panel.css y resumen.css. */
+.rp .card{margin:12px 0 20px}
+.rp-pasos{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:22px;max-width:680px}
+.rp-pasos p{margin:4px 0 10px}
+.rp-espera{opacity:.55}
+.rp-oculto{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.rp-izq{align-self:flex-start;padding-left:0}
+.rp input[name=clave]{font-family:ui-monospace,Consolas,monospace}
+.rp .check{flex-direction:row;justify-content:flex-start;align-self:flex-start;align-items:flex-start;gap:8px;font-weight:400;font-size:14px;color:var(--ink)}
+.rp .check input{width:auto;margin-top:4px;flex:none}
+.rp-abrir{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;max-width:760px}
+.rp-abrir .acciones{grid-column:1/-1}
+#rp-contenido{margin-top:20px}
+#rp-resumen{white-space:pre-line}
+.rp-tabla tbody tr{cursor:default}
+.rp-tabla input{width:auto}
+.rp-tabla .falta{color:var(--danger);font-weight:600}
+.rp-sql{margin-top:20px;max-width:760px}
+.rp-sql p{margin:0}
+.rp-alerta{color:var(--danger);font-weight:600}
+@media (max-width:700px){.rp-abrir{grid-template-columns:1fr}.rp-tabla th,.rp-tabla td{padding:9px 8px}}
