@@ -49,6 +49,7 @@
 
   // La página de Alertas entrega su propio total para no consultar dos veces.
   window.addEventListener('hz-alertas', function (e) { ultima = Date.now(); sesionPrevia = token(); pintar(e.detail); });
+  window.addEventListener('hz-alertas-cambio', function () { revisar(true); }); // al registrar un contacto
   window.addEventListener('hashchange', function () { revisar(true); });
   window.addEventListener('focus', function () { revisar(false); });
   setInterval(function () { if (!document.hidden) revisar(false); }, 5000); // detecta el ingreso; consulta cada 2 min

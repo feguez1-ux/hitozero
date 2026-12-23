@@ -1,6 +1,6 @@
 // Alertas comerciales (hitozero.cl/panel/alertas.html).
-// Las calcula la base (función alertas_activas, migración 0011): aquí solo se muestran,
-// se posponen o se resuelven. Misma sesión y control de acceso que el resto del panel.
+// Las calcula la base (función alertas_activas, migración 0018): aquí solo se muestran,
+// se registran, se posponen o se resuelven. Misma sesión y control de acceso que el resto del panel.
 (function () {
   'use strict';
 
@@ -13,12 +13,11 @@
   var TIPOS = [
     { id: 'whatsapp', titulo: 'WhatsApp sin responder', ayuda: 'El cliente escribió y nadie le ha contestado. Respóndele desde su ficha.' },
     { id: 'reunion_proxima', titulo: 'Reuniones próximas', ayuda: 'Revisa la ficha del cliente antes de entrar.' },
-    { id: 'seguimiento', titulo: 'Seguimientos vencidos o para hoy', ayuda: 'Al terminar, cambia la fecha de próxima acción en la ficha y la alerta desaparece.' },
-    { id: 'sin_contactar', titulo: 'Leads sin contactar', ayuda: 'Siguen en etapa "Nuevo".' },
-    { id: 'cotizacion', titulo: 'Cotizaciones sin respuesta', ayuda: 'Sin movimiento en el historial desde el envío.' },
+    { id: 'seguimiento', titulo: 'Seguimientos vencidos o para hoy', ayuda: 'Los agendaste tú, o quedaron agendados al registrar un contacto.' },
+    { id: 'retomar', titulo: 'Clientes por retomar', ayuda: 'No tienen próxima acción agendada y pasó el plazo de su etapa.' },
     { id: 'reunion_sin_resultado', titulo: 'Reuniones sin resultado', ayuda: 'Ya pasaron: indica si se realizaron.' }
   ];
-  var CAMPOS_CONFIG = ['horas_sin_contactar', 'dias_cotizacion', 'horas_reunion'];
+  var CAMPOS_CONFIG = ['dias_nuevo', 'dias_contactado', 'dias_reunion_agendada', 'dias_diagnostico', 'dias_propuesta', 'dias_negociacion', 'horas_reunion'];
 
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
@@ -36,6 +35,7 @@
     (hijos || []).forEach(function (h) { if (h != null) n.appendChild(typeof h === 'string' ? document.createTextNode(h) : h); });
     return n;
   }
+  var seguimiento = window.crearSeguimiento(db, el);
   function mensaje(id, t, tipo) { var m = $(id); m.textContent = t || ''; m.className = 'msg' + (tipo ? ' ' + tipo : ''); }
   function ymd(f) { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(f); }
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
@@ -52,9 +52,7 @@
     var f = new Date(a.fecha);
     if (a.tipo === 'seguimiento') return ymd(f) === ymd(new Date()) ? 'Para hoy' : 'Venció el ' + fmtFecha.format(f);
     if (a.tipo === 'reunion_proxima') return fmtFechaHora.format(f) + ' (' + relativo(f) + ')';
-    if (a.tipo === 'sin_contactar') return 'Ingresó ' + relativo(f);
-    if (a.tipo === 'cotizacion') return 'Sin movimiento ' + relativo(f);
-    if (a.tipo === 'whatsapp') return 'Escribió ' + relativo(f);
+    if (a.tipo === 'retomar' || a.tipo === 'whatsapp') return ''; // lo dice la situación
     return fmtFechaHora.format(f);
   }
 
@@ -81,11 +79,6 @@
 
   function acciones(a) {
     var lista = [];
-    if (a.tipo === 'sin_contactar') {
-      lista.push(botonAccion('Ya lo contacté', function () {
-        return db.from('leads').update({ estado: 'contactado' }).eq('id', a.lead_id).eq('estado', 'nuevo');
-      }, a.nombre + ' pasó a la etapa Contactado.'));
-    }
     if (a.tipo === 'reunion_sin_resultado') {
       [['realizada', 'Se realizó'], ['no_asistio', 'No asistió']].forEach(function (e) {
         lista.push(botonAccion(e[1], function () {
@@ -93,46 +86,23 @@
         }, 'Reunión con ' + a.nombre + ' marcada: ' + e[1].toLowerCase() + '.'));
       });
     }
-    if (a.tipo === 'cotizacion') {
-      lista.push(el('a', { href: '/panel/documentos.html?lead=' + a.lead_id, text: 'Enviar seguimiento' }));
-    }
-    if (a.tipo !== 'reunion_proxima') {
-      var sel = el('select', { 'aria-label': 'Posponer la alerta de ' + a.nombre }, [
-        el('option', { value: '', text: 'Posponer…' }),
-        el('option', { value: '1', text: '1 día' }),
-        el('option', { value: '3', text: '3 días' }),
-        el('option', { value: '7', text: '1 semana' })
-      ]);
-      sel.addEventListener('change', function () {
-        if (!sel.value) return;
-        // Vuelve antes del correo de las 8:30 del día elegido.
-        var hasta = new Date(Date.now() + (+sel.value) * DIA);
-        ejecutar(sel, db.from('alertas_pospuestas').upsert({ clave: a.clave, hasta: inicioDelDia(hasta) }),
-          'Alerta de ' + a.nombre + ' pospuesta hasta el ' + fmtFecha.format(hasta) + '.');
-      });
-      lista.push(sel);
-    }
     return lista;
-  }
-
-  // Medianoche de Santiago del día de f, como instante ISO.
-  function inicioDelDia(f) {
-    var dia = ymd(f);
-    var offset = new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'longOffset' })
-      .formatToParts(f).find(function (x) { return x.type === 'timeZoneName'; }).value.replace('GMT', '') || '+00:00';
-    return new Date(dia + 'T00:00:00' + offset).toISOString();
   }
 
   // ---------- Lista ----------
   function item(a, botones) {
+    var partes = [cuando(a), a.detalle].filter(Boolean);
     return el('li', { class: 'al-item' }, [
       el('div', { class: 'al-texto' }, [
         el('a', { href: '/panel/#/lead/' + a.lead_id, text: a.nombre + (a.empresa ? ' · ' + a.empresa : '') }),
-        el('p', null, [el('strong', { text: cuando(a) }), a.detalle ? ' · ' + a.detalle : ''])
+        partes.length ? el('p', { text: partes.join(' · ') }) : null,
+        // Las alertas de un lead traen situación, sugerencia y acciones; las de reuniones, solo botones.
+        a.situacion && !a.pospuesta_hasta ? seguimiento.bloque(a, confirmar) : null
       ]),
-      el('div', { class: 'al-acciones' }, botones)
+      botones.length ? el('div', { class: 'al-acciones' }, botones) : null
     ]);
   }
+  function confirmar(texto) { cargar().then(function () { mensaje('al-msg', texto, 'ok'); }); }
 
   async function cargar() {
     var id = ++consulta;

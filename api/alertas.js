@@ -14,8 +14,7 @@ const TIPOS = [
   ['whatsapp', 'WhatsApp sin responder'],
   ['reunion_proxima', 'Reuniones próximas'],
   ['seguimiento', 'Seguimientos vencidos o para hoy'],
-  ['sin_contactar', 'Leads sin contactar'],
-  ['cotizacion', 'Cotizaciones sin respuesta'],
+  ['retomar', 'Clientes por retomar'],
   ['reunion_sin_resultado', 'Reuniones sin resultado registrado'],
 ];
 
@@ -25,9 +24,11 @@ const fmtFechaHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, weekday: '
 function linea(a) {
   const quien = a.nombre + (a.empresa ? ' · ' + a.empresa : '');
   const f = new Date(a.fecha);
-  const cuando = a.tipo === 'seguimiento' ? fmtFecha.format(f) : fmtFechaHora.format(f);
   const detalle = String(a.detalle || '').replace(/\s+/g, ' ').slice(0, 120);
-  return '• ' + quien + ' (' + cuando + ')' + (detalle ? ': ' + detalle : '');
+  // Alertas de un lead: qué tenía anotado, situación y sugerencia. Alertas de reuniones: fecha y detalle.
+  if (!a.situacion) return '• ' + quien + ' (' + fmtFechaHora.format(f) + '): ' + detalle;
+  const plan = a.tipo === 'seguimiento' ? ' (' + fmtFecha.format(f) + ')' : '';
+  return '• ' + quien + plan + (detalle ? ': ' + detalle : '') + '\n  ' + a.situacion + '. ' + (a.sugerencia || '');
 }
 
 function armarCorreo(alertas) {

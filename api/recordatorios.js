@@ -9,13 +9,11 @@
 // sola vez: si falla, queda anotado en el historial del lead.
 //
 // Variables de entorno:
-//   CRON_SECRET                    (obligatoria) mismo valor guardado en Supabase Vault como "cron_secret".
 //   WHATSAPP_PLANTILLA_24H         (opcional) por defecto recordatorio_experto_24h  ({{1}} nombre, {{2}} fecha)
 //   WHATSAPP_PLANTILLA_15M         (opcional) por defecto recordatorio_experto_15m  ({{1}} nombre, {{2}} link o lugar)
 //   WHATSAPP_PLANTILLA_IDIOMA      (opcional) por defecto es
 //   más las de WhatsApp y Supabase que usa api/whatsapp.js.
 
-const crypto = require('crypto');
 const { conectar, pedir, q } = require('./_lib/db');
 const { enviarTexto, enviarPlantilla } = require('./_lib/whatsapp');
 const cal = require('./_lib/calendario');
@@ -26,13 +24,12 @@ const ANTICIPACION_24H = 24 * 60 * MIN;
 const MINIMO_24H = 3 * 60 * MIN;          // si faltan menos de 3 h, ya no se manda el de 24 h
 const ANTICIPACION_15M = 16 * MIN;        // el cron corre cada 5 min: se envía entre 16 y 0 min antes
 
-function autorizado(req) {
-  const secreto = process.env.CRON_SECRET;
+// La clave de la llamada se valida contra Supabase Vault (cron_secreto_valido, 0011), igual que en api/publicar.js.
+async function autorizado(req, db) {
   const h = String(req.headers.authorization || '');
-  if (!secreto || !h.startsWith('Bearer ')) return false;
-  const a = Buffer.from(h.slice(7));
-  const b = Buffer.from(secreto);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const secreto = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!secreto) return false;
+  return (await pedir(db, 'rpc/cron_secreto_valido', { method: 'POST', body: JSON.stringify({ p_secreto: secreto }) })) === true;
 }
 
 function primerNombre(lead) {
@@ -119,13 +116,13 @@ async function enviarRecordatorio(db, r, tipo) {
 }
 
 module.exports = async (req, res) => {
-  if (!autorizado(req)) return res.status(401).json({ ok: false });
   const db = conectar();
   if (!db) return res.status(500).json({ ok: false, error: 'Supabase no configurado' });
 
   const ahora = Date.now();
   const resumen = { revisadas: 0, enviados: 0, errores: 0 };
   try {
+    if (!(await autorizado(req, db))) return res.status(401).json({ ok: false });
     const reuniones = await pedir(db, 'reuniones?select=id,fecha,tipo,lugar,meet_url,created_at,recordatorio_24h,recordatorio_15m,' +
       'leads(id,nombre,telefono)&estado=eq.agendada' +
       '&fecha=gt.' + q(new Date(ahora).toISOString()) +

@@ -329,6 +329,7 @@
   });
 
   function modoFicha(nuevo) {
+    $('ficha-seguimiento').hidden = true;
     modoNuevo = nuevo;
     duplicadoConfirmado = false;
     $('ficha-lateral').hidden = nuevo;
@@ -389,7 +390,7 @@
     $('ficha-titulo').textContent = 'Cargando…';
     $('ficha-sub').textContent = '';
     $('ficha-estado').textContent = '';
-    ['lead-msg', 'actividad-msg', 'reunion-msg', 'responder-msg'].forEach(function (m) { mensaje(m, ''); });
+    ['lead-msg', 'seguimiento-msg', 'actividad-msg', 'reunion-msg', 'responder-msg'].forEach(function (m) { mensaje(m, ''); });
     $('chat').textContent = '';
     var r = await db.from('leads').select('*').eq('id', id).maybeSingle();
     if (r.error || !r.data) {
@@ -401,6 +402,7 @@
     cargarHistorial();
     cargarReuniones();
     cargarWhatsapp();
+    cargarSeguimientoFicha();
   }
 
   function pintarLead() {
@@ -476,6 +478,7 @@
     pintarLead();
     mensaje('lead-msg', 'Cambios guardados.', 'ok');
     if (cambioEstado) cargarHistorial();
+    cargarSeguimientoFicha();
   });
 
   async function cargarHistorial() {
@@ -560,10 +563,26 @@
     cargarHistorial();
   });
 
+  // ---------- Seguimiento (avisos y sugerencias; ver panel/seguimiento.js) ----------
+  var seguimiento = window.crearSeguimiento(db, el);
+
+  async function cargarSeguimientoFicha() {
+    var id = leadActual.id, caja = $('ficha-seguimiento');
+    caja.hidden = true;
+    var filas = await seguimiento.leer();
+    if (!leadActual || leadActual.id !== id || !filas || !filas[id] || leadActual.estado === 'ganado') return;
+    var cuerpo = $('seguimiento-cuerpo');
+    cuerpo.textContent = '';
+    cuerpo.appendChild(seguimiento.bloque(filas[id], function (texto) {
+      cargarFicha(id).then(function () { mensaje('seguimiento-msg', texto, 'ok'); });
+    }));
+    caja.hidden = false;
+  }
+
   // ---------- Embudo (kanban) ----------
   var filtrosEmbudo = $('filtros-embudo');
   opciones(filtrosEmbudo.origen, ORIGENES);
-  var leadsEmbudo = [], consultaEmbudo = 0, tBusquedaEmbudo = null;
+  var leadsEmbudo = [], seguimientoEmbudo = null, consultaEmbudo = 0, tBusquedaEmbudo = null;
 
   filtrosEmbudo.addEventListener('input', function (e) {
     clearTimeout(tBusquedaEmbudo);
@@ -583,10 +602,11 @@
       q = q.or('estado.not.in.(ganado,perdido),updated_at.gte.' + limite);
     }
     $('resumen-embudo').textContent = 'Cargando…';
-    var r = await q;
+    var rs = await Promise.all([q, seguimiento.leer()]), r = rs[0];
     if (id !== consultaEmbudo) return;
     if (r.error) { $('resumen-embudo').textContent = textoError(r.error); return; }
     leadsEmbudo = r.data;
+    seguimientoEmbudo = rs[1]; // null si falló: el embudo se muestra igual, sin avisos
     pintarEmbudo();
   }
 
@@ -628,6 +648,21 @@
     });
     $('resumen-embudo').textContent = abiertos + (abiertos === 1 ? ' lead abierto' : ' leads abiertos') +
       ' · embudo ' + fmtPesos.format(pipeline) + ' · ponderado por probabilidad ' + fmtPesos.format(Math.round(ponderado));
+    var pendientes = visibles.filter(function (l) {
+      var s = seguimientoEmbudo && seguimientoEmbudo[l.id];
+      return s && s.tipo && !s.pospuesta_hasta && l.estado !== 'ganado' && l.estado !== 'perdido';
+    }).length;
+    if (pendientes) $('resumen-embudo').textContent += ' · ' + pendientes + ' por contactar';
+  }
+
+  // Con algo pendiente: aviso, sugerencia y acciones. Sin pendientes: solo una línea con la situación.
+  function avisoTarjeta(l) {
+    var s = seguimientoEmbudo && seguimientoEmbudo[l.id];
+    if (!s || l.estado === 'ganado' || l.estado === 'perdido') return null;
+    if (!s.tipo || s.pospuesta_hasta) return el('div', { class: 'muted sg-quieto', text: s.situacion });
+    return seguimiento.bloque(s, function (texto) {
+      cargarEmbudo().then(function () { mensaje('embudo-msg', texto, 'ok'); });
+    });
   }
 
   function tarjeta(l, hoy) {
@@ -643,6 +678,7 @@
       l.proxima_accion || l.fecha_proxima_accion
         ? el('div', { class: vencida ? 'vencida' : 'muted', text: (l.proxima_accion || 'Próxima acción') + (l.fecha_proxima_accion ? ' · ' + fechaSimple(l.fecha_proxima_accion) : '') })
         : null,
+      avisoTarjeta(l),
       sel
     ]);
     card.addEventListener('dragstart', function (ev) {
@@ -692,6 +728,9 @@
       return;
     }
     lead.updated_at = r.data.updated_at;
+    // La sugerencia y el plazo dependen de la etapa.
+    var nuevos = await seguimiento.leer();
+    if (nuevos) { seguimientoEmbudo = nuevos; pintarEmbudo(); }
   }
 
   // ---------- Arranque ----------
