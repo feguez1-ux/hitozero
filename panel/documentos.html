@@ -63,7 +63,9 @@
             <span class="muted" id="vista-asunto"></span>
           </div>
           <div id="vista-adjuntos" class="adjuntos"></div>
-          <iframe id="vista-correo" title="Vista previa del correo" sandbox=""></iframe>
+          <!-- Sin allow-scripts: el correo no puede ejecutar código. allow-same-origin es necesario:
+               con sandbox vacío, Chrome en Windows deja en blanco el recuadro al ocultarlo y volver a mostrarlo. -->
+          <iframe id="vista-correo" title="Vista previa del correo" sandbox="allow-same-origin"></iframe>
           <p class="muted" id="vista-vacia">Elige un cliente y una plantilla para ver cómo llegará.</p>
         </section>
       </div>
@@ -92,6 +94,6 @@
   </dialog>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/documentos.js?v=1"></script>
+  <script src="/panel/documentos.js?v=2"></script>
 </body>
 </html>

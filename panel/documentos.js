@@ -101,7 +101,8 @@
       var j = await api({ accion: 'vista', plantilla: plantilla, lead_id: leadActual.id });
       if (pedido !== (leadActual && leadActual.id) + plantilla) return; // cambió la selección
       $('vista-asunto').textContent = 'Asunto: ' + j.asunto;
-      $('vista-correo').srcdoc = j.html;
+      // <base>: un clic en los enlaces del correo no reemplaza la vista previa (el sandbox bloquea la ventana nueva).
+      $('vista-correo').srcdoc = j.html.replace('<body', '<head><base target="_blank"></head><body');
       $('vista-correo').hidden = false;
       $('vista-vacia').hidden = true;
       (j.adjuntos || []).forEach(function (a) {
