@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=10">
+  <link rel="stylesheet" href="/panel/panel.css?v=11">
 </head>
 <body>
   <!-- Ingreso -->
@@ -233,8 +233,17 @@
               <label>Responder como Felipe<textarea name="texto" rows="2" maxlength="4000" required></textarea></label>
               <label class="check"><input type="checkbox" name="pausar" checked> Pausar la asistente en este cliente</label>
               <button type="submit" class="btn btn-sm">Enviar por WhatsApp</button>
-              <span class="msg" id="responder-msg" role="status"></span>
             </form>
+            <form id="form-plantilla" class="stack" novalidate hidden>
+              <p class="muted" id="plantilla-info"></p>
+              <div class="stack" id="plantilla-envio" hidden>
+                <label>Sobre qué le escribes<input name="tema" maxlength="80" required></label>
+                <div class="burbuja b-felipe burbuja-previa"><div class="burbuja-meta">Así lo recibirá</div><div class="burbuja-texto" id="plantilla-previa"></div></div>
+                <button type="submit" class="btn btn-sm">Enviar desde el número de Hito Zero</button>
+              </div>
+              <div class="sg-acciones" id="plantilla-alternativas"></div>
+            </form>
+            <p class="msg" id="responder-msg" role="status"></p>
           </section>
 
           <section class="card">
@@ -278,8 +287,8 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/seguimiento.js?v=1"></script>
-  <script src="/panel/panel.js?v=9"></script>
+  <script src="/panel/seguimiento.js?v=2"></script>
+  <script src="/panel/panel.js?v=10"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>
