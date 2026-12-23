@@ -10,7 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=7">
-  <link rel="stylesheet" href="/panel/marketing.css?v=1">
+  <link rel="stylesheet" href="/panel/marketing.css?v=7">
+  <link rel="stylesheet" href="/panel/marketing-plan.css?v=1">
 </head>
 <body>
   <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
@@ -23,7 +24,7 @@
         <a href="/panel/alertas.html">Alertas</a>
         <a href="/panel/#/">Listado</a>
         <a href="/panel/#/embudo">Embudo</a>
-        <a href="/panel/documentos.html">Documentos</a>
+        <a href="/panel/documentos.html">Plantillas</a>
         <a href="/panel/marketing.html" class="activo" aria-current="page">Marketing</a>
         <a href="/panel/#/asistente">Asistente</a>
       </nav>
@@ -32,16 +33,48 @@
 
     <main class="wrap">
       <h1>Marketing</h1>
-      <p class="sub">Revisa y aprueba lo que prepara el agente para @hitozero_ia. Aprobar no publica ni gasta: la publicación en Instagram la haces tú.</p>
+      <p class="sub">Revisa y aprueba lo que prepara el agente para @hitozero_ia. Nada sale en Instagram sin tu aprobación.</p>
 
       <nav class="pestanas" aria-label="Vistas de Marketing">
-        <a href="#/piezas" data-vista="piezas">Piezas</a>
+        <a href="#/hoy" data-vista="hoy">Hoy</a>
+        <a href="#/plan" data-vista="plan">Plan</a>
+        <a href="#/piezas" data-vista="piezas">Publicaciones</a>
         <a href="#/calendario" data-vista="calendario">Calendario</a>
+        <a href="#/equipo" data-vista="equipo">El equipo</a>
         <a href="#/skills" data-vista="skills">Skills y metas</a>
       </nav>
       <p class="msg" id="mkt-msg" role="status"></p>
 
-      <!-- Piezas -->
+      <!-- Hoy: lo que sale, lo que recomienda la gerencia y lo que viene -->
+      <section id="v-hoy" hidden>
+        <div id="hoy-plan" class="pl-hoy" hidden></div>
+        <div id="hoy-sale"></div>
+        <section class="gerencia" aria-labelledby="ger-titulo">
+          <h2 id="ger-titulo">La gerencia de marketing recomienda</h2>
+          <p class="muted">Resume lo que vieron los 8 expertos y deja lo más importante, con un máximo de 3 prioridades.</p>
+          <ol id="ger-lista"></ol>
+          <a href="#/equipo" class="btn-link">Ver qué dice cada experto</a>
+        </section>
+        <h2 class="grupo" id="viene-titulo">Lo que viene</h2>
+        <div class="piezas" id="hoy-viene"></div>
+      </section>
+
+      <!-- Plan: resultados reales y tres pasos con casillas (marketing-plan.js) -->
+      <section id="v-plan" hidden>
+        <div id="plan-resultados" class="pr-tablero"><p>Cargando tu plan…</p></div>
+        <div id="plan-metas"></div>
+        <div id="plan-pasos" class="pl-pasos" role="group" aria-label="Pasos del plan"></div>
+        <div id="plan-contenido"></div>
+        <p class="msg" id="plan-msg" role="status"></p>
+      </section>
+
+      <!-- El equipo -->
+      <section id="v-equipo" hidden>
+        <p class="sub">Cada experto es un método de trabajo, no una persona. El panel revisa las reglas al instante y Claude agrega sus sugerencias cuando trabaja en tus piezas.</p>
+        <div id="equipo-lista"></div>
+      </section>
+
+      <!-- Publicaciones -->
       <section id="v-piezas" hidden>
         <div class="barra">
           <div class="chips" id="chips" role="group" aria-label="Filtrar por estado"></div>
@@ -77,6 +110,13 @@
                 <p class="muted">Son una guía para el agente. No activan anuncios ni cobros.</p>
                 <div class="acciones"><button type="submit" class="btn btn-sm">Guardar</button><span class="msg" id="metas-msg" role="status"></span></div>
               </form>
+            </section>
+            <section class="card">
+              <h2>Publicación automática</h2>
+              <p class="muted" id="auto-conexion">Revisando la conexión con Instagram…</p>
+              <label class="check"><input type="checkbox" id="auto-activa" disabled> Publicar solas las piezas aprobadas, en su fecha y hora</label>
+              <p class="muted">Apágalo cuando quieras: nada más saldrá hasta que lo enciendas de nuevo.</p>
+              <span class="msg" id="auto-msg" role="status"></span>
             </section>
             <section class="card">
               <div class="card-head"><h2>Skills</h2><button type="button" class="btn-link" id="btn-skill-nueva">+ Nueva</button></div>
@@ -118,12 +158,62 @@
     <h2 id="pieza-titulo"></h2>
     <div id="pieza-lectura">
       <p class="sub" id="pieza-meta"></p>
-      <div id="pieza-desarrollo" class="prosa"></div>
+      <p class="aviso-salida" id="pieza-salida"></p>
+      <ol id="pieza-pasos" class="pasos" aria-label="En qué paso está"></ol>
+      <div id="pieza-ig" class="ig" tabindex="0" aria-label="Así se verá en Instagram">
+        <div class="ig-cab"><img src="/publicaciones/marca/perfil.png" alt=""><strong>hitozero_ia</strong></div>
+        <div class="ig-marco">
+          <div class="ig-medio" id="ig-medio"></div>
+          <button type="button" class="ig-flecha antes" id="ig-antes" aria-label="Lámina anterior">‹</button>
+          <button type="button" class="ig-flecha despues" id="ig-despues" aria-label="Lámina siguiente">›</button>
+          <span class="ig-cuenta" id="ig-cuenta"></span>
+        </div>
+        <div class="ig-puntos" id="ig-puntos" aria-hidden="true"></div>
+      </div>
+      <section id="pieza-equipo" class="equipo-caja" hidden>
+        <h3>Lo que sugiere el equipo</h3>
+        <ul id="pieza-notas"></ul>
+      </section>
       <div id="pieza-texto-caja">
-        <div class="card-head"><h3>Texto para Instagram</h3><button type="button" class="btn-link" id="btn-copiar">Copiar</button></div>
+        <div class="card-head"><h3>Texto que acompaña la publicación</h3><button type="button" class="btn-link" id="btn-copiar">Copiar</button></div>
         <p id="pieza-texto" class="texto-ig"></p>
       </div>
-      <label>Comentarios para Claude (qué cambiar)<textarea id="pieza-comentario" rows="2" maxlength="2000" placeholder="Ej.: más corto y con un ejemplo de factoring"></textarea></label>
+      <details id="pieza-detalles"><summary>Ver el detalle del contenido</summary><div id="pieza-desarrollo" class="prosa"></div></details>
+      <section id="paso-1" class="paso" aria-labelledby="paso-1-t">
+        <h3 id="paso-1-t"><span class="paso-n">1</span>Solicita los cambios</h3>
+        <p id="paso-1-guia"></p>
+        <div id="cambio-opciones" class="opciones" role="group" aria-label="Qué quieres cambiar"></div>
+        <p id="cambio-ayuda" class="muted" role="status"></p>
+        <label>Tu pedido<textarea id="pieza-comentario" rows="3" maxlength="2000" placeholder="Toca una opción de arriba o escribe aquí qué quieres distinto"></textarea></label>
+        <p class="muted">Esto no se publica: es una instrucción para Claude. Al pedir un cambio, la pieza no sale hasta que lo revises y aceptes.</p>
+        <div class="acciones"><button type="button" class="btn btn-sm" id="btn-pedir">Pedir cambios</button><button type="button" class="btn-link" id="btn-quitar-pedido">Quitar el pedido</button></div>
+        <p class="paso-tuyo"><span id="cambio-tuyo"></span> <button type="button" class="btn-link" id="btn-editar"></button></p>
+      </section>
+      <section id="paso-2" class="paso" aria-labelledby="paso-2-t">
+        <h3 id="paso-2-t"><span class="paso-n">2</span>Revisa el cambio</h3>
+        <p id="paso-2-nada" class="muted">Cuando pidas un cambio, aquí verás qué pediste, qué se cambió y cómo era antes.</p>
+        <div id="pieza-pedido">
+          <p><strong>Falta un paso: avísale a Claude.</strong> No se entera solo. Pega esto en el chat del proyecto:</p>
+          <p class="pedido-aviso"><span id="aviso-chat">Revisa los cambios que pedí en Marketing</span> <button type="button" class="btn-link" id="btn-copiar-aviso">Copiar</button></p>
+          <p class="muted">Basta con un aviso para todos tus pedidos. Cuando el cambio esté hecho, aquí dirá “Cambio listo para revisar”.</p>
+        </div>
+        <div id="cambio-listo">
+          <p class="listo">Cambio listo para revisar</p>
+          <dl><dt>Pediste</dt><dd id="listo-pediste"></dd><dt>Se cambió</dt><dd id="listo-cambiamos"></dd></dl>
+          <div id="listo-antes"></div>
+          <p>¿Quedó como querías? Ve al paso 3. Si no, <button type="button" class="btn-link" id="btn-otro">pide otro cambio</button></p>
+        </div>
+      </section>
+      <section id="paso-3" class="paso" aria-labelledby="paso-3-t">
+        <h3 id="paso-3-t"><span class="paso-n">3</span><span id="paso-3-nombre"></span></h3>
+        <p id="paso-3-que"></p>
+        <div id="paso-fecha" class="paso-fecha">
+          <label>Fecha<input id="nueva-fecha" type="date"></label>
+          <label>Hora (Chile)<input id="nueva-hora" type="time"></label>
+        </div>
+        <p class="aviso-salida" id="pieza-porver" role="status"></p>
+        <button type="button" class="btn" id="btn-aprobar"></button>
+      </section>
       <div class="acciones acciones-pieza" id="pieza-acciones"></div>
     </div>
     <form id="form-pieza" class="grid-form" novalidate hidden>
@@ -131,11 +221,15 @@
         <label class="span2">Título<input name="titulo" maxlength="200" required></label>
         <label>Tipo<select name="tipo"></select></label>
         <label>Fecha<input name="fecha" type="date"></label>
+        <label>Hora (Chile)<input name="hora" type="time" required></label>
         <label>Formato<input name="formato" maxlength="80" placeholder="Ej.: Carrusel de 6 láminas"></label>
         <label>Pilar<input name="pilar" maxlength="120"></label>
         <label class="span2">Objetivo<input name="objetivo" maxlength="500"></label>
         <label class="span2">Desarrollo (láminas, guion, campaña o plan)<textarea name="desarrollo" rows="12" maxlength="30000"></textarea></label>
         <label class="span2">Texto para Instagram<textarea name="texto" rows="7" maxlength="2200"></textarea></label>
+        <label class="span2"><span id="archivos-titulo">Reemplazar imágenes o video</span><input name="archivos" type="file" multiple accept="image/*,video/mp4,video/quicktime"></label>
+        <p class="muted span2" id="archivos-nota"></p>
+        <label class="check span2"><input name="manual" type="checkbox"> Esta la publico yo a mano</label>
       </fieldset>
       <div class="acciones"><button type="submit" class="btn btn-sm">Guardar</button><button type="button" class="btn-link" id="btn-cancelar-edicion">Cancelar</button></div>
     </form>
@@ -154,7 +248,11 @@
   </dialog>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/marketing.js?v=1"></script>
+  <script src="/panel/marketing-equipo.js?v=4"></script>
+  <script src="/panel/marketing-plan-config.js?v=1"></script>
+  <script src="/panel/marketing-resultados.js?v=1"></script>
+  <script src="/panel/marketing-plan.js?v=1"></script>
+  <script src="/panel/marketing.js?v=9"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

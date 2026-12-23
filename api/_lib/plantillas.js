@@ -14,20 +14,32 @@ const LINEA = rgb(0.86, 0.89, 0.96);
 
 const FIRMA = {
   nombre: 'Felipe Rodríguez Fredes',
-  cargo: 'Fundador · Hito Zero',
+  cargo: 'Consultor Senior · Hito Zero',
   rut: '15.348.087-7',
   domicilio: 'calle Manuel Baquedano N° 890, comuna de Osorno',
   correo: 'contacto@hitozero.cl',
   web: 'hitozero.cl',
-  whatsapp: '56921890707',
 };
-const SITIO = 'https://hitozero.cl';
+// Con www: hitozero.cl redirige a www, y así el logo y los enlaces del correo cargan directo.
+const SITIO = 'https://www.hitozero.cl';
+// Enlaces de WhatsApp de los correos: pasan por el sitio propio (redirecciones en vercel.json) porque
+// los filtros de spam desconfían de los enlaces a un dominio distinto al del remitente.
+const WHATSAPP = SITIO + '/whatsapp';
+const WHATSAPP_REUNION = SITIO + '/whatsapp-reunion';
 
 // ---------- Utilidades ----------
 function escapar(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function primerNombre(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+// "Hola Ana:", "Hola Ana y Pedro:", "Hola Ana, Pedro e Ignacio:".
+function saludar(nombres) {
+  const n = nombres.map(primerNombre).filter(Boolean);
+  if (n.length < 2) return 'Hola ' + (n[0] || '') + ':';
+  const ultimo = n[n.length - 1];
+  const y = /^(i|hi(?![aeou]))/i.test(ultimo.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? ' e ' : ' y ';
+  return 'Hola ' + n.slice(0, -1).join(', ') + y + ultimo + ':';
+}
 function fechaLarga(d) {
   return new Intl.DateTimeFormat('es-CL', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' }).format(d);
 }
@@ -37,41 +49,88 @@ function fechaCorta(d) {
 const pesos = (n) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
 
 // ---------- Correo con la marca ----------
-// parrafos: arreglo de strings (texto plano) o { boton: {texto, url} }.
+// Las plantillas entregan saludo, parrafos y cierre; aquí se juntan en una sola lista de bloques,
+// que es lo que se puede editar en el panel. Cada bloque es un string (texto plano, admite \n),
+// { lista: [strings] } o { boton: { texto, url } }.
 function correoMarca({ titulo, saludo, parrafos, cierre }) {
-  const cuerpoHtml = parrafos.map((p) => {
-    if (p && p.boton) {
-      return '<p style="margin:22px 0"><a href="' + escapar(p.boton.url) + '" style="display:inline-block;background:#0055FF;color:#ffffff;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:bold;font-family:Arial,sans-serif">' + escapar(p.boton.texto) + '</a></p>';
+  return armarCorreo({ titulo, bloques: [saludo, ...parrafos, cierre || 'Saludos cordiales,'] });
+}
+
+// para la vista previa, "editable" marca las partes que el panel deja modificar (título, cuerpo y botón).
+function armarCorreo(partes, editable) {
+  const { titulo, bloques } = partes;
+  const enHtml = (t) => escapar(t).replace(/\n/g, '<br>') || '<br>';
+  const marca = (parte) => (editable ? ' data-parte="' + parte + '"' : '');
+  let cuerpoHtml = bloques.map((p) => {
+    if (p.boton) {
+      return '<p' + marca('boton') + ' style="margin:22px 0"><a href="' + escapar(p.boton.url) + '" style="display:inline-block;background:#0055FF;color:#ffffff;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:bold;font-family:Arial,sans-serif">' + escapar(p.boton.texto) + '</a></p>';
     }
-    if (p && p.lista) {
-      return '<ul style="margin:0 0 14px;padding-left:20px">' + p.lista.map((i) => '<li style="margin:4px 0">' + escapar(i) + '</li>').join('') + '</ul>';
+    if (p.lista) {
+      return '<ul style="margin:0 0 14px;padding-left:20px">' + p.lista.map((i) => '<li style="margin:4px 0">' + enHtml(i) + '</li>').join('') + '</ul>';
     }
-    return '<p style="margin:0 0 14px">' + escapar(p) + '</p>';
+    return '<p style="margin:0 0 14px">' + enHtml(p) + '</p>';
   }).join('');
+  if (editable) cuerpoHtml = '<div' + marca('cuerpo') + '>' + cuerpoHtml + '</div>';
   const html =
-    '<!DOCTYPE html><html lang="es"><body style="margin:0;padding:0;background:#f3f7fe">' +
+    '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + escapar(titulo || 'Hito Zero') + '</title></head><body style="margin:0;padding:0;background:#f3f7fe">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f7fe;padding:24px 0"><tr><td align="center">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dbe4f5">' +
     '<tr><td style="background:#061443;padding:20px 28px"><img src="' + SITIO + '/assets/logo-firma.png" alt="Hito Zero" width="200" style="display:block;width:200px;height:auto"></td></tr>' +
     '<tr><td style="height:4px;background:#0055FF;background:linear-gradient(90deg,#0055FF,#00DFF5)"></td></tr>' +
     '<tr><td style="padding:28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#0d1a3d">' +
-    '<h1 style="margin:0 0 18px;font-size:21px;color:#061443">' + escapar(titulo) + '</h1>' +
-    '<p style="margin:0 0 14px">' + escapar(saludo) + '</p>' + cuerpoHtml +
-    '<p style="margin:0 0 4px">' + escapar(cierre || 'Saludos cordiales,') + '</p>' +
+    (titulo || editable ? '<h1' + marca('titulo') + ' style="margin:0 0 18px;font-size:21px;color:#061443">' + escapar(titulo) + '</h1>' : '') + cuerpoHtml +
     '<p style="margin:18px 0 0;line-height:1.4"><b style="color:#061443">' + escapar(FIRMA.nombre) + '</b><br>' +
     '<span style="color:#4a5672;font-size:13px">' + escapar(FIRMA.cargo) + '<br>' +
     '<a href="mailto:' + FIRMA.correo + '" style="color:#0055FF">' + FIRMA.correo + '</a> · ' +
-    '<a href="https://wa.me/' + FIRMA.whatsapp + '" style="color:#0055FF">WhatsApp +56 9 2189 0707</a> · ' +
+    '<a href="' + WHATSAPP + '" style="color:#0055FF">WhatsApp +56 9 2189 0707</a> · ' +
     '<a href="' + SITIO + '" style="color:#0055FF">' + FIRMA.web + '</a></span></p>' +
     '</td></tr>' +
     '<tr><td style="padding:14px 28px;background:#f8faff;border-top:1px solid #dbe4f5;font-family:Arial,sans-serif;font-size:12px;color:#4a5672">Hito Zero · Consultoría comercial y sistemas a medida con inteligencia artificial · Osorno, Chile</td></tr>' +
     '</table></td></tr></table></body></html>';
-  const texto = [titulo, '', saludo, ''].concat(parrafos.map((p) => {
-    if (p && p.boton) return p.boton.texto + ': ' + p.boton.url;
-    if (p && p.lista) return p.lista.map((i) => '- ' + i).join('\n');
-    return p;
-  })).concat(['', cierre || 'Saludos cordiales,', '', FIRMA.nombre, FIRMA.cargo, FIRMA.correo + ' · +56 9 2189 0707 · ' + FIRMA.web]).join('\n');
-  return { html, texto };
+  const texto = (titulo ? [titulo, ''] : []).concat(bloques.map((p) => {
+    if (p.boton) return p.boton.texto + ': ' + p.boton.url + '\n';
+    if (p.lista) return p.lista.map((i) => '- ' + i).join('\n') + '\n';
+    return p + '\n';
+  })).concat([FIRMA.nombre, FIRMA.cargo, FIRMA.correo + ' · +56 9 2189 0707 · ' + FIRMA.web]).join('\n');
+  return { html, texto, partes };
+}
+
+// ---------- Correo editado en el panel ----------
+const BORRADOR = 'HZ-BORRADOR'; // número de la cotización mientras no se envía
+const limpio = (t) => t.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u2028\u2029]/g, ' ');
+const unaLinea = (t) => limpio(t).replace(/\s+/g, ' ').trim();
+
+// Valida lo que llega del panel: { asunto, titulo, bloques }. Solo texto plano: el formato lo pone
+// armarCorreo, que escapa todo. En bloques, el botón llega como { boton: true } y su enlace no cambia.
+// Lanza un Error con un mensaje para mostrar en el panel.
+function leerEdicion(e) {
+  const mal = () => new Error('No se pudo leer el correo editado. Recarga la página e inténtalo de nuevo.');
+  if (!e || typeof e.asunto !== 'string' || typeof e.titulo !== 'string' || !Array.isArray(e.bloques)) throw mal();
+  const bloques = e.bloques.map((b) => {
+    if (typeof b === 'string') return limpio(b).trim();
+    if (b && b.boton === true) return { boton: true };
+    if (b && Array.isArray(b.lista) && b.lista.every((i) => typeof i === 'string')) return { lista: b.lista.map((i) => limpio(i).trim()).filter(Boolean) };
+    throw mal();
+  }).filter((b) => !b.lista || b.lista.length);
+  while (bloques[0] === '') bloques.shift();
+  while (bloques[bloques.length - 1] === '') bloques.pop();
+  const asunto = unaLinea(e.asunto), titulo = unaLinea(e.titulo);
+  if (!asunto) throw new Error('Escribe el asunto del correo.');
+  if (asunto.length > 200) throw new Error('El asunto es muy largo: usa menos de 200 caracteres.');
+  if (!bloques.some((b) => typeof b === 'string' || b.lista)) throw new Error('El correo no tiene texto.');
+  if (bloques.length > 200 || titulo.length > 300 || JSON.stringify(bloques).length > 30000) throw new Error('El correo es demasiado largo.');
+  return { asunto, titulo, bloques };
+}
+
+// Reemplaza el asunto y el texto de un documento ya armado; conserva los adjuntos y el formato.
+function aplicarEdicion(doc, edicion) {
+  const numerar = (t) => (doc.numero ? t.split(BORRADOR).join(doc.numero) : t);
+  const original = doc.partes.bloques.find((b) => b.boton);
+  const bloques = edicion.bloques.map((b) => {
+    if (b.boton) return original;
+    return b.lista ? { lista: b.lista.map(numerar) } : numerar(b);
+  }).filter((b) => b !== undefined);
+  return { ...doc, asunto: numerar(edicion.asunto), ...armarCorreo({ titulo: numerar(edicion.titulo), bloques }) };
 }
 
 // ---------- PDF con la marca ----------
@@ -186,19 +245,18 @@ const PLANTILLAS = {
   reunion: {
     nombre: 'Agendar reunión de diagnóstico',
     descripcion: 'Invita al cliente a una reunión de 30 minutos, sin costo, por Google Meet.',
-    async armar(lead) {
-      const nombre = primerNombre(lead.nombre);
+    async armar(lead, extra, nombres = [lead.nombre]) {
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Agendemos una conversación · Hito Zero';
-      const wa = 'https://wa.me/' + FIRMA.whatsapp + '?text=' + encodeURIComponent('Hola, quiero agendar la reunión de diagnóstico con Hito Zero.');
       const correo = correoMarca({
         titulo: 'Agendemos una conversación',
-        saludo: 'Hola ' + nombre + ':',
+        saludo: saludar(nombres),
         parrafos: [
-          'Gracias por tu interés en Hito Zero. Me gustaría invitarte a una reunión de diagnóstico de 30 minutos, sin costo ni compromiso, para conocer ' + (lead.empresa ? lead.empresa : 'tu empresa') + ' y ver juntos cómo ordenar y acelerar tu proceso comercial con tecnología e inteligencia artificial.',
+          t('Gracias por tu interés en Hito Zero. Me gustaría invitarte', 'Gracias por su interés en Hito Zero. Me gustaría invitarlos') + ' a una reunión de diagnóstico de 30 minutos, sin costo ni compromiso, para conocer ' + (lead.empresa ? lead.empresa : t('tu empresa', 'su empresa')) + ' y ver juntos cómo ordenar y acelerar ' + t('tu', 'su') + ' proceso comercial con tecnología e inteligencia artificial.',
           'En la reunión revisaremos:',
-          { lista: ['Cómo llegan hoy tus clientes y cómo les haces seguimiento.', 'Dónde se pierden oportunidades o tiempo.', 'Qué mejoras rápidas y qué sistema a medida podrían ayudarte.'] },
-          'Es por Google Meet (o presencial, si estás en Osorno). Para coordinar, responde este correo con dos o tres horarios que te acomoden entre lunes y jueves de 9:00 a 17:00 o el viernes de 9:00 a 14:00, o escríbeme directamente por WhatsApp:',
-          { boton: { texto: 'Coordinar por WhatsApp', url: wa } },
+          { lista: [t('Cómo llegan hoy tus clientes y cómo les haces seguimiento.', 'Cómo llegan hoy sus clientes y cómo les hacen seguimiento.'), 'Dónde se pierden oportunidades o tiempo.', 'Qué mejoras rápidas y qué sistema a medida podrían ' + t('ayudarte.', 'ayudarles.')] },
+          'Es por Google Meet (o presencial, si ' + t('estás', 'están') + ' en Osorno). Para coordinar, ' + t('responde este correo con dos o tres horarios que te acomoden', 'respondan este correo con dos o tres horarios que les acomoden') + ' entre lunes y jueves de 9:00 a 17:00 o el viernes de 9:00 a 14:00, o ' + t('escríbeme', 'escríbanme') + ' directamente por WhatsApp:',
+          { boton: { texto: 'Coordinar por WhatsApp', url: WHATSAPP_REUNION } },
         ],
         cierre: 'Quedo atento. Saludos cordiales,',
       });
@@ -207,18 +265,19 @@ const PLANTILLAS = {
   },
 
   seguimiento: {
-    nombre: 'Seguimiento de propuesta',
-    descripcion: 'Recordatorio cordial para saber si revisó la propuesta y resolver dudas.',
-    async armar(lead) {
-      const nombre = primerNombre(lead.nombre);
+    nombre: 'Seguimiento de propuesta y otros',
+    descripcion: 'Recordatorio de la propuesta; el texto se puede cambiar para cualquier otro tema.',
+    async armar(lead, extra, nombres = [lead.nombre]) {
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Seguimiento de nuestra propuesta · Hito Zero';
       const correo = correoMarca({
         titulo: 'Seguimiento de nuestra propuesta',
-        saludo: 'Hola ' + nombre + ':',
+        saludo: saludar(nombres),
         parrafos: [
-          'Te escribo para saber si pudiste revisar la propuesta que te enviamos' + (lead.empresa ? ' para ' + lead.empresa : '') + ' y si tienes alguna duda o comentario.',
-          'Si te sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesites. Solo responde este correo o escríbeme por WhatsApp.',
-          { boton: { texto: 'Escribir por WhatsApp', url: 'https://wa.me/' + FIRMA.whatsapp } },
+          t('Te escribo para saber si pudiste revisar la propuesta que te enviamos', 'Les escribo para saber si pudieron revisar la propuesta que les enviamos') + (lead.empresa ? ' para ' + lead.empresa : '') + t(' y si tienes', ' y si tienen') + ' alguna duda o comentario.',
+          t('Si te sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesites. Solo responde este correo o escríbeme por WhatsApp.',
+            'Si les sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesiten. Solo respondan este correo o escríbanme por WhatsApp.'),
+          { boton: { texto: 'Escribir por WhatsApp', url: WHATSAPP } },
         ],
         cierre: 'Quedo atento. Saludos cordiales,',
       });
@@ -230,12 +289,12 @@ const PLANTILLAS = {
     nombre: 'Cotización',
     descripcion: 'Correo con la cotización en PDF. Usa el monto estimado del lead.',
     requiere: (lead) => (lead.monto_estimado > 0 ? null : 'Para enviar una cotización, primero ingresa el "Monto estimado" en la ficha del lead.'),
-    async armar(lead, extra) {
+    async armar(lead, extra, nombres = [lead.nombre]) {
       const hoy = new Date();
-      const numero = extra && extra.numero ? 'HZ-' + new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric' }).format(hoy) + '-' + String(extra.numero).padStart(4, '0') : 'HZ-BORRADOR';
+      const numero = extra && extra.numero ? 'HZ-' + new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric' }).format(hoy) + '-' + String(extra.numero).padStart(4, '0') : BORRADOR;
       const vence = new Date(hoy.getTime() + 15 * 86400000);
       const monto = Number(lead.monto_estimado) || 0;
-      const nombre = primerNombre(lead.nombre);
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Cotización ' + numero + ' · Hito Zero';
       const pdf = await pdfMarca(async ({ parrafo, titulo, seccion, tabla }) => {
         titulo('Cotización');
@@ -272,12 +331,13 @@ const PLANTILLAS = {
         parrafo('Hito Zero · ' + FIRMA.correo + ' · +56 9 2189 0707', { color: GRIS, size: 9.5 });
       });
       const correo = correoMarca({
-        titulo: 'Tu cotización está lista',
-        saludo: 'Hola ' + nombre + ':',
+        titulo: t('Tu cotización está lista', 'Su cotización está lista'),
+        saludo: saludar(nombres),
         parrafos: [
-          'Gracias por la conversación. Te adjunto la cotización N° ' + numero + (lead.empresa ? ' para ' + lead.empresa : '') + ', con el detalle del servicio, el valor y las condiciones.',
-          'La cotización tiene una validez de 15 días. Si quieres ajustar algo o revisarla juntos, responde este correo o escríbeme por WhatsApp.',
-          { boton: { texto: 'Conversar por WhatsApp', url: 'https://wa.me/' + FIRMA.whatsapp } },
+          'Gracias por la conversación. ' + t('Te', 'Les') + ' adjunto la cotización N° ' + numero + (lead.empresa ? ' para ' + lead.empresa : '') + ', con el detalle del servicio, el valor y las condiciones.',
+          'La cotización tiene una validez de 15 días. ' + t('Si quieres ajustar algo o revisarla juntos, responde este correo o escríbeme por WhatsApp.',
+            'Si quieren ajustar algo o revisarla juntos, respondan este correo o escríbanme por WhatsApp.'),
+          { boton: { texto: 'Conversar por WhatsApp', url: WHATSAPP } },
         ],
       });
       return { asunto, ...correo, adjuntos: [{ nombre: 'Cotizacion-' + numero + '-Hito-Zero.pdf', contenido: pdf }], numero, monto };
@@ -287,9 +347,9 @@ const PLANTILLAS = {
   nda: {
     nombre: 'Acuerdo de confidencialidad',
     descripcion: 'Correo con el acuerdo de confidencialidad recíproco en PDF, firmado por Hito Zero.',
-    async armar(lead) {
+    async armar(lead, extra, nombres = [lead.nombre]) {
       const hoy = new Date();
-      const nombre = primerNombre(lead.nombre);
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const blanco = '______________________________';
       const corto = '______________';
       const asunto = 'Acuerdo de confidencialidad · Hito Zero';
@@ -320,12 +380,13 @@ const PLANTILLAS = {
       });
       const correo = correoMarca({
         titulo: 'Acuerdo de confidencialidad',
-        saludo: 'Hola ' + nombre + ':',
+        saludo: saludar(nombres),
         parrafos: [
-          'Para avanzar con tranquilidad en el diagnóstico, te adjunto nuestro acuerdo de confidencialidad recíproco, ya firmado por Hito Zero. Protege la información que ambas partes compartan durante el proyecto, incluido el uso responsable de herramientas de inteligencia artificial.',
+          'Para avanzar con tranquilidad en el diagnóstico, ' + t('te', 'les') + ' adjunto nuestro acuerdo de confidencialidad recíproco, ya firmado por Hito Zero. Protege la información que ambas partes compartan durante el proyecto, incluido el uso responsable de herramientas de inteligencia artificial.',
           'Para firmarlo:',
-          { lista: ['Completa los datos de la empresa y del representante.', 'Fírmalo de forma electrónica o a mano y escanéalo.', 'Respóndeme este correo con el documento firmado.'] },
-          'Si tienes cualquier duda sobre el acuerdo, conversemos.',
+          { lista: t(['Completa los datos de la empresa y del representante.', 'Fírmalo de forma electrónica o a mano y escanéalo.', 'Respóndeme este correo con el documento firmado.'],
+            ['Completen los datos de la empresa y del representante.', 'Fírmenlo de forma electrónica o a mano y escanéenlo.', 'Respóndanme este correo con el documento firmado.']) },
+          t('Si tienes', 'Si tienen') + ' cualquier duda sobre el acuerdo, conversemos.',
         ],
       });
       return { asunto, ...correo, adjuntos: [{ nombre: 'Acuerdo-de-confidencialidad-Hito-Zero.pdf', contenido: pdf }] };
@@ -353,4 +414,4 @@ function catalogo() {
   return Object.keys(PLANTILLAS).map((id) => ({ id, nombre: PLANTILLAS[id].nombre, descripcion: PLANTILLAS[id].descripcion, adjunto: id === 'cotizacion' || id === 'nda' }));
 }
 
-module.exports = { PLANTILLAS, catalogo, escapar };
+module.exports = { PLANTILLAS, catalogo, escapar, armarCorreo, leerEdicion, aplicarEdicion };

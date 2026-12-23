@@ -17,13 +17,33 @@
     ['web', 'Web'], ['whatsapp', 'WhatsApp'], ['meta_lead_ads', 'Meta Lead Ads'],
     ['referido', 'Referido'], ['contacto_directo', 'Contacto directo'], ['otro', 'Otro']
   ];
-  var TAMANOS = [['', 'Sin definir'], ['micro', 'Micro'], ['pequena', 'Pequeña'], ['mediana', 'Mediana'], ['grande', 'Grande']];
+  // Tamaño según ventas anuales sin IVA (Ley 20.416, art. 2, y SII). Los límites oficiales están en UF;
+  // los pesos son una referencia redondeada a decenas de millones. Para actualizarlos basta con cambiar UF_REF.
+  var UF_REF = { valor: 41606.18, fecha: '2026-12-22' }; // sii.cl/valores_y_fechas/uf/uf2026.htm
+  var LIMITES_UF = { micro: 2400, pequena: 25000, mediana: 100000 };
+  function millones(uf) {
+    return (Math.round(uf * UF_REF.valor / 1e7) * 10).toLocaleString('es-CL', { useGrouping: 'always' });
+  }
+  var TAMANOS = [
+    ['', 'Sin definir'],
+    ['micro', 'Micro: hasta $' + millones(LIMITES_UF.micro) + ' millones'],
+    ['pequena', 'Pequeña: $' + millones(LIMITES_UF.micro) + ' a $' + millones(LIMITES_UF.pequena) + ' millones'],
+    ['mediana', 'Mediana: $' + millones(LIMITES_UF.pequena) + ' a $' + millones(LIMITES_UF.mediana) + ' millones'],
+    ['grande', 'Grande: más de $' + millones(LIMITES_UF.mediana) + ' millones']
+  ];
+  // Probabilidad de cierre: se elige por nivel y se guarda un porcentaje, que pondera los montos del embudo y del Resumen.
+  var PROBABILIDADES = [['', 'Sin definir'], ['80', 'Alta'], ['50', 'Media'], ['20', 'Baja']];
+  // Valor de la lista que corresponde a un porcentaje guardado (los antiguos pueden ser cualquiera de 0 a 100).
+  function nivelProbabilidad(p) {
+    if (p == null) return '';
+    return p >= 65 ? '80' : p >= 35 ? '50' : '20';
+  }
   var TIPOS_ACTIVIDAD = {
     nota: 'Nota', llamada: 'Llamada', correo: 'Correo', whatsapp: 'WhatsApp',
     reunion: 'Reunión', cambio_estado: 'Cambio de estado', sistema: 'Sistema'
   };
   var CAMPOS_LEAD = ['nombre', 'empresa', 'telefono', 'correo', 'industria', 'tamano_empresa', 'comuna', 'ciudad',
-    'estado', 'origen', 'monto_estimado', 'probabilidad', 'proxima_accion', 'fecha_proxima_accion', 'campana',
+    'estado', 'origen', 'monto_estimado', 'probabilidad', 'proxima_accion', 'fecha_proxima_accion',
     'motivo_perdida', 'mensaje', 'notas'];
   var CAMPOS_NUMERICOS = { monto_estimado: true, probabilidad: true };
   var ESTADOS_REUNION = { agendada: 'Agendada', cancelada: 'Cancelada', realizada: 'Realizada', no_asistio: 'No asistió' };
@@ -248,19 +268,64 @@
   opciones(formLead.estado, ESTADOS);
   opciones(formLead.origen, ORIGENES);
   opciones(formLead.tamano_empresa, TAMANOS);
+  opciones(formLead.probabilidad, PROBABILIDADES);
+  $('tamano-uf').textContent = 'Pesos aproximados con la UF del ' + fechaSimple(UF_REF.fecha) + ' (' + fmtPesos.format(UF_REF.valor) + ').';
+
+  // ---------- Socios u otras personas de la empresa (opcional) ----------
+  var MAX_SOCIOS = 3;
+  var RE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function filasSocios() { return Array.prototype.slice.call($('socios').children); }
+  function actualizarBotonSocio() { $('btn-socio').hidden = filasSocios().length >= MAX_SOCIOS; }
+  // Si cambian los contactos después del aviso de duplicados, hay que revisar de nuevo.
+  function reiniciarDuplicados() {
+    if (!modoNuevo || !duplicadoConfirmado) return;
+    duplicadoConfirmado = false;
+    var dup = $('duplicados');
+    if (dup) dup.remove();
+    formLead.querySelector('button[type="submit"]').textContent = 'Crear lead';
+  }
+  function agregarSocio(s) {
+    var nombre = el('input', { maxlength: '120', 'data-campo': 'nombre', autocomplete: 'off' });
+    var correo = el('input', { type: 'email', maxlength: '200', 'data-campo': 'correo', autocomplete: 'off' });
+    nombre.value = (s && s.nombre) || '';
+    correo.value = (s && s.correo) || '';
+    var quitar = el('button', { type: 'button', class: 'btn-link', text: 'Quitar', 'aria-label': 'Quitar a esta persona' });
+    var fila = el('div', { class: 'socio' }, [el('label', null, ['Nombre del socio', nombre]), el('label', null, ['Correo del socio', correo]), quitar]);
+    quitar.addEventListener('click', function () { fila.remove(); actualizarBotonSocio(); reiniciarDuplicados(); $('btn-socio').focus(); });
+    correo.addEventListener('input', reiniciarDuplicados);
+    $('socios').appendChild(fila);
+    actualizarBotonSocio();
+    return nombre;
+  }
+  function pintarSocios(lista) {
+    $('socios').textContent = '';
+    (lista || []).forEach(agregarSocio);
+    actualizarBotonSocio();
+  }
+  // Lee las filas (las vacías se ignoran). Devuelve { lista } o { error, campo }.
+  function leerSocios(correoPrincipal) {
+    var lista = [], vistos = {}, filas = filasSocios();
+    if (correoPrincipal) vistos[correoPrincipal.toLowerCase()] = true;
+    for (var i = 0; i < filas.length; i++) {
+      var n = filas[i].querySelector('[data-campo="nombre"]'), c = filas[i].querySelector('[data-campo="correo"]');
+      var nombre = n.value.trim(), correo = c.value.trim().toLowerCase();
+      if (!nombre && !correo) continue;
+      if (!nombre) return { error: 'Escribe el nombre del socio: se usa en el saludo del correo.', campo: n };
+      if (!RE_CORREO.test(correo)) return { error: 'Revisa el correo de ' + nombre + '.', campo: c };
+      if (vistos[correo]) return { error: 'El correo de ' + nombre + ' está repetido.', campo: c };
+      vistos[correo] = true;
+      lista.push({ nombre: nombre, correo: correo });
+    }
+    return { lista: lista };
+  }
+  $('btn-socio').addEventListener('click', function () { agregarSocio().focus(); });
 
   function actualizarMotivo() {
     $('campo-motivo').hidden = formLead.estado.value !== 'perdido';
   }
   formLead.estado.addEventListener('change', actualizarMotivo);
   ['correo', 'telefono'].forEach(function (c) {
-    formLead[c].addEventListener('input', function () {
-      if (!modoNuevo || !duplicadoConfirmado) return;
-      duplicadoConfirmado = false;
-      var dup = $('duplicados');
-      if (dup) dup.remove();
-      formLead.querySelector('button[type="submit"]').textContent = 'Crear lead';
-    });
+    formLead[c].addEventListener('input', reiniciarDuplicados);
   });
 
   function modoFicha(nuevo) {
@@ -278,6 +343,7 @@
     leadActual = null;
     modoFicha(true);
     formLead.reset();
+    pintarSocios([]);
     $('ficha-titulo').textContent = 'Nuevo lead';
     var b = $('ficha-estado');
     b.className = 'badge e-nuevo';
@@ -292,11 +358,14 @@
     formLead.nombre.focus();
   }
 
-  // Busca leads existentes con el mismo correo o teléfono.
-  async function buscarDuplicados(correo, telefono) {
+  // Busca leads existentes con el mismo teléfono o alguno de los correos (principal o de un socio).
+  async function buscarDuplicados(correos, telefono) {
     var encontrados = {};
     var consultas = [];
-    if (correo) consultas.push(db.from('leads').select('id,nombre,empresa,estado').ilike('correo', correo.replace(/[%_\\]/g, '\\$&')).limit(5));
+    correos.forEach(function (correo) {
+      consultas.push(db.from('leads').select('id,nombre,empresa,estado').ilike('correo', correo.replace(/[%_\\]/g, '\\$&')).limit(5));
+      consultas.push(db.from('leads').select('id,nombre,empresa,estado').contains('contactos_adicionales', JSON.stringify([{ correo: correo.toLowerCase() }])).limit(5));
+    });
     if (telefono) consultas.push(db.from('leads').select('id,nombre,empresa,estado').eq('telefono', telefono).limit(5));
     var rs = await Promise.all(consultas);
     rs.forEach(function (r) { (r.data || []).forEach(function (l) { encontrados[l.id] = l; }); });
@@ -346,7 +415,9 @@
       var v = l[c];
       formLead[c].value = v == null ? '' : String(v);
     });
+    formLead.probabilidad.value = nivelProbabilidad(l.probabilidad);
     actualizarMotivo();
+    pintarSocios(l.contactos_adicionales);
     var utm = $('ficha-utm');
     utm.textContent = '';
     ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (k) {
@@ -364,8 +435,13 @@
       else if (CAMPOS_NUMERICOS[c]) datos[c] = Number(v);
       else datos[c] = v;
     });
+    // Si no se cambió el nivel, se conserva el porcentaje exacto que ya tenía el lead.
+    if (!modoNuevo && formLead.probabilidad.value === nivelProbabilidad(leadActual.probabilidad)) datos.probabilidad = leadActual.probabilidad;
     if (!datos.nombre) { mensaje('lead-msg', 'El nombre es obligatorio.', 'error'); return; }
     if (!datos.telefono && !datos.correo) { mensaje('lead-msg', 'Ingresa al menos teléfono o correo.', 'error'); return; }
+    var socios = leerSocios(datos.correo);
+    if (socios.error) { mensaje('lead-msg', socios.error, 'error'); socios.campo.focus(); return; }
+    datos.contactos_adicionales = socios.lista;
     if (datos.estado === 'perdido' && !datos.motivo_perdida) { mensaje('lead-msg', 'Indica el motivo de pérdida.', 'error'); formLead.motivo_perdida.focus(); return; }
     if (datos.estado !== 'perdido') datos.motivo_perdida = null;
     var boton = formLead.querySelector('button[type="submit"]');
@@ -373,7 +449,7 @@
     if (modoNuevo) {
       if (!duplicadoConfirmado) {
         mensaje('lead-msg', 'Revisando duplicados…');
-        var dups = await buscarDuplicados(datos.correo, datos.telefono);
+        var dups = await buscarDuplicados((datos.correo ? [datos.correo] : []).concat(socios.lista.map(function (s) { return s.correo; })), datos.telefono);
         if (dups.length) {
           duplicadoConfirmado = true;
           if (!$('duplicados')) mostrarDuplicados(dups);
@@ -563,7 +639,7 @@
     var card = el('article', { class: 'tarjeta', draggable: 'true', 'data-id': l.id }, [
       el('a', { href: '#/lead/' + l.id, text: l.nombre }),
       l.empresa ? el('div', { class: 'muted', text: l.empresa }) : null,
-      l.monto_estimado != null ? el('div', { class: 'monto', text: fmtPesos.format(l.monto_estimado) + (l.probabilidad != null ? ' · ' + l.probabilidad + '%' : '') }) : null,
+      l.monto_estimado != null ? el('div', { class: 'monto', text: fmtPesos.format(l.monto_estimado) + (l.probabilidad != null ? ' · prob. ' + etiqueta(PROBABILIDADES, nivelProbabilidad(l.probabilidad)).toLowerCase() : '') }) : null,
       l.proxima_accion || l.fecha_proxima_accion
         ? el('div', { class: vencida ? 'vencida' : 'muted', text: (l.proxima_accion || 'Próxima acción') + (l.fecha_proxima_accion ? ' · ' + fechaSimple(l.fecha_proxima_accion) : '') })
         : null,

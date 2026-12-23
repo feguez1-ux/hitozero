@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=7">
   <link rel="stylesheet" href="/panel/resumen.css?v=2">
+  <link rel="stylesheet" href="/panel/marketing-plan.css?v=1">
 </head>
 <body>
   <!-- Mientras valida la sesión. Si no hay sesión, vuelve al ingreso del panel. -->
@@ -24,7 +25,7 @@
         <a href="/panel/alertas.html">Alertas</a>
         <a href="/panel/#/">Listado</a>
         <a href="/panel/#/embudo">Embudo</a>
-        <a href="/panel/documentos.html">Documentos</a>
+        <a href="/panel/documentos.html">Plantillas</a>
         <a href="/panel/marketing.html">Marketing</a>
         <a href="/panel/#/asistente">Asistente</a>
       </nav>
@@ -57,6 +58,12 @@
         <article class="kpi"><h3>Gasto asistente IA (mes)</h3><p class="kpi-valor" id="k-ia">—</p>
           <div class="gasto-barra" aria-hidden="true"><span id="k-ia-barra"></span></div><p class="kpi-nota" id="k-ia-nota"></p></article>
         <article class="kpi"><h3>Costos fijos (mes)</h3><p class="kpi-valor" id="k-costos">—</p><p class="kpi-nota" id="k-costos-nota"></p></article>
+      </section>
+
+      <!-- Marketing: seguidores reales y avance del plan (marketing-resultados.js) -->
+      <section aria-labelledby="mk-titulo">
+        <div class="card-head"><h2 id="mk-titulo">Impacto del plan de marketing</h2><a href="/panel/marketing.html#/plan">Ver mi plan</a></div>
+        <div id="mk-resultados" class="pr-tablero"><p>Cargando…</p></div>
       </section>
 
       <div class="rs-grid">
@@ -121,16 +128,6 @@
           <h2 class="rs-sub">Visitas por día</h2>
           <div class="dias" id="v-dias" role="list"></div>
         </section>
-
-        <!-- Pendientes de conectar -->
-        <section class="card">
-          <h2>Instagram y campañas</h2>
-          <p class="sub">Estas métricas se agregan en la próxima etapa (API de Meta).</p>
-          <ul class="lista rs-lista">
-            <li><strong>Instagram @hitozero_ia y Facebook</strong><p class="muted">Seguidores, alcance e interacciones.</p></li>
-            <li><strong>Campañas de Meta Ads</strong><p class="muted">Gasto, alcance, clics y costo por lead. Se activa con la primera campaña.</p></li>
-          </ul>
-        </section>
       </div>
 
       <!-- Costos -->
@@ -158,7 +155,9 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/resumen.js?v=2"></script>
+  <script src="/panel/marketing-plan-config.js?v=1"></script>
+  <script src="/panel/marketing-resultados.js?v=1"></script>
+  <script src="/panel/resumen.js?v=3"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

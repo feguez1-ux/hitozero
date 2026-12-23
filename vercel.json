@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/agenda",
+      "destination": "https://wa.me/56921890707?text=Hola%2C%20vengo%20de%20Instagram%20y%20quiero%20agendar%20mi%20diagn%C3%B3stico%20gratis",
+      "permanent": false
+    },
+    {
+      "source": "/whatsapp",
+      "destination": "https://wa.me/56921890707",
+      "permanent": false
+    },
+    {
+      "source": "/whatsapp-reunion",
+      "destination": "https://wa.me/56921890707?text=Hola%2C%20quiero%20agendar%20la%20reuni%C3%B3n%20de%20diagn%C3%B3stico%20con%20Hito%20Zero.",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    { "source": "/publicaciones/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }
+  ]
+}
