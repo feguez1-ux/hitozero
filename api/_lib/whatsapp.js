@@ -47,6 +47,30 @@ function enviarTexto(waId, texto) {
   return enviar({ to: waId, type: 'text', text: { body: String(texto).slice(0, 4096), preview_url: false } });
 }
 
+// Lista para tocar (mensaje interactivo): hasta 10 filas; título de fila máx. 24 caracteres,
+// descripción 72, botón 20. Igual que el texto libre, solo dentro de las 24 h.
+function enviarLista(waId, { cuerpo, boton, seccion, filas }) {
+  return enviar({
+    to: waId,
+    type: 'interactive',
+    interactive: {
+      type: 'list',
+      body: { text: String(cuerpo).slice(0, 4096) },
+      action: {
+        button: String(boton).slice(0, 20),
+        sections: [{
+          title: String(seccion).slice(0, 24),
+          rows: filas.slice(0, 10).map((f) => ({
+            id: String(f.id).slice(0, 200),
+            title: String(f.title).slice(0, 24),
+            description: f.description ? String(f.description).slice(0, 72) : undefined,
+          })),
+        }],
+      },
+    },
+  });
+}
+
 // Plantilla aprobada por Meta, con variables {{1}}, {{2}}… en el cuerpo.
 function enviarPlantilla(waId, nombre, variables, idioma) {
   const plantilla = { name: nombre, language: { code: idioma || 'es' } };
@@ -78,4 +102,4 @@ async function estadoPlantilla(nombre, idioma) {
   }
 }
 
-module.exports = { enviarTexto, enviarPlantilla, estadoPlantilla, explicarError, NO_ENTREGADO };
+module.exports = { enviarTexto, enviarLista, enviarPlantilla, estadoPlantilla, explicarError, NO_ENTREGADO };

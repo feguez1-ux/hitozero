@@ -1051,6 +1051,12 @@
     simHistorial.forEach(function (m) {
       var hijos = [el('div', { class: 'burbuja-meta', text: m.autor === 'cliente' ? 'Cliente (tú)' : 'Asistente' }),
         el('div', { class: 'burbuja-texto', text: m.texto })];
+      if (m.opciones && m.opciones.length) {
+        // Así se ve la lista para tocar en WhatsApp: cada opción se puede elegir.
+        hijos.push(el('div', { class: 'sim-opciones' }, m.opciones.map(function (t) {
+          return el('button', { type: 'button', class: 'sim-opcion', text: '○ ' + t, 'data-opcion': t });
+        })));
+      }
       if (m.herramientas && m.herramientas.length) {
         hijos.push(el('div', { class: 'burbuja-meta', text: 'Usó: ' + m.herramientas.map(function (h) { return h.nombre; }).join(', ') }));
       }
@@ -1059,6 +1065,13 @@
     chat.scrollTop = chat.scrollHeight;
   }
   pintarSim();
+  $('sim-chat').addEventListener('click', function (e) {
+    var b = e.target.closest('.sim-opcion');
+    if (!b) return;
+    var f = $('form-simular');
+    f.texto.value = b.getAttribute('data-opcion');
+    f.requestSubmit();
+  });
   $('sim-reiniciar').addEventListener('click', function () { simHistorial = []; pintarSim(); mensaje('sim-msg', ''); });
 
   $('form-simular').addEventListener('submit', async function (e) {
@@ -1081,7 +1094,7 @@
       });
       var datos = await resp.json().catch(function () { return {}; });
       if (!resp.ok || !datos.ok) throw new Error(datos.error || ('Error ' + resp.status));
-      simHistorial.push({ autor: 'agente', texto: datos.respuesta, herramientas: datos.herramientas });
+      simHistorial.push({ autor: 'agente', texto: datos.respuesta, opciones: datos.opciones, herramientas: datos.herramientas });
       pintarSim();
       mensaje('sim-msg', 'Costo de esta respuesta: ' + fmtUsd.format(datos.costo) + ' · ' + datos.modelo, 'ok');
     } catch (err) {

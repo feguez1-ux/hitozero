@@ -9,7 +9,7 @@
 const sdk = require('@anthropic-ai/sdk');
 const Anthropic = sdk.default || sdk;
 const { pedir, q } = require('./db');
-const { enviarTexto, NO_ENTREGADO } = require('./whatsapp');
+const { enviarTexto, enviarLista, NO_ENTREGADO } = require('./whatsapp');
 const { avisar } = require('./correo');
 const cal = require('./calendario');
 const INSTRUCCIONES = require('./conocimiento');
@@ -95,6 +95,24 @@ const HERRAMIENTAS = [
         necesidad: nulo('string', 'Resumen breve de lo que necesita o quiere mejorar.'),
       },
       required: ['nombre', 'empresa', 'correo', 'industria', 'ciudad', 'comuna', 'tamano_empresa', 'necesidad'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ofrecer_horarios',
+    description: 'Envía al cliente los horarios como opciones A, B, C… que puede tocar en WhatsApp (más la opción "Ver otras alternativas"). Úsala SIEMPRE para ofrecer horarios, en vez de escribirlos. Después de usarla no escribas nada más: ese mensaje es tu respuesta.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        introduccion: { type: 'string', description: 'Texto breve que va antes de los horarios (1 a 3 líneas), sin listar los horarios ni la pregunta final: el sistema agrega "Estos son los próximos horarios disponibles:", las opciones y el cierre.' },
+        inicios: {
+          type: 'array',
+          description: 'De 1 a 9 horarios (normalmente 3, de días distintos), con el valor "inicio" exacto que entregó ver_horarios_disponibles.',
+          items: { type: 'string' },
+        },
+      },
+      required: ['introduccion', 'inicios'],
       additionalProperties: false,
     },
   },
@@ -190,6 +208,41 @@ function contexto(lead, reunion) {
   return datos.join('\n');
 }
 
+// --- Horarios para tocar ------------------------------------------------------------------
+const LETRAS = 'ABCDEFGHI';
+const OTRAS = 'Ver otras alternativas';
+
+function etiquetaCorta(d) {
+  // "Jue 24 dic · 10:00" (máx. 24 caracteres con "A) " delante)
+  const p = new Intl.DateTimeFormat('es-CL', {
+    timeZone: cal.ZONA, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(d).reduce((o, x) => (o[x.type] = x.value, o), {});
+  const cap = (t) => (t || '').replace('.', '').replace(/^./, (c) => c.toUpperCase());
+  return cap(p.weekday) + ' ' + p.day + ' ' + (p.month || '').replace('.', '') + ' · ' + p.hour + ':' + p.minute;
+}
+
+// Arma la oferta de horarios: texto plano (para guardar y como respaldo) y filas de la lista.
+function armarOferta(entrada) {
+  const inicios = (Array.isArray(entrada.inicios) ? entrada.inicios : []).slice(0, 9)
+    .map((x) => new Date(x)).filter((d) => !isNaN(d));
+  if (!inicios.length) throw new Error('Sin horarios válidos: usa los valores "inicio" de ver_horarios_disponibles.');
+  const intro = String(entrada.introduccion || '').trim();
+  const lineas = inicios.map((d, i) => '*' + LETRAS[i] + ')* ' + cal.etiqueta(d).replace(/^./, (c) => c.toUpperCase()));
+  const cuerpo = (intro ? intro + '\n\n' : '') + 'Estos son los próximos horarios disponibles:\n' + lineas.join('\n') +
+    '\n\nToca *Elegir horario* y marca tu opción, o elige "' + OTRAS + '".';
+  const filas = inicios.map((d, i) => ({
+    id: 'horario|' + cal.fechaLocalIso(d),
+    title: (LETRAS[i] + ') ' + etiquetaCorta(d)).slice(0, 24),
+    description: 'Diagnóstico gratuito · 30 min',
+  }));
+  filas.push({ id: 'otras', title: OTRAS, description: 'Te muestro otros días u horarios' });
+  // Lo que queda en la conversación (y lo que se envía si la lista falla).
+  const textoPlano = (intro ? intro + '\n\n' : '') + 'Estos son los próximos horarios disponibles:\n' + lineas.join('\n') +
+    '\n\n¿Prefieres la opción ' + LETRAS.slice(0, inicios.length).split('').join(', ').replace(/, ([^,]*)$/, ' o $1') +
+    ', o quieres ver otras alternativas?';
+  return { cuerpo, filas, textoPlano };
+}
+
 // --- Ejecución de herramientas ---------------------------------------------------------
 async function ejecutar(nombre, entrada, c) {
   const { db, lead, config } = c;
@@ -200,6 +253,11 @@ async function ejecutar(nombre, entrada, c) {
       const lista = await cal.horariosLibres({ horario: config.horario, duracionMin: config.duracion_min, fecha: entrada.fecha });
       if (!lista.length) return entrada.fecha ? 'No hay horarios libres ese día.' : 'No hay horarios libres en los próximos 14 días.';
       return JSON.stringify(lista.map((d) => ({ inicio: cal.fechaLocalIso(d), texto: cal.etiqueta(d) })));
+    }
+
+    case 'ofrecer_horarios': {
+      c.oferta = armarOferta(entrada);
+      return 'Horarios enviados al cliente como opciones para tocar. No escribas nada más.';
     }
 
     case 'agendar_reunion': {
@@ -375,10 +433,12 @@ async function conversar({ db, config, lead, reunion, mensajes, ejecutarHerramie
         salida = 'Error al ejecutar ' + b.name + ': ' + err.message.slice(0, 300);
         error = true;
       }
-      herramientas.push({ nombre: b.name, entrada: b.input || {}, salida: String(salida).slice(0, 1500) });
+      herramientas.push({ nombre: b.name, entrada: b.input || {}, salida: String(salida).slice(0, 1500), error });
       resultados.push({ type: 'tool_result', tool_use_id: b.id, content: String(salida), is_error: error });
     }
     mensajes.push({ role: 'user', content: resultados });
+    // ofrecer_horarios ya es la respuesta: no se vuelve a llamar a Claude (ahorra una vuelta).
+    if (herramientas.some((h) => h.nombre === 'ofrecer_horarios' && !h.error)) break;
   }
   return { respuesta, herramientas, costo: total };
 }
@@ -416,6 +476,20 @@ async function responder(db, leadId, waId) {
   const c = { db, lead, config, derivado: false };
   let { respuesta } = await conversar({ db, config, lead, reunion, mensajes, ejecutarHerramienta: (n, e) => ejecutar(n, e, c), leadId });
 
+  if (c.oferta) {
+    // Horarios como lista para tocar; si WhatsApp la rechaza, se envían como texto.
+    let wamid;
+    try {
+      wamid = await enviarLista(waId, { cuerpo: c.oferta.cuerpo, boton: 'Elegir horario', seccion: 'Horarios disponibles', filas: c.oferta.filas });
+    } catch (err) {
+      console.error('Lista de horarios', err.message);
+      wamid = await enviarTexto(waId, c.oferta.textoPlano);
+    }
+    await guardarMensaje(db, { lead_id: leadId, direccion: 'saliente', autor: 'agente', texto: c.oferta.textoPlano.slice(0, 5000), wamid });
+    if (lead.estado === 'nuevo') await actualizarLead(db, leadId, { estado: 'contactado' }).catch(() => {});
+    return true;
+  }
+
   if (!respuesta) {
     // Sin respuesta útil: se deriva para que nadie quede sin atender.
     if (!c.derivado) {
@@ -439,8 +513,12 @@ async function simular(db, historial) {
   const mensajes = armarMensajes(historial);
   if (!mensajes.length || mensajes[mensajes.length - 1].role !== 'user') throw new Error('El último mensaje debe ser del cliente.');
   const lead = { nombre: 'Cliente de prueba', estado: 'nuevo' };
+  let oferta = null;
   const sim = async (nombre, entrada) => {
     switch (nombre) {
+      case 'ofrecer_horarios':
+        oferta = armarOferta(entrada);
+        return 'Horarios enviados al cliente como opciones para tocar. No escribas nada más.';
       case 'ver_horarios_disponibles':
         return ejecutar(nombre, entrada, { db, lead, config });
       case 'agendar_reunion':
@@ -459,7 +537,10 @@ async function simular(db, historial) {
     }
   };
   const r = await conversar({ db, config, lead, reunion: null, mensajes, ejecutarHerramienta: sim, leadId: null });
+  if (oferta) {
+    return { respuesta: oferta.cuerpo, opciones: oferta.filas.map((f) => f.title), herramientas: r.herramientas, costo: r.costo, modelo: config.modelo };
+  }
   return { respuesta: r.respuesta || '(la asistente no generó respuesta)', herramientas: r.herramientas, costo: r.costo, modelo: config.modelo };
 }
 
-module.exports = { responder, simular, armarMensajes, HERRAMIENTAS, costo };
+module.exports = { responder, simular, armarMensajes, armarOferta, HERRAMIENTAS, costo };

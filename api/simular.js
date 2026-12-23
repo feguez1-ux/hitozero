@@ -3,7 +3,7 @@
 // real solo para mostrar horarios. El costo de la prueba se suma al gasto del mes.
 //
 // POST /api/simular  { mensajes: [{ autor: 'cliente'|'agente', texto }] }
-//   → { ok, respuesta, herramientas, costo, modelo }
+//   → { ok, respuesta, opciones?, herramientas, costo, modelo }
 
 const { conectar } = require('./_lib/db');
 const { usuarioAdmin } = require('./_lib/admin');
