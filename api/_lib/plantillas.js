@@ -19,9 +19,13 @@ const FIRMA = {
   domicilio: 'calle Manuel Baquedano N° 890, comuna de Osorno',
   correo: 'contacto@hitozero.cl',
   web: 'hitozero.cl',
-  whatsapp: '56921890707',
 };
-const SITIO = 'https://hitozero.cl';
+// Con www: hitozero.cl redirige a www, y así el logo y los enlaces del correo cargan directo.
+const SITIO = 'https://www.hitozero.cl';
+// Enlaces de WhatsApp de los correos: pasan por el sitio propio (redirecciones en vercel.json) porque
+// los filtros de spam desconfían de los enlaces a un dominio distinto al del remitente.
+const WHATSAPP = SITIO + '/whatsapp';
+const WHATSAPP_REUNION = SITIO + '/whatsapp-reunion';
 
 // ---------- Utilidades ----------
 function escapar(s) {
@@ -68,7 +72,7 @@ function armarCorreo(partes, editable) {
   }).join('');
   if (editable) cuerpoHtml = '<div' + marca('cuerpo') + '>' + cuerpoHtml + '</div>';
   const html =
-    '<!DOCTYPE html><html lang="es"><body style="margin:0;padding:0;background:#f3f7fe">' +
+    '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + escapar(titulo || 'Hito Zero') + '</title></head><body style="margin:0;padding:0;background:#f3f7fe">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f7fe;padding:24px 0"><tr><td align="center">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dbe4f5">' +
     '<tr><td style="background:#061443;padding:20px 28px"><img src="' + SITIO + '/assets/logo-firma.png" alt="Hito Zero" width="200" style="display:block;width:200px;height:auto"></td></tr>' +
@@ -78,7 +82,7 @@ function armarCorreo(partes, editable) {
     '<p style="margin:18px 0 0;line-height:1.4"><b style="color:#061443">' + escapar(FIRMA.nombre) + '</b><br>' +
     '<span style="color:#4a5672;font-size:13px">' + escapar(FIRMA.cargo) + '<br>' +
     '<a href="mailto:' + FIRMA.correo + '" style="color:#0055FF">' + FIRMA.correo + '</a> · ' +
-    '<a href="https://wa.me/' + FIRMA.whatsapp + '" style="color:#0055FF">WhatsApp +56 9 2189 0707</a> · ' +
+    '<a href="' + WHATSAPP + '" style="color:#0055FF">WhatsApp +56 9 2189 0707</a> · ' +
     '<a href="' + SITIO + '" style="color:#0055FF">' + FIRMA.web + '</a></span></p>' +
     '</td></tr>' +
     '<tr><td style="padding:14px 28px;background:#f8faff;border-top:1px solid #dbe4f5;font-family:Arial,sans-serif;font-size:12px;color:#4a5672">Hito Zero · Consultoría comercial y sistemas a medida con inteligencia artificial · Osorno, Chile</td></tr>' +
@@ -244,7 +248,6 @@ const PLANTILLAS = {
     async armar(lead, extra, nombres = [lead.nombre]) {
       const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Agendemos una conversación · Hito Zero';
-      const wa = 'https://wa.me/' + FIRMA.whatsapp + '?text=' + encodeURIComponent('Hola, quiero agendar la reunión de diagnóstico con Hito Zero.');
       const correo = correoMarca({
         titulo: 'Agendemos una conversación',
         saludo: saludar(nombres),
@@ -253,7 +256,7 @@ const PLANTILLAS = {
           'En la reunión revisaremos:',
           { lista: [t('Cómo llegan hoy tus clientes y cómo les haces seguimiento.', 'Cómo llegan hoy sus clientes y cómo les hacen seguimiento.'), 'Dónde se pierden oportunidades o tiempo.', 'Qué mejoras rápidas y qué sistema a medida podrían ' + t('ayudarte.', 'ayudarles.')] },
           'Es por Google Meet (o presencial, si ' + t('estás', 'están') + ' en Osorno). Para coordinar, ' + t('responde este correo con dos o tres horarios que te acomoden', 'respondan este correo con dos o tres horarios que les acomoden') + ' entre lunes y jueves de 9:00 a 17:00 o el viernes de 9:00 a 14:00, o ' + t('escríbeme', 'escríbanme') + ' directamente por WhatsApp:',
-          { boton: { texto: 'Coordinar por WhatsApp', url: wa } },
+          { boton: { texto: 'Coordinar por WhatsApp', url: WHATSAPP_REUNION } },
         ],
         cierre: 'Quedo atento. Saludos cordiales,',
       });
@@ -274,7 +277,7 @@ const PLANTILLAS = {
           t('Te escribo para saber si pudiste revisar la propuesta que te enviamos', 'Les escribo para saber si pudieron revisar la propuesta que les enviamos') + (lead.empresa ? ' para ' + lead.empresa : '') + t(' y si tienes', ' y si tienen') + ' alguna duda o comentario.',
           t('Si te sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesites. Solo responde este correo o escríbeme por WhatsApp.',
             'Si les sirve, podemos agendar una llamada breve de 15 minutos para revisarla juntos y ajustar lo que necesiten. Solo respondan este correo o escríbanme por WhatsApp.'),
-          { boton: { texto: 'Escribir por WhatsApp', url: 'https://wa.me/' + FIRMA.whatsapp } },
+          { boton: { texto: 'Escribir por WhatsApp', url: WHATSAPP } },
         ],
         cierre: 'Quedo atento. Saludos cordiales,',
       });
@@ -334,7 +337,7 @@ const PLANTILLAS = {
           'Gracias por la conversación. ' + t('Te', 'Les') + ' adjunto la cotización N° ' + numero + (lead.empresa ? ' para ' + lead.empresa : '') + ', con el detalle del servicio, el valor y las condiciones.',
           'La cotización tiene una validez de 15 días. ' + t('Si quieres ajustar algo o revisarla juntos, responde este correo o escríbeme por WhatsApp.',
             'Si quieren ajustar algo o revisarla juntos, respondan este correo o escríbanme por WhatsApp.'),
-          { boton: { texto: 'Conversar por WhatsApp', url: 'https://wa.me/' + FIRMA.whatsapp } },
+          { boton: { texto: 'Conversar por WhatsApp', url: WHATSAPP } },
         ],
       });
       return { asunto, ...correo, adjuntos: [{ nombre: 'Cotizacion-' + numero + '-Hito-Zero.pdf', contenido: pdf }], numero, monto };
