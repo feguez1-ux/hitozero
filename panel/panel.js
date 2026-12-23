@@ -101,6 +101,7 @@
     if (!error) return '';
     var m = error.message || '';
     if (m.indexOf('leads_motivo_perdida') >= 0) return 'Para marcarlo como perdido, indica el motivo de pérdida.';
+    if (m.indexOf('clientes_lead_id_fkey') >= 0) return 'Este lead ya es cliente y no se puede eliminar. Si fue un error, quítalo primero en la sección Clientes.';
     if (m.indexOf('leads_contacto_minimo') >= 0) return 'El lead debe tener al menos teléfono o correo.';
     if (error.code === '23514') return 'Hay un dato fuera de rango o con formato inválido.';
     if (error.code === '42501' || error.status === 401 || error.status === 403) return 'Tu sesión no tiene permiso. Vuelve a ingresar.';
@@ -431,6 +432,8 @@
       formLead[c].value = v == null ? '' : String(v);
     });
     formLead.probabilidad.value = nivelProbabilidad(l.probabilidad);
+    $('ficha-cliente').hidden = l.estado !== 'ganado';
+    $('enlace-cliente').href = '/panel/clientes.html#/lead/' + l.id;
     actualizarMotivo();
     pintarSocios(l.contactos_adicionales);
     var utm = $('ficha-utm');
