@@ -203,7 +203,9 @@
     $('usuario').textContent = session.user.email;
     $('cargando').hidden = true;
     $('vista-alertas').hidden = false;
-    await Promise.all([cargar(), cargarConfig()]);
+    var avisos = window.crearAvisos(db);
+    await avisos.sincronizar();
+    await Promise.all([cargar(), cargarConfig(), avisos.tarjeta(el)]);
   }
 
   $('btn-actualizar').addEventListener('click', function () { mensaje('al-msg', ''); cargar(); });

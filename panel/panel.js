@@ -143,6 +143,7 @@
     }
     usuario = session.user;
     $('usuario').textContent = usuario.email;
+    window.crearAvisos(db).sincronizar();
     enrutar();
   }
 
