@@ -96,6 +96,7 @@
   function acciones(a) {
     var lista = [];
     if (a.tipo === 'reunion_sin_resultado') {
+      lista.push(el('a', { class: 'al-accion', href: '/panel/#/lead/' + a.lead_id + '/reunion', text: 'Anotar qué se acordó' }));
       [['realizada', 'Se realizó'], ['no_asistio', 'No asistió']].forEach(function (e) {
         lista.push(botonAccion(e[1], function () {
           return db.from('reuniones').update({ estado: e[0] }).eq('id', a.reunion_id);
