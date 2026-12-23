@@ -5,7 +5,7 @@
 .al-texto{flex:1 1 320px;min-width:0;overflow-wrap:anywhere}
 .al-item .sg{margin-top:4px;padding:0;border:0;background:none}
 .al-acciones{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.al-accion{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:600 13px "Inter",sans-serif;color:var(--blue);cursor:pointer}
+.al-accion{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:600 13px "Inter",sans-serif;color:var(--blue);cursor:pointer;text-decoration:none}
 .al-accion:hover{border-color:var(--blue)}
 .al-accion:disabled{opacity:.6;cursor:progress}
 .al-vacio{text-align:center;padding:36px 20px}
@@ -15,3 +15,6 @@
 .al-ayuda{margin:0}
 .al-ayuda,.al-correo,.al-config .acciones{grid-column:1/-1}
 @media (max-width:800px){.al-config{grid-template-columns:1fr}}
+.al-avisos{margin-bottom:20px}
+#avisos-estado{font-weight:600;margin:10px 0}
+#avisos-msg:empty{display:none}

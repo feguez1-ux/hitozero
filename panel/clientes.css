@@ -1,0 +1,41 @@
+/* Clientes, proyectos y cobros. Usa las variables y componentes de panel.css y resumen.css. */
+.cl-pestanas{display:flex;gap:6px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.cl-pestanas a{padding:10px 14px;font-weight:600;text-decoration:none;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+.cl-pestanas a.activo{color:var(--navy);border-color:var(--blue)}
+.cl-pie{margin:24px 0 0}
+.cl-bloque{margin-bottom:20px}
+.cl-aviso{border-color:#f3c98b;background:#fff8ec}
+.kpis.cl-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi-valor.cl-rojo,.cl-rojo{color:var(--danger)}
+
+/* Cada proyecto o cobro es una fila que en el celular se apila. */
+.cl-fila{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.cl-fila>.cl-texto{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.cl-fila p{margin:2px 0 0}
+.cl-cifra{text-align:right;font-variant-numeric:tabular-nums}
+.cl-cifra strong{display:block;color:var(--navy)}
+.cl-botones{display:flex;gap:4px 12px;flex-wrap:wrap;margin-top:6px}
+.cl-botones .btn-link{padding:4px 0;font-size:13.5px}
+.cl-abonos{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px dashed var(--line);font-size:13px}
+.lista .cl-abonos li{border:0;padding:0}
+.cl-abonos .btn-link{padding:0 4px;font-size:13px}
+.lista li.cl-hecha .nombre{text-decoration:line-through;color:var(--muted)}
+.cl-anulado{opacity:.6}
+
+.cl-e-vencido{background:#fde8e8;color:var(--danger)}
+.cl-e-por_vencer{background:#e6efff;color:#0046d6}
+.cl-e-pagado{background:#e1f5e9;color:var(--ok)}
+.cl-e-anulado,.cl-t-cerrado{background:#f1f1f4;color:#5f6475}
+.cl-t-operacion{background:#e1f5e9;color:var(--ok)}
+
+.cl-entrega{display:grid;grid-template-columns:1fr 150px;gap:8px;margin-bottom:8px}
+.dialogo.cl-dialogo{width:min(560px,94vw);max-height:90vh;overflow:auto}
+.cl-dialogo fieldset{border:0;padding:0;margin:0}
+.cl-dialogo legend{font-weight:600;font-size:12.5px;color:var(--muted);margin-bottom:6px;padding:0}
+@media (max-width:1000px){.kpis.cl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){
+  .cl-cifra{text-align:left}
+  .cl-pestanas a{flex:1;text-align:center;padding:10px 6px}
+  .cl-entrega{grid-template-columns:1fr 130px}
+  .kpis.cl-kpis .kpi-valor{font-size:20px}
+}
