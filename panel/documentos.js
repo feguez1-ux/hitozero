@@ -1,4 +1,4 @@
-// Documentos para clientes (hitozero.cl/panel/documentos.html).
+// Sección "Plantillas" del panel (hitozero.cl/panel/documentos.html).
 // Elige cliente y plantilla, revisa la vista previa (generada por /api/documento con
 // el mismo formato que se envía), cambia el asunto o el texto si hace falta, elige quién lo recibe (contacto principal y socios) y envía.
 // Acepta ?lead=<id> para abrir con un cliente ya elegido.
@@ -302,7 +302,7 @@
     while (tb.firstChild) tb.removeChild(tb.firstChild);
     var filas = r.data || [];
     if (r.error) { tb.appendChild(el('tr', null, [el('td', { colspan: '4', class: 'vacio', text: 'No se pudo cargar: ' + r.error.message })])); return; }
-    if (!filas.length) { tb.appendChild(el('tr', null, [el('td', { colspan: '4', class: 'vacio', text: 'Aún no has enviado documentos.' })])); return; }
+    if (!filas.length) { tb.appendChild(el('tr', null, [el('td', { colspan: '4', class: 'vacio', text: 'Aún no has enviado ninguna plantilla.' })])); return; }
     filas.forEach(function (d) {
       tb.appendChild(el('tr', null, [
         el('td', { text: fmtFechaHora.format(new Date(d.created_at)) }),
