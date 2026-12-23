@@ -6,10 +6,13 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Panel de leads · Hito Zero</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="manifest" href="/panel/manifest.webmanifest">
+  <meta name="theme-color" content="#061443">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/panel.css?v=12">
+  <link rel="stylesheet" href="/panel/panel.css?v=13">
+  <link rel="stylesheet" href="/panel/reuniones.css?v=1">
 </head>
 <body>
   <!-- Ingreso -->
@@ -37,6 +40,7 @@
         <a href="/panel/alertas.html">Alertas</a>
         <a href="#/" id="nav-lista">Listado</a>
         <a href="#/embudo" id="nav-embudo">Embudo</a>
+        <a href="/panel/clientes.html">Clientes</a>
         <a href="/panel/documentos.html">Plantillas</a>
         <a href="/panel/marketing.html">Marketing</a>
         <a href="#/asistente" id="nav-asistente">Asistente WSP</a>
@@ -175,10 +179,56 @@
       </form>
     </dialog>
 
+    <!-- Resumen de una reunión (ver panel/reuniones.js) -->
+    <dialog id="dlg-reunion" class="dialogo dlg-reunion" aria-labelledby="rs-titulo">
+      <form id="form-resumen" class="stack" novalidate>
+        <div><h2 id="rs-titulo"></h2><p class="muted" id="rs-lead"></p></div>
+        <label id="rs-cual">¿Cuál reunión?<select name="cual"></select></label>
+        <div class="fila2">
+          <label>Fecha y hora<input name="fecha" type="datetime-local" required></label>
+          <label>Tipo<select name="tipo"><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+        </div>
+        <details id="rs-ordenar">
+          <summary>Pegar o dictar mis notas</summary>
+          <div class="stack">
+            <label>Tus notas<textarea name="notas" rows="5" maxlength="50000" placeholder="Pega aquí tus notas o el resumen de Google Meet. En el celular puedes dictarlas con el micrófono del teclado."></textarea></label>
+            <button type="button" class="btn btn-sm" id="btn-ordenar">Ordenar mis notas</button>
+            <p class="msg" id="rs-msg-orden" role="status"></p>
+            <p class="muted">Si vas a grabar o transcribir una reunión, avísale antes al cliente.</p>
+          </div>
+        </details>
+        <label>De qué se trató<textarea name="resultado" rows="3" maxlength="2000" placeholder="Ej.: quiere ordenar sus ventas y responder más rápido"></textarea></label>
+        <label>Acuerdos<textarea name="acuerdos" rows="3" maxlength="5000" placeholder="Ej.: partimos en enero con el área comercial"></textarea></label>
+        <fieldset class="rs-grupo">
+          <legend>Compromisos: quién hace qué</legend>
+          <div id="rs-compromisos"></div>
+          <button type="button" class="btn-link" id="btn-compromiso">+ Agregar compromiso</button>
+        </fieldset>
+        <div class="fila2">
+          <label>Próximo paso<input name="siguiente_paso" maxlength="300" placeholder="Ej.: enviar cotización"></label>
+          <label>¿Cuándo te aviso?<input name="fecha_siguiente_paso" type="date"></label>
+        </div>
+        <p class="muted" id="rs-reemplaza"></p>
+        <div class="acciones rs-pie">
+          <button type="submit" class="btn btn-sm" id="rs-guardar">Guardar</button>
+          <button type="button" class="btn-link" id="rs-cancelar">Cancelar</button>
+          <span class="msg" id="rs-msg" role="alert"></span>
+        </div>
+      </form>
+    </dialog>
+
     <!-- Ficha del lead -->
     <main id="vista-ficha" class="wrap" hidden>
       <a href="#/" class="volver">← Volver al listado</a>
       <div class="ficha">
+        <section class="card" id="ficha-reunion" hidden>
+          <div class="rs-head">
+            <div><span class="rs-lead" id="resumen-lead"></span><h2 id="resumen-titulo"></h2><span class="muted" id="resumen-fecha"></span></div>
+            <div id="resumen-acciones"></div>
+          </div>
+          <p class="msg" id="resumen-msg" role="status"></p>
+          <div id="resumen-cuerpo"></div>
+        </section>
         <section class="card">
           <div class="ficha-head">
             <h1 id="ficha-titulo"></h1>
@@ -228,6 +278,11 @@
         </section>
 
         <aside class="lateral" id="ficha-lateral">
+          <section class="card" id="ficha-cliente" hidden>
+            <h2>Cliente</h2>
+            <p class="muted">Negocio ganado. Sus proyectos, entregas y cobros están en Clientes.</p>
+            <a class="btn btn-sm" id="enlace-cliente" href="/panel/clientes.html">Ver o crear su proyecto</a>
+          </section>
           <section class="card" id="ficha-seguimiento" hidden>
             <h2>Seguimiento</h2>
             <div id="seguimiento-cuerpo"></div>
@@ -282,17 +337,17 @@
 
           <section class="card">
             <h2>Reuniones y visitas</h2>
-            <form id="form-reunion" class="stack" novalidate>
-              <div class="fila2">
-                <label>Fecha y hora<input name="fecha" type="datetime-local" required></label>
-                <label>Tipo<select name="tipo"><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
-              </div>
-              <label>Resultado<input name="resultado" maxlength="2000"></label>
-              <label>Acuerdos<textarea name="acuerdos" rows="2" maxlength="5000"></textarea></label>
-              <label>Siguiente paso<input name="siguiente_paso" maxlength="1000"></label>
-              <button type="submit" class="btn btn-sm">Registrar reunión</button>
-              <span class="msg" id="reunion-msg" role="status"></span>
-            </form>
+            <details id="ag-reunion">
+              <summary>Agregar una reunión futura</summary>
+              <form id="form-reunion" class="stack" novalidate>
+                <div class="fila2">
+                  <label>Fecha y hora<input name="fecha" type="datetime-local" required></label>
+                  <label>Tipo<select name="tipo"><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+                </div>
+                <button type="submit" class="btn btn-sm">Guardar</button>
+              </form>
+            </details>
+            <p class="msg" id="reunion-msg" role="status"></p>
             <ul class="lista" id="reuniones"></ul>
           </section>
 
@@ -306,8 +361,12 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
+  <script src="/panel/canales.js?v=1"></script>
   <script src="/panel/seguimiento.js?v=2"></script>
-  <script src="/panel/panel.js?v=11"></script>
+  <script src="/panel/reunion-notas.js?v=1"></script>
+  <script src="/panel/reuniones.js?v=1"></script>
+  <script src="/panel/avisos-celular.js?v=1"></script>
+  <script src="/panel/panel.js?v=16"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

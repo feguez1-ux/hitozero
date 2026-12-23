@@ -18,7 +18,7 @@
   var ABIERTOS = ['nuevo', 'contactado', 'reunion_agendada', 'diagnostico', 'propuesta', 'negociacion'];
   var ORIGENES = {
     web: 'Web', whatsapp: 'WhatsApp', meta_lead_ads: 'Meta Lead Ads',
-    referido: 'Referido', contacto_directo: 'Contacto directo', otro: 'Otro'
+    instagram: 'Instagram', referido: 'Referido', contacto_directo: 'Contacto directo', otro: 'Otro'
   };
   var MODALIDADES = { mensual: 'Mensual', anual: 'Anual', por_uso: 'Por uso', gratis: 'Gratis' };
   var ESTADOS_SUS = { activa: 'Activa', prueba: 'En prueba', pausada: 'Pausada', cancelada: 'Cancelada' };
@@ -105,7 +105,7 @@
     var desdeIso = r.desde.toISOString();
 
     var consultas = await Promise.all([
-      db.from('leads').select('id,nombre,empresa,estado,origen,campana,utm_source,utm_campaign,monto_estimado,probabilidad,proxima_accion,fecha_proxima_accion,motivo_perdida,created_at'),
+      db.from('leads').select('id,nombre,empresa,estado,origen,campana,utm_source,utm_medium,utm_campaign,monto_estimado,probabilidad,proxima_accion,fecha_proxima_accion,motivo_perdida,created_at'),
       db.from('reuniones').select('id,fecha,tipo,estado,meet_url,lugar,agendada_por,created_at,leads(id,nombre,empresa)')
         .gte('fecha', new Date(ahora - DIA).toISOString()).lte('fecha', new Date(+ahora + 8 * DIA).toISOString()).order('fecha'),
       db.from('whatsapp_conversacion').select('lead_id,direccion,autor').gte('created_at', desdeIso).limit(10000),
@@ -115,7 +115,10 @@
       db.from('suscripciones').select('*').order('estado').order('servicio'),
       db.from('cargos').select('*').order('fecha', { ascending: false }).limit(12),
       db.from('reuniones').select('id', { count: 'exact', head: true }).eq('agendada_por', 'agente').gte('created_at', desdeIso),
-      db.from('eventos_web').select('created_at,nueva,dispositivo,referencia,utm_source,utm_medium').eq('tipo', 'visita').gte('created_at', desdeIso).limit(50000)
+      db.from('eventos_web').select('created_at,nueva,dispositivo,referencia,utm_source,utm_medium').eq('tipo', 'visita').gte('created_at', desdeIso).limit(50000),
+      db.from('actividades').select('lead_id,estado_anterior').eq('tipo', 'cambio_estado').eq('estado_nuevo', 'perdido').order('created_at'),
+      db.from('reuniones').select('lead_id').in('estado', ['agendada', 'realizada']),
+      db.from('documentos_enviados').select('lead_id').eq('plantilla', 'cotizacion')
     ]);
     var fallo = consultas.filter(function (c) { return c.error; })[0];
     if (fallo) {
@@ -125,6 +128,13 @@
     var reuniones = consultas[1].data || [];
 
     pintarLeads(leads, r, ahora);
+    if ([0, 10, 11, 12].some(function (i) { return consultas[i].error; })) {
+      texto('canales-respuesta', 'No se pudo cargar esta comparación. Recarga la página.');
+      texto('canales-detalle', '');
+      $('canales-tabla').hidden = true;
+    } else {
+      pintarCanales(leads, { perdidas: consultas[10].data, reuniones: consultas[11].data, cotizaciones: consultas[12].data }, r);
+    }
     pintarReuniones(reuniones, ahora);
     pintarSeguimiento(leads, ahora);
     pintarWhatsApp(consultas[2].data || [], consultas[3].count, consultas[8].count);
@@ -172,20 +182,36 @@
     perdidos.forEach(function (l) { var m = (l.motivo_perdida || 'Sin motivo').trim(); motivos[m] = (motivos[m] || 0) + 1; });
     var top = Object.keys(motivos).sort(function (a, b) { return motivos[b] - motivos[a]; }).slice(0, 3);
     texto('perdidas', perdidos.length ? 'Principales motivos de pérdida: ' + top.map(function (m) { return m + ' (' + motivos[m] + ')'; }).join(' · ') : '');
+  }
 
-    // Origen y campaña de los leads del periodo.
-    var porOrigen = {}, porCampana = {};
-    enPeriodo.forEach(function (l) {
-      porOrigen[l.origen] = (porOrigen[l.origen] || 0) + 1;
-      var c = l.campana || l.utm_campaign || (l.utm_source ? 'Sin campaña (' + l.utm_source + ')' : null);
-      if (c) porCampana[c] = (porCampana[c] || 0) + 1;
+  // Qué canal trae clientes: todo el historial, porque una venta puede cerrarse meses después de llegar el lead.
+  function pintarCanales(leads, evidencia, r) {
+    var C = window.CanalesLeads, filas = C.resumir(leads, evidencia, r.desde);
+    var respuesta = C.responder(filas, function (m) { return fmtPesos.format(m); });
+    texto('canales-respuesta', respuesta.titulo);
+    texto('canales-detalle', respuesta.detalle);
+    $('canales-tabla').hidden = !filas.length;
+    var cuando = r.etiqueta === 'este mes' ? ' este mes' : ' en los ' + r.etiqueta;
+    var tb = vaciar($('canales'));
+    filas.forEach(function (f) {
+      var monto = f.ganados ? fmtPesos.format(f.monto) : '—';
+      tb.appendChild(el('tr', null, [
+        el('td', null, [
+          el('span', { class: 'nombre', text: f.nombre }),
+          f.nuevos ? el('div', { class: 'muted', text: f.nuevos + (f.nuevos === 1 ? ' nuevo' : ' nuevos') + cuando }) : null,
+          f.canal === 'sin_registrar' ? el('div', { class: 'muted', text: 'Elige el origen en su ficha para poder contarlos.' }) : null
+        ]),
+        el('td', { class: 'num', 'data-t': 'Leads', text: fmtNum.format(f.leads) }),
+        el('td', { class: 'num', 'data-t': 'Con reunión', text: fmtNum.format(f.reunion) }),
+        el('td', { class: 'num', 'data-t': 'Con propuesta', text: fmtNum.format(f.propuesta) }),
+        el('td', { class: 'num', 'data-t': 'Ganados', text: fmtNum.format(f.ganados) }),
+        el('td', { class: 'num', 'data-t': 'Monto ganado' }, [monto, f.sinMonto ? el('div', { class: 'muted', text: f.sinMonto + ' sin monto' }) : null])
+      ]));
     });
-    barras($('origenes'), Object.keys(porOrigen).sort(function (a, b) { return porOrigen[b] - porOrigen[a]; })
-      .map(function (o) { return { etiqueta: ORIGENES[o] || o, valor: porOrigen[o], texto: porOrigen[o] + ' · ' + pct(porOrigen[o], enPeriodo.length) }; }),
-      'Sin leads nuevos en el periodo.');
-    barras($('campanas'), Object.keys(porCampana).sort(function (a, b) { return porCampana[b] - porCampana[a]; }).slice(0, 6)
-      .map(function (c) { return { etiqueta: c, valor: porCampana[c] }; }),
-      'Ningún lead del periodo llegó con campaña o UTM.');
+    var camp = C.campanas(leads).slice(0, 6);
+    texto('canales-campanas', camp.length ? 'Por campaña: ' + camp.map(function (c) {
+      return c.nombre + ' (' + c.leads + (c.leads === 1 ? ' lead, ' : ' leads, ') + c.ganados + (c.ganados === 1 ? ' ganado)' : ' ganados)');
+    }).join(' · ') : '');
   }
 
   function itemReunion(re, conDia) {
@@ -242,7 +268,7 @@
     sinContactar.forEach(function (l) {
       lista.appendChild(el('li', null, [
         el('a', { href: '/panel/#/lead/' + l.id, text: l.nombre + (l.empresa ? ' · ' + l.empresa : '') }),
-        el('p', null, [el('span', { class: 'vencida', text: 'Sin contactar' }), ' · ingresó ' + fmtFechaHora.format(new Date(l.created_at)) + ' (' + (ORIGENES[l.origen] || l.origen) + ')'])
+        el('p', null, [el('span', { class: 'vencida', text: 'Sin contactar' }), ' · ingresó ' + fmtFechaHora.format(new Date(l.created_at)) + ' (' + (ORIGENES[l.origen] || l.origen || 'origen sin registrar') + ')'])
       ]));
     });
   }
