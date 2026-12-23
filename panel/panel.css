@@ -160,11 +160,11 @@ textarea{resize:vertical}
 .btn.btn-rojo{background:var(--danger)}
 
 /* Menú en pantallas angostas: pasa a su propia fila y muestra todas las secciones. */
-@media (max-width:1200px){
+@media (max-width:1380px){
   .top{flex-wrap:wrap;gap:8px 16px}
   .top-nav{order:3;width:100%;margin:0;flex-wrap:wrap;gap:4px}
 }
-@media (max-width:600px){.top{padding:10px 14px}.top-nav a{padding:6px 10px}}
+@media (max-width:600px){.top{padding:10px 14px}.top-nav{gap:2px}.top-nav a{padding:6px;font-size:13px}}
 
 /* Seguimiento: aviso, sugerencia y acciones (Embudo, ficha y Alertas) */
 .sg{font-size:13px;margin-top:8px}
@@ -181,4 +181,4 @@ textarea{resize:vertical}
 #card-whatsapp a.sg-accion{color:var(--blue);font-weight:600;text-decoration:underline}
 #responder-msg:empty,#plantilla-alternativas:empty{display:none}
 #card-whatsapp{scroll-margin-top:72px}
-@media (max-width:1200px){#card-whatsapp{scroll-margin-top:150px}}
+@media (max-width:1380px){#card-whatsapp{scroll-margin-top:150px}}

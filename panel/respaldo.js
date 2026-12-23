@@ -8,7 +8,7 @@
   var nucleo = window.HZRespaldo;
   // Nombres para las tablas que Felipe reconoce; las demás se muestran con su nombre técnico.
   var NOMBRES = {
-    leads: 'Clientes y leads', actividades: 'Historial de actividades', reuniones: 'Reuniones',
+    leads: 'Leads', clientes: 'Clientes', proyectos: 'Proyectos', entregas: 'Entregas', cobros: 'Cobros', abonos: 'Abonos', actividades: 'Historial de actividades', reuniones: 'Reuniones',
     whatsapp_mensajes: 'Mensajes de WhatsApp', whatsapp_conversacion: 'Conversaciones de WhatsApp',
     documentos_enviados: 'Documentos enviados', marketing_piezas: 'Publicaciones de marketing',
     marketing_contactos: 'Contactos de marketing', cargos: 'Costos', suscripciones: 'Suscripciones',

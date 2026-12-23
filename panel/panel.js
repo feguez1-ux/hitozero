@@ -46,7 +46,6 @@
     'estado', 'origen', 'monto_estimado', 'probabilidad', 'proxima_accion', 'fecha_proxima_accion',
     'motivo_perdida', 'mensaje', 'notas'];
   var CAMPOS_NUMERICOS = { monto_estimado: true, probabilidad: true };
-  var ESTADOS_REUNION = { agendada: 'Agendada', cancelada: 'Cancelada', realizada: 'Realizada', no_asistio: 'No asistió' };
   var AUTORES_CHAT = { cliente: 'Cliente', agente: 'Asistente IA', felipe: 'Felipe', sistema: 'Automático' };
 
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -102,6 +101,7 @@
     if (!error) return '';
     var m = error.message || '';
     if (m.indexOf('leads_motivo_perdida') >= 0) return 'Para marcarlo como perdido, indica el motivo de pérdida.';
+    if (m.indexOf('clientes_lead_id_fkey') >= 0) return 'Este lead ya es cliente y no se puede eliminar. Si fue un error, quítalo primero en la sección Clientes.';
     if (m.indexOf('leads_contacto_minimo') >= 0) return 'El lead debe tener al menos teléfono o correo.';
     if (error.code === '23514') return 'Hay un dato fuera de rango o con formato inválido.';
     if (error.code === '42501' || error.status === 401 || error.status === 403) return 'Tu sesión no tiene permiso. Vuelve a ingresar.';
@@ -176,13 +176,17 @@
   // ---------- Rutas ----------
   function enrutar() {
     if (!usuario) return;
-    var m = location.hash.match(/^#\/lead\/([0-9a-f-]{36})(\/whatsapp)?$/i);
+    var m = location.hash.match(/^#\/lead\/([0-9a-f-]{36})(\/whatsapp|\/reunion)?$/i);
     if (m && m[2]) {
-      // Abre la ficha en su WhatsApp. La dirección vuelve a la de la ficha para que el enlace sirva otra vez.
+      // Abre la ficha en su WhatsApp o en el resumen de su reunión. La dirección vuelve a la de la ficha para que el enlace sirva otra vez.
       history.replaceState(null, '', '#/lead/' + m[1]);
       var abierta = leadActual && leadActual.id === m[1] && !$('vista-ficha').hidden;
       if (!abierta) mostrar('ficha');
-      (abierta ? Promise.resolve() : cargarFicha(m[1])).then(function () { $('card-whatsapp').scrollIntoView({ block: 'start' }); });
+      (abierta ? Promise.resolve() : cargarFicha(m[1])).then(function () {
+        if (!leadActual || leadActual.id !== m[1]) return;
+        if (m[2] === '/reunion') reuniones.abrir();
+        else $('card-whatsapp').scrollIntoView({ block: 'start' });
+      });
     }
     else if (m) { mostrar('ficha'); cargarFicha(m[1]); }
     else if (location.hash === '#/nuevo') { mostrar('ficha'); prepararNuevo(); }
@@ -338,6 +342,7 @@
 
   function modoFicha(nuevo) {
     $('ficha-seguimiento').hidden = true;
+    reuniones.ocultar();
     modoNuevo = nuevo;
     duplicadoConfirmado = false;
     $('ficha-lateral').hidden = nuevo;
@@ -398,7 +403,7 @@
     $('ficha-titulo').textContent = 'Cargando…';
     $('ficha-sub').textContent = '';
     $('ficha-estado').textContent = '';
-    ['lead-msg', 'seguimiento-msg', 'actividad-msg', 'reunion-msg', 'responder-msg'].forEach(function (m) { mensaje(m, ''); });
+    ['lead-msg', 'seguimiento-msg', 'actividad-msg', 'responder-msg'].forEach(function (m) { mensaje(m, ''); });
     $('chat').textContent = '';
     var r = await db.from('leads').select('*').eq('id', id).maybeSingle();
     if (r.error || !r.data) {
@@ -408,10 +413,10 @@
     leadActual = r.data;
     pintarLead();
     cargarHistorial();
-    cargarReuniones();
+    var reunionesListas = reuniones.cargar(leadActual);
     plantillaLead = null;
     $('form-plantilla').hidden = true;
-    return Promise.all([cargarWhatsapp(), cargarSeguimientoFicha()]);
+    return Promise.all([cargarWhatsapp(), cargarSeguimientoFicha(), reunionesListas]);
   }
 
   function pintarLead() {
@@ -427,6 +432,8 @@
       formLead[c].value = v == null ? '' : String(v);
     });
     formLead.probabilidad.value = nivelProbabilidad(l.probabilidad);
+    $('ficha-cliente').hidden = l.estado !== 'ganado';
+    $('enlace-cliente').href = '/panel/clientes.html#/lead/' + l.id;
     actualizarMotivo();
     pintarSocios(l.contactos_adicionales);
     var utm = $('ficha-utm');
@@ -525,53 +532,22 @@
     cargarHistorial();
   });
 
-  async function cargarReuniones() {
-    var lista = $('reuniones');
-    lista.textContent = '';
-    var r = await db.from('reuniones').select('*').eq('lead_id', leadActual.id).order('fecha', { ascending: false });
-    if (r.error) { lista.appendChild(el('li', { text: textoError(r.error) })); return; }
-    r.data.forEach(function (m) {
-      var partes = [
-        el('div', null, [
-          el('strong', { text: fechaHora(m.fecha) }),
-          el('span', { class: 'muted', text: ' · ' + (m.tipo === 'online' ? 'Online' : 'Presencial') +
-            (m.estado && m.estado !== 'agendada' ? ' · ' + (ESTADOS_REUNION[m.estado] || m.estado) : '') +
-            (m.agendada_por === 'agente' ? ' · agendada por la asistente' : '') +
-            (m.confirmada ? ' · confirmada' : '') })
-        ])
-      ];
-      if (m.meet_url) partes.push(el('p', null, [el('a', { href: m.meet_url, target: '_blank', rel: 'noopener', text: 'Abrir Google Meet' })]));
-      if (m.lugar) partes.push(el('p', null, [el('b', { text: 'Lugar: ' }), m.lugar]));
-      if (m.resultado) partes.push(el('p', null, [el('b', { text: 'Resultado: ' }), m.resultado]));
-      if (m.acuerdos) partes.push(el('p', null, [el('b', { text: 'Acuerdos: ' }), m.acuerdos]));
-      if (m.siguiente_paso) partes.push(el('p', null, [el('b', { text: 'Siguiente paso: ' }), m.siguiente_paso]));
-      lista.appendChild(el('li', null, partes));
-    });
-  }
-
-  $('form-reunion').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    if (!leadActual) return;
-    var f = e.target;
-    if (!f.fecha.value) { mensaje('reunion-msg', 'Indica la fecha y hora.', 'error'); return; }
-    var datos = {
-      lead_id: leadActual.id,
-      fecha: new Date(f.fecha.value).toISOString(),
-      tipo: f.tipo.value,
-      resultado: f.resultado.value.trim() || null,
-      acuerdos: f.acuerdos.value.trim() || null,
-      siguiente_paso: f.siguiente_paso.value.trim() || null,
-      autor: usuario.id
-    };
-    var boton = f.querySelector('button');
-    boton.disabled = true;
-    var r = await db.from('reuniones').insert(datos);
-    boton.disabled = false;
-    if (r.error) { mensaje('reunion-msg', textoError(r.error), 'error'); return; }
-    f.reset();
-    mensaje('reunion-msg', 'Reunión registrada.', 'ok');
-    cargarReuniones();
-    cargarHistorial();
+  // ---------- Reuniones (resumen, compromisos e historial; ver panel/reuniones.js) ----------
+  var reuniones = window.crearReuniones({
+    db: db, el: el, fechaHora: fechaHora, fechaSimple: fechaSimple, hoyYMD: hoyYMD, textoError: textoError,
+    usuario: function () { return usuario; },
+    // Actualiza la ficha sin tocar lo que haya a medio escribir en ella.
+    alGuardar: function (cambios) {
+      Object.keys(cambios || {}).forEach(function (c) {
+        if (leadActual[c] === cambios[c]) return;
+        leadActual[c] = cambios[c];
+        formLead[c].value = cambios[c];
+      });
+      $('ficha-estado').className = 'badge e-' + leadActual.estado;
+      $('ficha-estado').textContent = etiqueta(ESTADOS, leadActual.estado);
+      cargarHistorial();
+      cargarSeguimientoFicha();
+    }
   });
 
   // ---------- Seguimiento (avisos y sugerencias; ver panel/seguimiento.js) ----------
