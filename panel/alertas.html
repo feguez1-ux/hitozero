@@ -6,12 +6,14 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Alertas · Hito Zero</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="manifest" href="/panel/manifest.webmanifest">
+  <meta name="theme-color" content="#061443">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=10">
   <link rel="stylesheet" href="/panel/resumen.css?v=2">
-  <link rel="stylesheet" href="/panel/alertas.css?v=2">
+  <link rel="stylesheet" href="/panel/alertas.css?v=3">
 </head>
 <body>
   <main id="cargando" class="login"><p class="muted">Cargando…</p></main>
@@ -54,6 +56,19 @@
         <a href="/panel/respaldo.html">Ver respaldo</a>
       </section>
 
+      <section class="card al-avisos">
+        <h2>Avisos cuando un cliente escribe</h2>
+        <p class="muted">Te avisa en este equipo cuando alguien escribe al WhatsApp de la empresa, aunque el panel esté cerrado. Al tocar el aviso se abre la conversación. Muestra el nombre del cliente, nunca el mensaje.</p>
+        <p id="avisos-estado">Revisando…</p>
+        <div class="al-acciones">
+          <button type="button" class="btn btn-sm" id="avisos-boton" hidden></button>
+          <button type="button" class="al-accion" id="avisos-probar" hidden>Enviar aviso de prueba</button>
+          <button type="button" class="al-accion" id="avisos-instalar" hidden>Agregar el panel a la pantalla de inicio</button>
+        </div>
+        <p class="msg" id="avisos-msg" role="status"></p>
+        <ul class="lista" id="avisos-equipos"></ul>
+      </section>
+
       <section class="card">
         <h2>Cuándo avisarte</h2>
         <form id="form-config" class="al-config">
@@ -92,6 +107,7 @@
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
   <script src="/panel/seguimiento.js?v=2"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
-  <script src="/panel/alertas.js?v=2"></script>
+  <script src="/panel/avisos-celular.js?v=1"></script>
+  <script src="/panel/alertas.js?v=3"></script>
 </body>
 </html>

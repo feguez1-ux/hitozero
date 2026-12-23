@@ -2,11 +2,15 @@
 // La llama Supabase (pg_cron + pg_net) de lunes a viernes a las 8:30 de Santiago;
 // ver supabase/migrations/0011_alertas.sql. Si no hay pendientes, no envía nada.
 //
+// También atiende la tarjeta "Avisos cuando un cliente escribe" del panel (cuerpo con accion:
+// 'avisos_…'); eso lo resuelve api/_lib/avisos.js. Comparten función por el tope de 12 de Vercel Hobby.
+//
 // Usa las variables de api/_lib/correo.js (Resend) y api/_lib/db.js (Supabase).
 // El secreto de la llamada se valida contra Supabase Vault (cron_secreto_valido).
 
 const { conectar, pedir } = require('./_lib/db');
 const { avisar } = require('./_lib/correo');
+const avisos = require('./_lib/avisos');
 
 const TZ = 'America/Santiago';
 const MAX_POR_TIPO = 8;
@@ -64,6 +68,7 @@ module.exports = async (req, res) => {
   const db = conectar();
   if (!db) return res.status(500).json({ ok: false, error: 'Supabase no configurado' });
   try {
+    if (req.body && String(req.body.accion || '').startsWith('avisos_')) return await avisos.atenderPanel(req, res, db);
     const h = String(req.headers.authorization || '');
     const secreto = h.startsWith('Bearer ') ? h.slice(7) : '';
     const valido = secreto && (await pedir(db, 'rpc/cron_secreto_valido', { method: 'POST', body: JSON.stringify({ p_secreto: secreto }) }));
