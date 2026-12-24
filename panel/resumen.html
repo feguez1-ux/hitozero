@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=13">
-  <link rel="stylesheet" href="/panel/resumen.css?v=3">
+  <link rel="stylesheet" href="/panel/resumen.css?v=4">
   <link rel="stylesheet" href="/panel/marketing-plan.css?v=1">
 </head>
 <body>
@@ -149,8 +149,9 @@
         <div class="card-head">
           <h2>Costos operativos y suscripciones</h2>
           <span class="kpi-nota" id="costos-resumen"></span>
+          <button type="button" class="btn btn-sm" id="btn-nuevo-servicio">+ Agregar servicio</button>
         </div>
-        <p class="sub">De la tarjeta solo se guardan la marca y los últimos 4 dígitos. Se actualiza con tus correos de cobro.</p>
+        <p class="sub">De la tarjeta solo se guardan la marca y los últimos 4 dígitos. Se actualiza con tus correos de cobro, y tú puedes agregar, modificar o eliminar cualquier fila con "Editar". Lo que cambias a mano no lo vuelve a tocar la revisión automática.</p>
         <div class="costos-tipos">
           <div class="costo-tipo"><h3>Pagado este mes</h3><p class="costo-valor" id="ct-pagado">—</p><p class="kpi-nota" id="ct-pagado-nota">Lo que ya salió de tus tarjetas este mes.</p></div>
           <div class="costo-tipo"><h3>Fijos</h3><p class="costo-valor" id="ct-fijo">—</p><p class="kpi-nota" id="ct-fijo-nota">Se pagan igual uses o no el servicio. Lo anual se divide en 12.</p></div>
@@ -159,14 +160,17 @@
         <p class="kpi-nota" id="ct-cambio"></p>
         <div class="tabla-wrap">
           <table class="tabla tabla-fija">
-            <thead><tr><th>Servicio</th><th>Plan</th><th>Modalidad</th><th class="num">Monto</th><th>Tarjeta</th><th>Próximo cobro</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Servicio</th><th>Plan</th><th>Modalidad</th><th class="num">Monto</th><th>Tarjeta</th><th>Próximo cobro</th><th>Estado</th><th class="col-accion"><span class="sr">Acciones</span></th></tr></thead>
             <tbody id="suscripciones"></tbody>
           </table>
         </div>
-        <h2 class="rs-sub">Últimos cargos</h2>
+        <div class="card-head rs-sub">
+          <h2>Últimos cobros</h2>
+          <button type="button" class="btn btn-sm" id="btn-nuevo-cobro">+ Agregar cobro</button>
+        </div>
         <div class="tabla-wrap">
           <table class="tabla tabla-fija">
-            <thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Monto</th><th>Tarjeta</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Monto</th><th>Tarjeta</th><th>Estado</th><th class="col-accion"><span class="sr">Acciones</span></th></tr></thead>
             <tbody id="cargos"></tbody>
           </table>
         </div>
@@ -174,11 +178,113 @@
     </main>
   </div>
 
+  <!-- Editar costos -->
+  <dialog id="dlg-servicio" class="dialogo dialogo-costos">
+    <form id="form-servicio" class="stack" novalidate>
+      <h2 id="servicio-titulo">Agregar servicio</h2>
+      <label>Nombre del servicio *<input name="servicio" required maxlength="120" placeholder="Ej: Google Workspace"></label>
+      <div class="costos-grid">
+        <label>Empresa que cobra<input name="proveedor" maxlength="120" placeholder="Ej: Google"></label>
+        <label>Plan<input name="plan" maxlength="120" placeholder="Ej: Business Starter"></label>
+      </div>
+      <div class="costos-grid">
+        <label>¿Cómo se cobra? *
+          <select name="modalidad">
+            <option value="mensual">Todos los meses (fijo)</option>
+            <option value="anual">Una vez al año (fijo)</option>
+            <option value="por_uso">Según lo que uso</option>
+            <option value="gratis">Gratis</option>
+          </select>
+        </label>
+        <label>Estado
+          <select name="estado">
+            <option value="activa">Activo</option>
+            <option value="prueba">En prueba</option>
+            <option value="pausada">Pausado</option>
+            <option value="cancelada">Cancelado</option>
+          </select>
+        </label>
+      </div>
+      <div class="costos-grid costos-grid-3" data-si="fijo">
+        <label>Monto por cobro<input name="monto" inputmode="decimal" placeholder="Ej: 9.990"></label>
+        <label>Moneda<select name="moneda"><option value="CLP">Pesos (CLP)</option><option value="USD">Dólares (USD)</option></select></label>
+        <label>Próximo cobro<input name="proximo_cobro" type="date"></label>
+      </div>
+      <label data-si="por_uso">Tope mensual que configuraste (opcional)<input name="tope_mensual" inputmode="decimal" placeholder="Ej: 20"></label>
+      <div class="costos-grid">
+        <label>Tarjeta (banco o marca)<input name="tarjeta_marca" maxlength="40" placeholder="Ej: Visa débito"></label>
+        <label>Últimos 4 dígitos<input name="tarjeta_ultimos4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000"></label>
+      </div>
+      <label>Tipo de gasto
+        <select name="categoria">
+          <option value="software">Programa o aplicación</option>
+          <option value="ia">Inteligencia artificial</option>
+          <option value="comunicaciones">Correo, WhatsApp y mensajes</option>
+          <option value="infraestructura">Hosting y base de datos</option>
+          <option value="marketing">Publicidad</option>
+          <option value="dominio">Dominio web</option>
+          <option value="otro">Otro</option>
+        </select>
+      </label>
+      <label>Notas<textarea name="notas" rows="2" maxlength="1000"></textarea></label>
+      <p class="msg error" id="servicio-error" role="alert"></p>
+      <div class="acciones">
+        <button type="submit" class="btn btn-sm">Guardar</button>
+        <button type="button" class="btn-link" data-cerrar>Cancelar</button>
+        <button type="button" class="btn-link btn-peligro" id="servicio-eliminar" hidden>Eliminar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-cobro" class="dialogo dialogo-costos">
+    <form id="form-cobro" class="stack" novalidate>
+      <h2 id="cobro-titulo">Agregar cobro</h2>
+      <div class="costos-grid">
+        <label>Fecha *<input name="fecha" type="date" required></label>
+        <label>Servicio<select name="suscripcion_id"></select></label>
+      </div>
+      <label>Detalle *<input name="descripcion" required maxlength="200" placeholder="Ej: Mensualidad Google Workspace enero"></label>
+      <div class="costos-grid costos-grid-3">
+        <label>Monto *<input name="monto" required inputmode="decimal" placeholder="Ej: 9.990"></label>
+        <label>Moneda<select name="moneda"><option value="CLP">Pesos (CLP)</option><option value="USD">Dólares (USD)</option></select></label>
+        <label>Estado
+          <select name="estado">
+            <option value="pagado">Pagado</option>
+            <option value="rechazado">Rechazado</option>
+            <option value="reembolsado">Devuelto</option>
+          </select>
+        </label>
+      </div>
+      <div class="costos-grid">
+        <label>Tarjeta (banco o marca)<input name="tarjeta_marca" maxlength="40" placeholder="Ej: Visa débito"></label>
+        <label>Últimos 4 dígitos<input name="tarjeta_ultimos4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000"></label>
+      </div>
+      <label>N° de boleta o recibo (opcional)<input name="referencia" maxlength="120"></label>
+      <p class="msg error" id="cobro-error" role="alert"></p>
+      <div class="acciones">
+        <button type="submit" class="btn btn-sm">Guardar</button>
+        <button type="button" class="btn-link" data-cerrar>Cancelar</button>
+        <button type="button" class="btn-link btn-peligro" id="cobro-eliminar" hidden>Eliminar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-eliminar" class="dialogo">
+    <form method="dialog" class="stack">
+      <h2>¿Eliminar?</h2>
+      <p id="eliminar-texto"></p>
+      <div class="acciones">
+        <button type="submit" value="ok" class="btn btn-sm btn-rojo">Sí, eliminar</button>
+        <button type="submit" value="cancelar" class="btn-link">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
   <script src="/panel/marketing-plan-config.js?v=1"></script>
   <script src="/panel/marketing-resultados.js?v=1"></script>
   <script src="/panel/canales.js?v=1"></script>
-  <script src="/panel/resumen.js?v=4"></script>
+  <script src="/panel/resumen.js?v=5"></script>
   <script src="/panel/resumen-proyectos.js?v=1"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>

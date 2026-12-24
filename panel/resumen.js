@@ -112,8 +112,8 @@
       db.from('eventos_web').select('id', { count: 'exact', head: true }).eq('tipo', 'whatsapp_click').gte('created_at', desdeIso),
       db.rpc('agente_gasto_mes'),
       db.from('agente_config').select('tope_mensual_usd,activo').maybeSingle(),
-      db.from('suscripciones').select('*').order('estado').order('servicio'),
-      db.from('cargos').select('*').order('fecha', { ascending: false }).limit(50),
+      db.from('suscripciones').select('*').is('eliminado_at', null).order('estado').order('servicio'),
+      db.from('cargos').select('*').is('eliminado_at', null).order('fecha', { ascending: false }).limit(100),
       db.from('reuniones').select('id', { count: 'exact', head: true }).eq('agendada_por', 'agente').gte('created_at', desdeIso),
       db.from('eventos_web').select('created_at,nueva,dispositivo,referencia,utm_source,utm_medium').eq('tipo', 'visita').gte('created_at', desdeIso).limit(50000),
       db.from('actividades').select('lead_id,estado_anterior').eq('tipo', 'cambio_estado').eq('estado_nuevo', 'perdido').order('created_at'),
@@ -372,7 +372,8 @@
     texto('costos-resumen', '');
 
     var tb = vaciar($('suscripciones'));
-    if (!subs.length) tb.appendChild(el('tr', null, [el('td', { colspan: '7', class: 'vacio', text: 'Sin servicios registrados.' })]));
+    costosCache.subs = subs;
+    if (!subs.length) tb.appendChild(el('tr', null, [el('td', { colspan: '8', class: 'vacio', text: 'Sin servicios registrados. Usa "+ Agregar servicio".' })]));
     subs.forEach(function (s) {
       var monto = s.modalidad === 'gratis' ? 'Gratis'
         : s.modalidad === 'por_uso' ? (s.tope_mensual != null ? 'Tope ' + dinero(s.tope_mensual, s.moneda) + '/mes' : 'Según uso')
@@ -384,20 +385,212 @@
         el('td', { class: 'num', text: monto }),
         el('td', { text: tarjeta(s.tarjeta_marca, s.tarjeta_ultimos4) }),
         el('td', { text: fechaSimple(s.proximo_cobro) }),
-        el('td', null, [el('span', { class: 'badge s-' + s.estado, text: ESTADOS_SUS[s.estado] || s.estado })])
+        el('td', null, [el('span', { class: 'badge s-' + s.estado, text: ESTADOS_SUS[s.estado] || s.estado })]),
+        el('td', { class: 'col-accion' }, [botonEditar('Editar ' + s.servicio, function () { abrirServicio(s); })])
       ]));
     });
 
     var tc = vaciar($('cargos'));
-    if (!cargos.length) tc.appendChild(el('tr', null, [el('td', { colspan: '5', class: 'vacio', text: 'Sin cargos registrados.' })]));
+    if (!cargos.length) tc.appendChild(el('tr', null, [el('td', { colspan: '6', class: 'vacio', text: 'Sin cobros registrados. Usa "+ Agregar cobro".' })]));
     cargos.forEach(function (c) {
       tc.appendChild(el('tr', null, [
         el('td', { text: fechaSimple(c.fecha) }),
         el('td', { text: c.descripcion }),
         el('td', { class: 'num', text: dinero(+c.monto, c.moneda) }),
         el('td', { text: tarjeta(c.tarjeta_marca, c.tarjeta_ultimos4) }),
-        el('td', null, [el('span', { class: 'badge c-' + c.estado, text: ESTADOS_CARGO[c.estado] || c.estado })])
+        el('td', null, [el('span', { class: 'badge c-' + c.estado, text: ESTADOS_CARGO[c.estado] || c.estado })]),
+        el('td', { class: 'col-accion' }, [botonEditar('Editar cobro ' + c.descripcion, function () { abrirCobro(c); })])
       ]));
+    });
+  }
+
+
+  // ---------- Editar costos (servicios y cobros) ----------
+  // Lo que Felipe crea o cambia queda con editado_a_mano = true, y lo que elimina se
+  // oculta con eliminado_at: la revisión semanal de correos no lo pisa ni lo vuelve a crear.
+  var costosCache = { subs: [] };
+  var editando = { servicio: null, cobro: null };
+
+  function botonEditar(etiqueta, fn) {
+    var b = el('button', { type: 'button', class: 'btn-editar', text: 'Editar', 'aria-label': etiqueta });
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  // Acepta "9.990", "9990", "$ 9.990", "5,95" o "5.95".
+  function leerMonto(txt, moneda) {
+    var t = String(txt || '').replace(/[\s$]/g, '').replace(/^(US|CLP|USD)/i, '');
+    if (!t) return null;
+    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    else if (moneda === 'CLP' || /^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    var n = Number(t);
+    return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN;
+  }
+  function montoATexto(v, moneda) {
+    if (v == null) return '';
+    return moneda === 'USD' ? String(+v).replace('.', ',') : fmtNum.format(Math.round(+v));
+  }
+
+  function llenar(form, datos) {
+    Array.prototype.forEach.call(form.elements, function (c) {
+      if (!c.name) return;
+      var v = datos[c.name];
+      if (c.name === 'monto' || c.name === 'tope_mensual') v = montoATexto(v, datos.moneda);
+      c.value = v == null ? '' : v;
+    });
+  }
+  function valor(form, nombre) { var v = form.elements[nombre].value.trim(); return v === '' ? null : v; }
+
+  function mostrarSegunModalidad() {
+    var f = $('form-servicio'), m = f.elements.modalidad.value;
+    f.querySelector('[data-si="fijo"]').hidden = m === 'gratis';
+    f.querySelector('[data-si="por_uso"]').hidden = m !== 'por_uso';
+    f.elements.monto.closest('label').hidden = m === 'por_uso';
+    f.elements.proximo_cobro.closest('label').hidden = m === 'por_uso';
+  }
+
+  function abrirServicio(s) {
+    editando.servicio = s || null;
+    var f = $('form-servicio');
+    f.reset();
+    llenar(f, s || { modalidad: 'mensual', estado: 'activa', moneda: 'CLP', categoria: 'software' });
+    texto('servicio-titulo', s ? 'Editar servicio' : 'Agregar servicio');
+    texto('servicio-error', '');
+    $('servicio-eliminar').hidden = !s;
+    mostrarSegunModalidad();
+    $('dlg-servicio').showModal();
+  }
+
+  function opcionesServicios(sel, actual) {
+    vaciar(sel).appendChild(el('option', { value: '', text: 'Sin servicio asociado' }));
+    costosCache.subs.forEach(function (s) { sel.appendChild(el('option', { value: s.id, text: s.servicio })); });
+    sel.value = actual || '';
+  }
+
+  function abrirCobro(c) {
+    editando.cobro = c || null;
+    var f = $('form-cobro');
+    f.reset();
+    opcionesServicios(f.elements.suscripcion_id, c && c.suscripcion_id);
+    llenar(f, c || { fecha: ymd(new Date()), moneda: 'CLP', estado: 'pagado' });
+    texto('cobro-titulo', c ? 'Editar cobro' : 'Agregar cobro');
+    texto('cobro-error', '');
+    $('cobro-eliminar').hidden = !c;
+    $('dlg-cobro').showModal();
+  }
+
+  // Al elegir el servicio de un cobro nuevo, propone su moneda y tarjeta.
+  function alElegirServicio() {
+    var f = $('form-cobro'), id = f.elements.suscripcion_id.value;
+    var s = costosCache.subs.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    if (!f.elements.descripcion.value) f.elements.descripcion.value = s.servicio + (s.plan ? ' · ' + s.plan : '');
+    if (!f.elements.monto.value) { f.elements.moneda.value = s.moneda; if (s.monto != null) f.elements.monto.value = montoATexto(s.monto, s.moneda); }
+    if (!f.elements.tarjeta_marca.value && s.tarjeta_marca) f.elements.tarjeta_marca.value = s.tarjeta_marca;
+    if (!f.elements.tarjeta_ultimos4.value && s.tarjeta_ultimos4) f.elements.tarjeta_ultimos4.value = s.tarjeta_ultimos4;
+  }
+
+  function errorTarjeta(f) {
+    var u4 = valor(f, 'tarjeta_ultimos4');
+    return u4 && !/^\d{4}$/.test(u4) ? 'Los últimos dígitos de la tarjeta deben ser 4 números.' : '';
+  }
+
+  function mensajeError(e) {
+    var m = (e && e.message) || '';
+    if (/cargos_referencia_idx|duplicate key/.test(m)) return 'Ya existe un cobro con ese número de boleta o recibo.';
+    return 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.';
+  }
+
+  async function guardarServicio(ev) {
+    ev.preventDefault();
+    var f = $('form-servicio'), err = '';
+    var moneda = f.elements.moneda.value || 'CLP', modalidad = f.elements.modalidad.value || 'mensual';
+    var monto = modalidad === 'gratis' ? 0 : leerMonto(f.elements.monto.value, moneda);
+    var tope = modalidad === 'por_uso' ? leerMonto(f.elements.tope_mensual.value, moneda) : null;
+    if (!valor(f, 'servicio')) err = 'Escribe el nombre del servicio.';
+    else if (Number.isNaN(monto) || Number.isNaN(tope)) err = 'El monto no es válido. Escríbelo solo con números, por ejemplo 9.990.';
+    else err = errorTarjeta(f);
+    if (err) { texto('servicio-error', err); return; }
+    var fila = {
+      servicio: valor(f, 'servicio'), proveedor: valor(f, 'proveedor'), plan: valor(f, 'plan'),
+      modalidad: modalidad, estado: f.elements.estado.value || 'activa', categoria: f.elements.categoria.value || 'otro',
+      monto: modalidad === 'por_uso' ? null : monto, moneda: moneda, tope_mensual: tope,
+      proximo_cobro: modalidad === 'gratis' ? null : valor(f, 'proximo_cobro'),
+      tarjeta_marca: valor(f, 'tarjeta_marca'), tarjeta_ultimos4: valor(f, 'tarjeta_ultimos4'),
+      notas: valor(f, 'notas'), editado_a_mano: true
+    };
+    var q = editando.servicio
+      ? db.from('suscripciones').update(fila).eq('id', editando.servicio.id)
+      : db.from('suscripciones').insert(fila);
+    var boton = f.querySelector('[type=submit]'); boton.disabled = true;
+    var r = await q; boton.disabled = false;
+    if (r.error) { texto('servicio-error', mensajeError(r.error)); return; }
+    $('dlg-servicio').close();
+    cargar();
+  }
+
+  async function guardarCobro(ev) {
+    ev.preventDefault();
+    var f = $('form-cobro'), err = '';
+    var moneda = f.elements.moneda.value, monto = leerMonto(f.elements.monto.value, moneda);
+    if (!valor(f, 'fecha')) err = 'Indica la fecha del cobro.';
+    else if (!valor(f, 'descripcion')) err = 'Escribe un detalle, por ejemplo el nombre del servicio.';
+    else if (monto == null || Number.isNaN(monto)) err = 'Escribe el monto solo con números, por ejemplo 9.990.';
+    else err = errorTarjeta(f);
+    if (err) { texto('cobro-error', err); return; }
+    var fila = {
+      fecha: valor(f, 'fecha'), suscripcion_id: valor(f, 'suscripcion_id'), descripcion: valor(f, 'descripcion'),
+      monto: monto, moneda: moneda, estado: f.elements.estado.value,
+      tarjeta_marca: valor(f, 'tarjeta_marca'), tarjeta_ultimos4: valor(f, 'tarjeta_ultimos4'),
+      referencia: valor(f, 'referencia'), editado_a_mano: true
+    };
+    var q = editando.cobro
+      ? db.from('cargos').update(fila).eq('id', editando.cobro.id)
+      : db.from('cargos').insert(fila);
+    var boton = f.querySelector('[type=submit]'); boton.disabled = true;
+    var r = await q; boton.disabled = false;
+    if (r.error) { texto('cobro-error', mensajeError(r.error)); return; }
+    $('dlg-cobro').close();
+    cargar();
+  }
+
+  function confirmarEliminar(textoAviso) {
+    return new Promise(function (ok) {
+      var d = $('dlg-eliminar');
+      texto('eliminar-texto', textoAviso);
+      d.returnValue = '';
+      d.addEventListener('close', function fin() { d.removeEventListener('close', fin); ok(d.returnValue === 'ok'); });
+      d.showModal();
+    });
+  }
+
+  async function eliminar(tabla, fila, dialogo, idError, aviso) {
+    if (!(await confirmarEliminar(aviso))) return;
+    var r = await db.from(tabla).update({ eliminado_at: new Date().toISOString(), editado_a_mano: true }).eq('id', fila.id);
+    if (r.error) { texto(idError, 'No se pudo eliminar. Intenta de nuevo.'); return; }
+    $(dialogo).close();
+    cargar();
+  }
+
+  function iniciarEdicionCostos() {
+    $('btn-nuevo-servicio').addEventListener('click', function () { abrirServicio(null); });
+    $('btn-nuevo-cobro').addEventListener('click', function () { abrirCobro(null); });
+    $('form-servicio').addEventListener('submit', guardarServicio);
+    $('form-cobro').addEventListener('submit', guardarCobro);
+    $('form-servicio').elements.modalidad.addEventListener('change', mostrarSegunModalidad);
+    $('form-cobro').elements.suscripcion_id.addEventListener('change', alElegirServicio);
+    Array.prototype.forEach.call(document.querySelectorAll('.dialogo-costos [data-cerrar]'), function (b) {
+      b.addEventListener('click', function () { b.closest('dialog').close(); });
+    });
+    $('servicio-eliminar').addEventListener('click', function () {
+      var s = editando.servicio;
+      eliminar('suscripciones', s, 'dlg-servicio', 'servicio-error',
+        'Se quitará "' + s.servicio + '" de tus costos. Sus cobros pasados se mantienen.');
+    });
+    $('cobro-eliminar').addEventListener('click', function () {
+      var c = editando.cobro;
+      eliminar('cargos', c, 'dlg-cobro', 'cobro-error',
+        'Se quitará el cobro "' + c.descripcion + '" del ' + fechaSimple(c.fecha) + ' y dejará de sumar en tus costos.');
     });
   }
 
@@ -466,6 +659,7 @@
     try { localStorage.setItem('hz_no_contar', '1'); } catch (e) {}
     $('cargando').hidden = true;
     $('vista-resumen').hidden = false;
+    iniciarEdicionCostos();
     await Promise.all([cargar(), cargarMarketing(session.access_token)]);
   }
 
