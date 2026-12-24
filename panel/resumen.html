@@ -58,7 +58,7 @@
         <article class="kpi"><h3>Pipeline abierto</h3><p class="kpi-valor" id="k-pipeline">—</p><p class="kpi-nota" id="k-pipeline-nota"></p></article>
         <article class="kpi"><h3>Gasto asistente IA (mes)</h3><p class="kpi-valor" id="k-ia">—</p>
           <div class="gasto-barra" aria-hidden="true"><span id="k-ia-barra"></span></div><p class="kpi-nota" id="k-ia-nota"></p></article>
-        <article class="kpi"><h3>Costos fijos (mes)</h3><p class="kpi-valor" id="k-costos">—</p><p class="kpi-nota" id="k-costos-nota"></p></article>
+        <article class="kpi"><h3>Gasto del mes</h3><p class="kpi-valor" id="k-costos">—</p><p class="kpi-nota" id="k-costos-nota"></p></article>
       </section>
 
       <!-- Marketing: seguidores reales y avance del plan (marketing-resultados.js) -->
@@ -151,6 +151,12 @@
           <span class="kpi-nota" id="costos-resumen"></span>
         </div>
         <p class="sub">De la tarjeta solo se guardan la marca y los últimos 4 dígitos. Se actualiza con tus correos de cobro.</p>
+        <div class="costos-tipos">
+          <div class="costo-tipo"><h3>Pagado este mes</h3><p class="costo-valor" id="ct-pagado">—</p><p class="kpi-nota" id="ct-pagado-nota">Lo que ya salió de tus tarjetas este mes.</p></div>
+          <div class="costo-tipo"><h3>Fijos</h3><p class="costo-valor" id="ct-fijo">—</p><p class="kpi-nota" id="ct-fijo-nota">Se pagan igual uses o no el servicio. Lo anual se divide en 12.</p></div>
+          <div class="costo-tipo"><h3>Por uso</h3><p class="costo-valor" id="ct-uso">—</p><p class="kpi-nota" id="ct-uso-nota">Cambian según cuánto usas.</p></div>
+        </div>
+        <p class="kpi-nota" id="ct-cambio"></p>
         <div class="tabla-wrap">
           <table class="tabla tabla-fija">
             <thead><tr><th>Servicio</th><th>Plan</th><th>Modalidad</th><th class="num">Monto</th><th>Tarjeta</th><th>Próximo cobro</th><th>Estado</th></tr></thead>
