@@ -113,7 +113,7 @@
       db.rpc('agente_gasto_mes'),
       db.from('agente_config').select('tope_mensual_usd,activo').maybeSingle(),
       db.from('suscripciones').select('*').order('estado').order('servicio'),
-      db.from('cargos').select('*').order('fecha', { ascending: false }).limit(12),
+      db.from('cargos').select('*').order('fecha', { ascending: false }).limit(50),
       db.from('reuniones').select('id', { count: 'exact', head: true }).eq('agendada_por', 'agente').gte('created_at', desdeIso),
       db.from('eventos_web').select('created_at,nueva,dispositivo,referencia,utm_source,utm_medium').eq('tipo', 'visita').gte('created_at', desdeIso).limit(50000),
       db.from('actividades').select('lead_id,estado_anterior').eq('tipo', 'cambio_estado').eq('estado_nuevo', 'perdido').order('created_at'),
@@ -139,7 +139,7 @@
     pintarSeguimiento(leads, ahora);
     pintarWhatsApp(consultas[2].data || [], consultas[3].count, consultas[8].count);
     pintarIA(consultas[4].data, consultas[5].data);
-    pintarCostos(consultas[6].data || [], consultas[7].data || [], ahora);
+    pintarCostos(consultas[6].data || [], consultas[7].data || [], ahora, consultas[4].data);
     pintarVisitas(consultas[9].data || [], leads, r, ahora);
     texto('rs-actualizado', 'Periodo: ' + r.etiqueta + ' · actualizado ' + fmtFechaHora.format(ahora));
   }
@@ -299,27 +299,77 @@
     texto('k-ia-nota', 'de ' + fmtUsd.format(tope) + ' de tope (' + Math.round(uso) + '%)' + (config && !config.activo ? ' · asistente apagada' : ''));
   }
 
-  function pintarCostos(subs, cargos, ahora) {
-    // Costo fijo mensual: mensuales completos + anuales prorrateados (activas o en prueba).
-    var fijo = { CLP: 0, USD: 0 }, pendientes = 0;
+  // Dólar observado del día (mindicador.cl, fuente Banco Central). Se guarda 6 horas en el navegador.
+  // Si no responde, los montos en dólares se muestran aparte, sin convertir.
+  async function tipoCambio() {
+    try {
+      var g = JSON.parse(localStorage.getItem('hz_dolar') || 'null');
+      if (g && Date.now() - g.t < 6 * 3600 * 1000) return g;
+    } catch (e) { /* sin caché */ }
+    try {
+      var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 5000);
+      var r = await fetch('https://mindicador.cl/api/dolar', { signal: ctl.signal });
+      clearTimeout(to);
+      var j = await r.json(), d = j && j.serie && j.serie[0];
+      if (!d || !(d.valor > 0)) return null;
+      var v = { valor: +d.valor, fecha: String(d.fecha).slice(0, 10), t: Date.now() };
+      try { localStorage.setItem('hz_dolar', JSON.stringify(v)); } catch (e) { /* sin caché */ }
+      return v;
+    } catch (e) { return null; }
+  }
+
+  // Suma montos CLP y USD. Con tipo de cambio da un total en pesos; sin él, "pesos + dólares".
+  function enPesos(clp, usd, dolar) {
+    if (!usd) return fmtPesos.format(Math.round(clp));
+    if (dolar) return fmtPesos.format(Math.round(clp + usd * dolar.valor));
+    return clp ? fmtPesos.format(Math.round(clp)) + ' + ' + fmtUsd.format(usd) : fmtUsd.format(usd);
+  }
+
+  async function pintarCostos(subs, cargos, ahora, consumoIA) {
+    var dolar = await tipoCambio();
+    var mes = ymd(ahora).slice(0, 7);
+
+    // 1. Pagado este mes: cargos reales con estado pagado.
+    var pag = { CLP: 0, USD: 0 }, nPag = 0, nRech = 0;
+    cargos.forEach(function (c) {
+      if (c.fecha.slice(0, 7) !== mes) return;
+      if (c.estado === 'pagado') { pag[c.moneda] += +c.monto; nPag++; }
+      if (c.estado === 'rechazado') nRech++;
+    });
+
+    // 2. Fijos: mensuales completos + anuales / 12 (activos o en prueba).
+    var fijo = { CLP: 0, USD: 0 }, porConfirmar = [];
+    // 3. Por uso: lo consumido este mes que se conoce (asistente IA) y los servicios que cobran por uso.
+    var usoNombres = [];
     subs.forEach(function (s) {
       if (s.estado === 'cancelada' || s.estado === 'pausada') return;
       if (s.modalidad === 'mensual' || s.modalidad === 'anual') {
-        if (s.monto == null) { pendientes++; return; }
+        if (s.monto == null) { porConfirmar.push(s.servicio + (s.proximo_cobro ? ' (desde ' + fechaSimple(s.proximo_cobro) + ')' : '')); return; }
         fijo[s.moneda] += s.modalidad === 'anual' ? s.monto / 12 : +s.monto;
+      } else if (s.modalidad === 'por_uso') {
+        usoNombres.push(s.servicio);
       }
     });
-    var partes = [];
-    if (fijo.CLP) partes.push(fmtPesos.format(Math.round(fijo.CLP)));
-    if (fijo.USD) partes.push(fmtUsd.format(fijo.USD));
-    texto('k-costos', partes.length ? partes.join(' + ') : fmtPesos.format(0));
-    texto('k-costos-nota', (pendientes ? pendientes + ' por confirmar · ' : '') + 'anuales prorrateados');
+    var ia = +consumoIA || 0;
 
-    var mes = ymd(ahora).slice(0, 7), mesCLP = 0, mesUSD = 0;
-    cargos.forEach(function (c) {
-      if (c.estado === 'pagado' && c.fecha.slice(0, 7) === mes) { if (c.moneda === 'USD') mesUSD += +c.monto; else mesCLP += +c.monto; }
-    });
-    texto('costos-resumen', 'Pagado este mes: ' + [fmtPesos.format(mesCLP), fmtUsd.format(mesUSD)].join(' + '));
+    texto('ct-pagado', enPesos(pag.CLP, pag.USD, dolar));
+    texto('ct-pagado-nota', 'Lo que ya salió de tus tarjetas este mes (' + nPag + (nPag === 1 ? ' cobro' : ' cobros') +
+      (nRech ? ', ' + nRech + ' rechazado no se suma' : '') + ').');
+    texto('ct-fijo', enPesos(fijo.CLP, fijo.USD, dolar) + ' al mes');
+    texto('ct-fijo-nota', 'Se pagan igual uses o no el servicio. Lo anual se divide en 12.' +
+      (porConfirmar.length ? ' Falta el monto de: ' + porConfirmar.join(', ') + '.' : ''));
+    texto('ct-uso', fmtUsd.format(ia) + (dolar ? ' (' + fmtPesos.format(Math.round(ia * dolar.valor)) + ')' : ''));
+    texto('ct-uso-nota', 'Asistente IA usado este mes, se descuenta de los créditos ya pagados. Otros servicios por uso: ' +
+      (usoNombres.filter(function (n) { return !/claude/i.test(n); }).join(', ') || 'ninguno') + '.');
+    texto('ct-cambio', dolar
+      ? 'Dólares convertidos a ' + fmtPesos.format(dolar.valor) + ' (dólar observado del ' + fechaSimple(dolar.fecha) + ').'
+      : 'No se pudo obtener el valor del dólar: los montos en dólares se muestran aparte.');
+
+    // Tarjeta superior: lo pagado este mes.
+    texto('k-costos', enPesos(pag.CLP, pag.USD, dolar));
+    texto('k-costos-nota', 'pagado este mes · fijos ' + enPesos(fijo.CLP, fijo.USD, dolar) + '/mes' +
+      (porConfirmar.length ? ' · ' + porConfirmar.length + ' sin monto' : ''));
+    texto('costos-resumen', '');
 
     var tb = vaciar($('suscripciones'));
     if (!subs.length) tb.appendChild(el('tr', null, [el('td', { colspan: '7', class: 'vacio', text: 'Sin servicios registrados.' })]));
