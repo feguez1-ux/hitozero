@@ -12,6 +12,7 @@ const { pedir, q } = require('./db');
 const { enviarTexto, enviarLista, NO_ENTREGADO } = require('./whatsapp');
 const { avisar } = require('./correo');
 const cal = require('./calendario');
+const { agendar, filasMovimientos } = require('./reuniones');
 const INSTRUCCIONES = require('./conocimiento');
 
 const MAX_VUELTAS = 6;        // llamadas a Claude por mensaje (herramientas incluidas)
@@ -267,45 +268,17 @@ async function ejecutar(nombre, entrada, c) {
       if (entrada.modalidad === 'presencial' && !entrada.direccion) return 'Para una reunión presencial necesito la dirección exacta en Osorno.';
       const existente = await proximaReunion(db, lead.id);
       if (existente) return 'El cliente ya tiene una reunión el ' + cal.etiqueta(new Date(existente.fecha)) + '. Si quiere cambiarla, primero usa cancelar_reunion.';
-      const problema = await cal.validarHorario({ horario: config.horario, duracionMin: config.duracion_min, inicio });
-      if (problema) return problema + ' Consulta de nuevo ver_horarios_disponibles.';
-
       const correo = entrada.correo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entrada.correo) ? entrada.correo.trim() : null;
-      const quien = lead.empresa ? lead.nombre + ' (' + lead.empresa + ')' : lead.nombre;
       const presencial = entrada.modalidad === 'presencial';
-      const ev = await cal.crearEvento({
-        inicio,
-        duracionMin: config.duracion_min,
-        titulo: 'Consultoría gratuita Hito Zero · ' + quien,
-        descripcion: 'Agendada por la asistente de WhatsApp.\nCliente: ' + quien + '\nTeléfono: ' + (lead.telefono || '—') +
-          (lead.industria ? '\nRubro: ' + lead.industria : '') + '\nFicha: https://hitozero.cl/panel/#/lead/' + lead.id,
-        correoInvitado: correo,
-        presencial,
-        lugar: entrada.direccion,
-      });
-      await pedir(db, 'reuniones', {
-        method: 'POST',
-        headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({
-          lead_id: lead.id, fecha: inicio.toISOString(), tipo: presencial ? 'presencial' : 'online',
-          duracion_min: config.duracion_min, google_event_id: ev.id, meet_url: ev.meetUrl,
-          lugar: presencial ? entrada.direccion : null, agendada_por: 'agente',
-        }),
-      });
-      const cambios = {};
-      if (correo && !lead.correo) cambios.correo = correo;
-      if (['nuevo', 'contactado'].includes(lead.estado)) cambios.estado = 'reunion_agendada';
-      if (Object.keys(cambios).length) await actualizarLead(db, lead.id, cambios);
-      Object.assign(lead, cambios);
-      const texto = cal.etiqueta(inicio) + (presencial ? ', presencial en ' + entrada.direccion : ', online por Google Meet');
-      await actividad(db, lead.id, 'reunion', 'Reunión agendada por la asistente: ' + texto);
+      const r = await agendar(db, { lead, config, inicio, presencial, direccion: entrada.direccion, correo });
+      if (r.problema) return r.problema + ' Consulta de nuevo ver_horarios_disponibles.';
       await avisar({
-        asunto: 'Reunión agendada por WhatsApp: ' + quien,
+        asunto: 'Reunión agendada por WhatsApp: ' + r.quien,
         titulo: 'La asistente agendó una reunión',
-        filas: [['Cliente', quien], ['Teléfono', lead.telefono || '—'], ['Cuándo', texto], ['Meet', ev.meetUrl || '—']],
+        filas: [['Cliente', r.quien], ['Teléfono', lead.telefono || '—'], ['Cuándo', r.texto], ['Meet', r.meetUrl || '—']].concat(filasMovimientos(r)),
         leadId: lead.id,
       }).catch(() => {});
-      return JSON.stringify({ ok: true, cuando: cal.etiqueta(inicio), modalidad: entrada.modalidad, link_meet: ev.meetUrl, direccion: presencial ? entrada.direccion : null, invitacion_enviada_a: correo });
+      return JSON.stringify({ ok: true, cuando: cal.etiqueta(inicio), modalidad: entrada.modalidad, link_meet: r.meetUrl, direccion: presencial ? entrada.direccion : null, invitacion_enviada_a: correo });
     }
 
     case 'cancelar_reunion': {

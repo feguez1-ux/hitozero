@@ -65,6 +65,7 @@ window.crearReuniones = function (op) {
     }
     reuniones = r.data;
     pintar();
+    ajustarAgendar();
   }
 
   function pintar() {
@@ -328,22 +329,46 @@ window.crearReuniones = function (op) {
       (avanzo ? ' El cliente pasó a Diagnóstico en el Embudo.' : ''), 'ok');
   });
 
-  // ---------- Agendar una reunión futura ----------
-  $('form-reunion').addEventListener('submit', async function (e) {
+  // ---------- Agendar una reunión futura (queda en Google Calendar, ver api/calendario.js) ----------
+  var agendar = $('form-reunion');
+  function ajustarAgendar() {
+    var correo = lead && lead.correo;
+    $('reunion-direccion').hidden = agendar.tipo.value !== 'presencial';
+    agendar.invitar.disabled = !correo;
+    $('reunion-invitar').textContent = correo ? 'Enviarle la invitación a ' + correo : 'No tiene correo guardado: avísale tú la hora';
+  }
+  agendar.tipo.addEventListener('change', ajustarAgendar);
+  agendar.addEventListener('submit', async function (e) {
     e.preventDefault();
     if (!lead) return;
-    var f = e.target, b = f.querySelector('button');
+    var f = agendar, b = f.querySelector('button'), actual = lead;
     if (!f.fecha.value) { mensaje('reunion-msg', 'Indica la fecha y hora.', 'error'); return; }
     if (new Date(f.fecha.value) < new Date()) { mensaje('reunion-msg', 'Esa fecha ya pasó. Para una reunión realizada usa "Anotar reunión".', 'error'); return; }
+    if (f.tipo.value === 'presencial' && !f.direccion.value.trim()) { mensaje('reunion-msg', 'Escribe la dirección de la reunión.', 'error'); return; }
     b.disabled = true;
-    var r = await db.from('reuniones').insert({ lead_id: lead.id, fecha: new Date(f.fecha.value).toISOString(), tipo: f.tipo.value, autor: op.usuario().id });
+    mensaje('reunion-msg', 'Agendando…');
+    var d;
+    try {
+      var s = await db.auth.getSession();
+      var r = await fetch('/api/calendario', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.data.session.access_token },
+        body: JSON.stringify({
+          accion: 'agendar', lead_id: actual.id, inicio: f.fecha.value.slice(0, 16), presencial: f.tipo.value === 'presencial',
+          direccion: f.direccion.value, invitar: f.invitar.checked && !f.invitar.disabled
+        })
+      });
+      d = await r.json();
+    } catch (err) { d = { error: 'No hay conexión con el calendario. Revisa tu Google Calendar antes de intentar de nuevo.' }; }
     b.disabled = false;
-    if (r.error) { mensaje('reunion-msg', op.textoError(r.error), 'error'); return; }
-    f.reset();
-    mensaje('reunion-msg', 'Reunión registrada.', 'ok');
+    if (!d.ok) { mensaje('reunion-msg', d.error || 'No se pudo agendar.', 'error'); return; }
     window.dispatchEvent(new Event('hz-alertas-cambio'));
+    if (!lead || lead.id !== actual.id) return;
+    f.reset();
+    ajustarAgendar();
+    mensaje('reunion-msg', 'Reunión agendada en tu Google Calendar.' + d.movidas.map(function (m) { return ' Moví "' + m.titulo + '" al ' + op.fechaHora(m.a) + '.'; }).join('') +
+      d.fallidas.map(function (m) { return ' No pude mover "' + m.titulo + '": muévela tú.'; }).join('') + (d.invitado ? '' : ' Avísale la hora al cliente.'), 'ok');
     cargar(lead);
-    op.alGuardar(null);
+    op.alGuardar(d.estado === actual.estado ? null : { estado: d.estado });
   });
 
   return { cargar: cargar, abrir: abrir, ocultar: ocultar };
