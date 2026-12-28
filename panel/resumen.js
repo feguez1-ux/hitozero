@@ -462,11 +462,11 @@
     var admin = await db.from('administradores').select('user_id').eq('user_id', session.user.id).maybeSingle();
     if (admin.error || !admin.data) { location.replace('/panel/'); return; }
     texto('usuario', session.user.email);
+    window.iniciarAgenda(db);
     // Este navegador es de Felipe: el contador de visitas de la web no lo cuenta.
     try { localStorage.setItem('hz_no_contar', '1'); } catch (e) {}
     $('cargando').hidden = true;
     $('vista-resumen').hidden = false;
-    window.iniciarAgenda(db);
     await Promise.all([cargar(), cargarMarketing(session.access_token)]);
   }
 
