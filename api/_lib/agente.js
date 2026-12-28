@@ -18,6 +18,24 @@ const INSTRUCCIONES = require('./conocimiento');
 const MAX_VUELTAS = 6;        // llamadas a Claude por mensaje (herramientas incluidas)
 const HISTORIAL = 40;         // mensajes de la conversación que se envían como contexto
 
+// Saludo fijo que sale al instante a un contacto nuevo, sin esperar a la IA (texto aprobado por Felipe).
+const SALUDO = '¡Hola! 👋 Soy Agus, asistente virtual de Hito Zero. Te ayudaré a coordinar un *diagnóstico gratuito* de 30 minutos con uno de nuestros expertos. ¿Con quién tengo el gusto?';
+
+// Mensajes que solo saludan: tras el saludo fijo no hace falta que la IA agregue nada.
+function soloSaluda(texto) {
+  const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  return /^((hola|holi|holaa+|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hi|hello|alo|saludos)( que tal| como estas| como esta)?\s?)+$/.test(t) || t === '';
+}
+
+// ¿Puede responder la asistente? (llave, encendida en el panel y bajo el tope de gasto)
+async function disponible(db) {
+  if (!process.env.ANTHROPIC_API_KEY) return false;
+  const config = await configuracion(db);
+  if (!config || !config.activo) return false;
+  return (await gastoMes(db)) < Number(config.tope_mensual_usd);
+}
+
 // US$ por millón de tokens: [entrada, salida, escritura de caché, lectura de caché]
 const PRECIOS = {
   'claude-sonnet-5-5': [2, 10, 2.5, 0.10],
@@ -186,7 +204,7 @@ function armarMensajes(filas) {
   return mensajes;
 }
 
-function contexto(lead, reunion) {
+function contexto(lead, reunion, extra) {
   const ahora = new Date();
   const datos = [
     'Fecha y hora actual en Chile: ' + cal.etiqueta(ahora) + ' (' + cal.fechaLocalIso(ahora) + ').',
@@ -206,6 +224,7 @@ function contexto(lead, reunion) {
   } else {
     datos.push('No tiene reunión agendada.');
   }
+  if (extra) datos.push('', extra);
   return datos.join('\n');
 }
 
@@ -347,7 +366,7 @@ async function ejecutar(nombre, entrada, c) {
 // --- Conversación con Claude ----------------------------------------------------------------
 // Bucle de herramientas. ejecutarHerramienta(nombre, entrada) devuelve el texto del resultado.
 // Devuelve { respuesta, herramientas: [{nombre, entrada, salida}], costo }.
-async function conversar({ db, config, lead, reunion, mensajes, ejecutarHerramienta, leadId }) {
+async function conversar({ db, config, lead, reunion, mensajes, ejecutarHerramienta, leadId, extra }) {
   const client = new Anthropic();
   const modelo = config.modelo;
   const herramientas = [];
@@ -357,7 +376,7 @@ async function conversar({ db, config, lead, reunion, mensajes, ejecutarHerramie
   // guardados), la API rechaza los bloques de razonamiento de la vuelta anterior.
   const sistema = [
     { type: 'text', text: INSTRUCCIONES, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: contexto(lead, reunion) },
+    { type: 'text', text: contexto(lead, reunion, extra) },
   ];
 
   for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
@@ -419,7 +438,13 @@ async function conversar({ db, config, lead, reunion, mensajes, ejecutarHerramie
 // --- Bucle principal --------------------------------------------------------------------
 // Devuelve true si el agente se hizo cargo (respondió o decidió no responder);
 // false si no está disponible (sin llave, apagado o pausado en este lead).
-async function responder(db, leadId, waId) {
+// opciones.saludoEnviado: ya salió el saludo fijo; la IA solo agrega algo si el cliente preguntó algo concreto.
+// opciones.tiempos: objeto donde se anotan los segundos de cada paso (para medir, sin datos personales).
+async function responder(db, leadId, waId, opciones) {
+  const op = opciones || {};
+  const tiempos = op.tiempos || {};
+  const t0 = Date.now();
+  const marca = (k, desde) => { tiempos[k] = Math.round((Date.now() - desde) / 100) / 10; return Date.now(); };
   if (!process.env.ANTHROPIC_API_KEY) return false;
   const config = await configuracion(db);
   if (!config || !config.activo) return false;
@@ -443,11 +468,26 @@ async function responder(db, leadId, waId) {
   const filas = await pedir(db, 'whatsapp_conversacion?select=autor,texto,created_at&lead_id=eq.' + q(leadId) +
     '&order=created_at.desc&limit=' + HISTORIAL);
   const mensajes = armarMensajes(filas.reverse());
+  let extra = null;
+  if (op.saludoEnviado && mensajes.length && mensajes[mensajes.length - 1].role === 'assistant') {
+    // El saludo fijo quedó como último mensaje: se quita de esta llamada y se le cuenta a la IA.
+    mensajes.pop();
+    extra = 'IMPORTANTE: ya se le envió automáticamente al cliente este saludo tuyo: "' + SALUDO + '". ' +
+      'No te presentes ni saludes de nuevo. Si su mensaje solo saluda, dice que quiere agendar o no pregunta nada concreto, ' +
+      'responde exactamente NADA (el saludo ya le pidió su nombre). Si hizo una pregunta concreta, respóndela en 1 o 2 líneas ' +
+      'y termina pidiéndole con amabilidad su nombre.';
+  }
   if (!mensajes.length || mensajes[mensajes.length - 1].role !== 'user') return true; // nada nuevo que responder
 
   const reunion = await proximaReunion(db, leadId);
+  let t = marca('contexto_s', t0);
   const c = { db, lead, config, derivado: false };
-  let { respuesta } = await conversar({ db, config, lead, reunion, mensajes, ejecutarHerramienta: (n, e) => ejecutar(n, e, c), leadId });
+  let { respuesta } = await conversar({ db, config, lead, reunion, mensajes, ejecutarHerramienta: (n, e) => ejecutar(n, e, c), leadId, extra });
+  t = marca('ia_s', t);
+  if (op.saludoEnviado && !c.oferta && !c.derivado && (!respuesta || /^\W*nada\W*$/i.test(respuesta.trim()))) {
+    tiempos.ia_sin_mensaje = true;
+    return true; // el saludo fijo bastó
+  }
 
   if (c.oferta) {
     // Horarios como lista para tocar; si WhatsApp la rechaza, se envían como texto.
@@ -458,6 +498,7 @@ async function responder(db, leadId, waId) {
       console.error('Lista de horarios', err.message);
       wamid = await enviarTexto(waId, c.oferta.textoPlano);
     }
+    marca('envio_s', t);
     await guardarMensaje(db, { lead_id: leadId, direccion: 'saliente', autor: 'agente', texto: c.oferta.textoPlano.slice(0, 5000), wamid });
     if (lead.estado === 'nuevo') await actualizarLead(db, leadId, { estado: 'contactado' }).catch(() => {});
     return true;
@@ -472,6 +513,7 @@ async function responder(db, leadId, waId) {
   }
 
   const wamid = await enviarTexto(waId, respuesta);
+  marca('envio_s', t);
   await guardarMensaje(db, { lead_id: leadId, direccion: 'saliente', autor: 'agente', texto: respuesta.slice(0, 5000), wamid });
   if (lead.estado === 'nuevo') await actualizarLead(db, leadId, { estado: 'contactado' }).catch(() => {});
   return true;
@@ -516,4 +558,4 @@ async function simular(db, historial) {
   return { respuesta: r.respuesta || '(la asistente no generó respuesta)', herramientas: r.herramientas, costo: r.costo, modelo: config.modelo };
 }
 
-module.exports = { responder, simular, armarMensajes, armarOferta, HERRAMIENTAS, costo };
+module.exports = { responder, disponible, soloSaluda, SALUDO, guardarMensaje, simular, armarMensajes, armarOferta, HERRAMIENTAS, costo };
