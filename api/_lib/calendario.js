@@ -152,6 +152,15 @@ async function ocupadosOtros(desde, hasta) {
   return lista;
 }
 
+// Lo que ocupa la agenda entre dos fechas [[ini, fin]], sin contar el evento indicado.
+async function ocupadoEntre(desde, hasta, sinId) {
+  const [eventos, otros] = await Promise.all([
+    listarEventos({ timeMin: desde.toISOString(), timeMax: hasta.toISOString() }), ocupadosOtros(desde, hasta),
+  ]);
+  return eventos.filter((e) => e.id !== sinId && pr.ocupa(e)).map((e) => [instante(e.start), instante(e.end)])
+    .concat(otros.map((o) => [o.ini, o.fin]));
+}
+
 // Días feriados (YYYY-MM-DD) en el rango. Si falla, no se excluye nada.
 async function feriados(desde, hasta) {
   try {
@@ -330,6 +339,6 @@ async function cancelarEvento(eventId) {
 
 module.exports = {
   ZONA, configurado, horariosLibres, revisarHorario, moverActividades, crearEvento, cancelarEvento,
-  listarEventos, leerEvento, guardarEvento, instante, feriados, diaIso,
+  listarEventos, leerEvento, guardarEvento, instante, feriados, diaIso, jornadas, ocupadoEntre,
   etiqueta, fechaLocalIso, partesLocales, localAUtc,
 };

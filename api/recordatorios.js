@@ -4,6 +4,8 @@
 //   * 24 horas antes: recuerda la reunión y pide confirmar asistencia.
 //   * 15 minutos antes: avisa que ya está por comenzar, con el link de Meet o la dirección.
 //
+// Además, una vez al día avisa a Felipe (en sus equipos) si le quedan actividades por revisar en el cierre del día.
+//
 // Si el cliente escribió en las últimas 24 horas se envía texto libre; si no, Meta exige
 // una plantilla aprobada (nombres configurables abajo). Cada recordatorio se intenta una
 // sola vez: si falla, queda anotado en el historial del lead.
@@ -22,6 +24,8 @@ const { enviarTexto, enviarPlantilla } = require('./_lib/whatsapp');
 const { primerNombre, waIdDe, ventanaAbierta } = require('./_lib/cliente');
 const cal = require('./_lib/calendario');
 const { sincronizar } = require('./_lib/reuniones');
+const { pendientes } = require('./_lib/cierre');
+const { avisarCierre } = require('./_lib/avisos');
 
 const MIN = 60000;
 const ANTICIPACION_24H = 24 * 60 * MIN;
@@ -100,6 +104,18 @@ async function enviarRecordatorio(db, r, tipo) {
   return 'enviado';
 }
 
+// Aviso del cierre del día, desde la hora elegida en Alertas (vacía = apagado).
+async function avisoCierre(db) {
+  const c = (await pedir(db, 'alertas_config?id=eq.1&select=cierre_hora,ultimo_cierre'))[0];
+  const [hoy, hora] = cal.fechaLocalIso(new Date()).split('T');
+  if (!c.cierre_hora || hora.slice(0, 5) < c.cierre_hora.slice(0, 5) || c.ultimo_cierre >= hoy) return;
+  const n = (await pendientes(hoy)).length; // antes de marcar: si Google falla, se reintenta en 5 minutos
+  const marcado = await pedir(db, 'alertas_config?id=eq.1&ultimo_cierre=lt.' + hoy, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ultimo_cierre: hoy }),
+  });
+  if (n && marcado && marcado.length) await avisarCierre(db, n);
+}
+
 module.exports = async (req, res) => {
   const db = conectar();
   if (!db) return res.status(500).json({ ok: false, error: 'Supabase no configurado' });
@@ -110,9 +126,11 @@ module.exports = async (req, res) => {
     if (!(await autorizado(req, db))) return res.status(401).json({ ok: false });
     if (cal.configurado()) {
       // 20 min hacia atrás: si una ejecución falla, la siguiente alcanza a ver los mismos cambios.
-      await cal.listarEventos({ updatedMin: new Date(ahora - 20 * MIN).toISOString(), showDeleted: 'true' })
-        .then((eventos) => sincronizar(db, eventos))
+      await cal.listarEventos({ updatedMin: new Date(ahora - 20 * MIN).toISOString(), showDeleted: 'true', timeMax: new Date(ahora + 370 * 24 * 60 * MIN).toISOString() })
+        // Las actividades que se repiten no son reuniones de clientes: una serie trae cientos de días.
+        .then((eventos) => sincronizar(db, eventos.filter((e) => !e.recurringEventId)))
         .catch((e) => console.error('recordatorios: calendario', e.message));
+      await avisoCierre(db).catch((e) => console.error('recordatorios: cierre', e.message));
     }
     const reuniones = await pedir(db, 'reuniones?select=id,fecha,tipo,lugar,meet_url,created_at,recordatorio_24h,recordatorio_15m,' +
       'leads(id,nombre,telefono)&estado=eq.agendada' +

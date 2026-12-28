@@ -62,8 +62,8 @@
       </section>
 
       <section class="card al-avisos">
-        <h2>Avisos cuando un cliente escribe</h2>
-        <p class="muted">Te avisa en este equipo cuando alguien escribe al WhatsApp de la empresa, aunque el panel esté cerrado. Al tocar el aviso se abre la conversación. Muestra el nombre del cliente, nunca el mensaje.</p>
+        <h2>Avisos en este equipo</h2>
+        <p class="muted">Te avisa cuando alguien escribe al WhatsApp de la empresa y, al final del día, si te quedan actividades por revisar, aunque el panel esté cerrado. Al tocar el aviso se abre la conversación o el cierre del día. Muestra el nombre del cliente, nunca el mensaje.</p>
         <p id="avisos-estado">Revisando…</p>
         <div class="al-acciones">
           <button type="button" class="btn btn-sm" id="avisos-boton" hidden></button>
@@ -105,6 +105,9 @@
           <label>Avisar cobros por vencer (días antes)
             <input type="number" name="dias_cobro" min="0" max="60" step="1" required>
           </label>
+          <label id="al-cierre" hidden>Avisarme para cerrar el día a las (vacío = sin aviso)
+            <input type="time" name="cierre_hora" step="300">
+          </label>
           <label class="check al-correo"><input type="checkbox" name="correo_diario"> Recibir un correo con los pendientes, de lunes a viernes a las 8:30 (si no hay pendientes, no llega)</label>
           <div class="acciones">
             <button type="submit" class="btn btn-sm" disabled>Guardar</button>
@@ -119,6 +122,6 @@
   <script src="/panel/seguimiento.js?v=2"></script>
   <script src="/panel/aviso-alertas.js?v=2"></script>
   <script src="/panel/avisos-celular.js?v=1"></script>
-  <script src="/panel/alertas.js?v=6"></script>
+  <script src="/panel/alertas.js?v=7"></script>
 </body>
 </html>
