@@ -6,6 +6,8 @@ exports.omitir = [
   /^plantilla\//, /^publicaciones\//, /^assets\//, /^favicon\.ico$/, /^\.vercelignore$/, /^api\/_lib\/logo\.js$/,
   /^index\.html$/, /^privacidad\.html$/, /^README\.md$/, /^scripts\/generar-sitio\.js$/,
   /^api\/_lib\/(conocimiento|sitio)\.js$/, /^panel\/marketing-plan-config\.js$/,
+  // El cotizador vende los servicios de Hito Zero y su migración trae precios y costos internos.
+  /^panel\/cotizador/, /^supabase\/migrations\/0028_cotizador\.sql$/,
 ];
 
 // Si uno de estos cambia en Hito Zero, hay que revisar su versión neutra en archivos/ (ver huellas.json).
@@ -60,6 +62,11 @@ exports.puntuales = [
   ['supabase/migrations/0012_marketing.sql', '¿Un dueño de pyme se reconoce', '¿El cliente al que le hablamos se reconoce', 'neutro'],
   ['supabase/migrations/0016_marketing_plan.sql', "-- Dato informado por Felipe el 22 de diciembre de 2026.\nupdate public.marketing_config set plan_inicio = '2026-12-22', seguidores_inicio = 5 where id = 1;\n", '⟦!sql_seguidores⟧'],
 ];
+
+// El cotizador no va en la plantilla: se quita del menú de cada página.
+['index', 'resumen', 'alertas', 'clientes', 'documentos', 'marketing', 'respaldo'].forEach((a) => {
+  exports.puntuales.push(['panel/' + a + '.html', '        <a href="/panel/cotizador.html">Cotizador</a>\n', '⟦!menu_cotizador⟧']);
+});
 
 // Trozos grandes, delimitados por su comienzo y su final (que no se incluye).
 exports.tramos = [
