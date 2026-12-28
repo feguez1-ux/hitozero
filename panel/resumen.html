@@ -8,10 +8,13 @@
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif:ital@1&family=Montserrat:wght@300;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=13">
   <link rel="stylesheet" href="/panel/resumen.css?v=3">
   <link rel="stylesheet" href="/panel/marketing-plan.css?v=1">
+  <link rel="stylesheet" href="/panel/tema.css?v=1">
+  <link rel="stylesheet" href="/panel/agenda.css?v=1">
+  <script src="/panel/tema.js?v=1"></script>
 </head>
 <body>
   <!-- Mientras valida la sesión. Si no hay sesión, vuelve al ingreso del panel. -->
@@ -34,6 +37,9 @@
     </header>
 
     <main class="wrap">
+      <!-- Mi semana: Google Calendar editable (agenda.js) -->
+      <section class="agenda" id="agenda" aria-labelledby="agenda-titulo"></section>
+
       <div class="rs-cabecera">
         <div>
           <h1>Resumen del negocio</h1>
@@ -179,6 +185,7 @@
   <script src="/panel/marketing-resultados.js?v=1"></script>
   <script src="/panel/canales.js?v=1"></script>
   <script src="/panel/resumen.js?v=4"></script>
+  <script src="/panel/agenda.js?v=1"></script>
   <script src="/panel/resumen-proyectos.js?v=1"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>

@@ -466,6 +466,7 @@
     try { localStorage.setItem('hz_no_contar', '1'); } catch (e) {}
     $('cargando').hidden = true;
     $('vista-resumen').hidden = false;
+    window.iniciarAgenda(db);
     await Promise.all([cargar(), cargarMarketing(session.access_token)]);
   }
 

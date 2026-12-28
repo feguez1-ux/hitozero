@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=14">
-  <link rel="stylesheet" href="/panel/reuniones.css?v=1">
+  <link rel="stylesheet" href="/panel/reuniones.css?v=2">
 </head>
 <body>
   <!-- Ingreso -->
@@ -159,7 +159,7 @@
       <form method="dialog" class="stack">
         <h2>Eliminar lead</h2>
         <p id="eliminar-lead"></p>
-        <p class="muted">Se borran también su conversación de WhatsApp, reuniones y actividades. No se puede deshacer. Si tenía una reunión agendada, el evento de tu Google Calendar no se borra: elimínalo allá si corresponde.</p>
+        <p class="muted">Se borran también su conversación de WhatsApp, reuniones y actividades. No se puede deshacer. Si tenía una reunión agendada, el evento de tu Google Calendar no se borra: elimínalo en Mi semana, en el Resumen, si corresponde.</p>
         <div class="acciones">
           <button type="submit" value="ok" class="btn btn-sm btn-rojo">Eliminar definitivamente</button>
           <button type="submit" value="cancelar" class="btn-link">Cancelar</button>
@@ -342,9 +342,12 @@
               <form id="form-reunion" class="stack" novalidate>
                 <div class="fila2">
                   <label>Fecha y hora<input name="fecha" type="datetime-local" required></label>
-                  <label>Tipo<select name="tipo"><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+                  <label>Tipo<select name="tipo"><option value="online">Google Meet</option><option value="presencial">Presencial</option></select></label>
                 </div>
-                <button type="submit" class="btn btn-sm">Guardar</button>
+                <label id="reunion-direccion" hidden>Dirección<input name="direccion" maxlength="300"></label>
+                <label class="check"><input type="checkbox" name="invitar" checked> <span id="reunion-invitar"></span></label>
+                <button type="submit" class="btn btn-sm">Agendar</button>
+                <p class="muted ayuda">Queda en tu Google Calendar. Tiene prioridad: las actividades que marcaste como "Se puede mover" se cambian a otro espacio libre. Lo fijo no se toca.</p>
               </form>
             </details>
             <p class="msg" id="reunion-msg" role="status"></p>
@@ -364,7 +367,7 @@
   <script src="/panel/canales.js?v=1"></script>
   <script src="/panel/seguimiento.js?v=2"></script>
   <script src="/panel/reunion-notas.js?v=1"></script>
-  <script src="/panel/reuniones.js?v=1"></script>
+  <script src="/panel/reuniones.js?v=2"></script>
   <script src="/panel/avisos-celular.js?v=1"></script>
   <script src="/panel/panel.js?v=17"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>

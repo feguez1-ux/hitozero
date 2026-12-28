@@ -4,13 +4,17 @@
 //   GOOGLE_BUSY_CALENDARS (opcional) otros calendarios a considerar como ocupado, separados por coma.
 //
 // Los horarios ofrecidos salen de agente_config.horario (hora de Santiago) menos los
-// eventos ocupados del calendario, con 15 minutos de margen entre reuniones.
+// eventos fijos del calendario, con 15 minutos de margen entre reuniones. Las actividades que
+// Felipe marcó como "se puede mover" no bloquean: se reacomodan al agendar (ver prioridad.js).
+
+const pr = require('./prioridad');
 
 const ZONA = 'America/Santiago';
 const MARGEN_MIN = 15;           // separación mínima con otros eventos
 const ANTICIPACION_MIN = 120;    // no ofrecer horarios que empiecen antes de 2 h desde ahora
 const PASO_MIN = 30;             // los horarios parten cada 30 min (9:00, 9:30, …)
 const DIAS_BUSQUEDA = 14;
+const DIAS_REACOMODO = 7;        // hasta cuántos días después puede quedar una actividad movida
 const FERIADOS = 'es.cl#holiday@group.v.calendar.google.com'; // feriados de Chile (calendario público de Google)
 
 let tokenCache = null;
@@ -100,9 +104,41 @@ function fechaLocalIso(fecha) {
   return local + s + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
 }
 
+// --- Eventos ------------------------------------------------------------------------
+const rutaEventos = () => 'calendars/' + encodeURIComponent(calendarioId()) + '/events';
+
+// Eventos tal como los entrega Google (los repetidos vienen uno por día). filtros: timeMin, timeMax, updatedMin…
+async function listarEventos(filtros) {
+  const lista = [];
+  let pagina = null;
+  do {
+    const p = new URLSearchParams(Object.assign({ singleEvents: 'true', maxResults: '2500', timeZone: ZONA }, filtros));
+    if (pagina) p.set('pageToken', pagina);
+    const d = await google(rutaEventos() + '?' + p);
+    lista.push(...(d.items || []));
+    pagina = d.nextPageToken;
+  } while (pagina);
+  return lista;
+}
+
+const leerEvento = (id) => google(rutaEventos() + '/' + encodeURIComponent(id));
+
+// avisar: envía el correo de Google a los invitados.
+const guardarEvento = (id, cambios, avisar) => google(rutaEventos() + (id ? '/' + encodeURIComponent(id) : '') +
+  '?sendUpdates=' + (avisar ? 'all' : 'none'), { method: id ? 'PATCH' : 'POST', body: JSON.stringify(cambios) });
+
+// Instante de inicio o fin de un evento; los de todo el día van de medianoche a medianoche en Santiago.
+function instante(x) {
+  if (x.dateTime) return new Date(x.dateTime).getTime();
+  const [y, m, d] = x.date.split('-').map(Number);
+  return localAUtc(y, m, d, 0, 0).getTime();
+}
+
 // --- Disponibilidad -----------------------------------------------------------------
-async function ocupados(desde, hasta) {
-  const ids = [calendarioId()].concat((process.env.GOOGLE_BUSY_CALENDARS || '').split(',').map((s) => s.trim()).filter(Boolean));
+// Otros calendarios (GOOGLE_BUSY_CALENDARS): solo se sabe si están ocupados, así que todo es fijo.
+async function ocupadosOtros(desde, hasta) {
+  const ids = (process.env.GOOGLE_BUSY_CALENDARS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!ids.length) return [];
   const d = await google('freeBusy', {
     method: 'POST',
     body: JSON.stringify({ timeMin: desde.toISOString(), timeMax: hasta.toISOString(), timeZone: ZONA, items: ids.map((id) => ({ id })) }),
@@ -111,7 +147,7 @@ async function ocupados(desde, hasta) {
   for (const id of Object.keys(d.calendars || {})) {
     const c = d.calendars[id];
     if (c.errors && c.errors.length) throw new Error('freeBusy ' + id + ' ' + JSON.stringify(c.errors));
-    for (const b of c.busy || []) lista.push([new Date(b.start).getTime(), new Date(b.end).getTime()]);
+    for (const b of c.busy || []) lista.push({ ini: new Date(b.start).getTime(), fin: new Date(b.end).getTime(), movible: false });
   }
   return lista;
 }
@@ -133,8 +169,8 @@ function diaIso(fecha) {
   return p.anio + '-' + String(p.mes).padStart(2, '0') + '-' + String(p.dia).padStart(2, '0');
 }
 
-// Todos los inicios posibles según el horario, sin mirar el calendario.
-function candidatos(horario, duracionMin, desde, dias) {
+// Jornadas de reuniones [{ dia, ini, fin }] según el horario, desde el día indicado.
+function jornadas(horario, desde, dias) {
   const res = [];
   const hoy = partesLocales(desde);
   for (let i = 0; i < dias; i++) {
@@ -142,19 +178,36 @@ function candidatos(horario, duracionMin, desde, dias) {
     const { anio, mes, dia, diaSemana } = partesLocales(localAUtc(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), 12, 0));
     const tramo = horario[String(diaSemana)];
     if (!tramo) continue;
-    const [ah, am] = tramo[0].split(':').map(Number);
-    const [ch, cm] = tramo[1].split(':').map(Number);
-    for (let m = ah * 60 + am; m + duracionMin <= ch * 60 + cm; m += PASO_MIN) {
-      res.push(localAUtc(anio, mes, dia, Math.floor(m / 60), m % 60));
-    }
+    const [ini, fin] = tramo.map((h) => localAUtc(anio, mes, dia, ...h.split(':').map(Number)));
+    res.push({ dia: diaIso(ini), ini: ini.getTime(), fin: fin.getTime() });
   }
   return res;
 }
 
-function libre(inicio, duracionMin, busy) {
-  const a = inicio.getTime() - MARGEN_MIN * 60000;
-  const b = inicio.getTime() + (duracionMin + MARGEN_MIN) * 60000;
-  return !busy.some(([s, e]) => s < b && e > a);
+// Todos los inicios posibles según el horario, sin mirar el calendario.
+function candidatos(horario, duracionMin, desde, dias) {
+  const res = [];
+  for (const t of jornadas(horario, desde, dias)) {
+    for (let m = t.ini; m + duracionMin * 60000 <= t.fin; m += PASO_MIN * 60000) res.push(new Date(m));
+  }
+  return res;
+}
+
+// Lee la agenda y devuelve una función: planDe(inicio) → actividades por mover, o null si no se puede.
+async function lectorDeAgenda({ horario, duracionMin, desde, hasta }) {
+  const fin = new Date(hasta.getTime() + DIAS_REACOMODO * 86400000);
+  const [crudos, otros, festivos] = await Promise.all([
+    listarEventos({ timeMin: desde.toISOString(), timeMax: fin.toISOString() }), ocupadosOtros(desde, fin), feriados(desde, fin),
+  ]);
+  const eventos = crudos.filter(pr.ocupa).map((e) => ({
+    id: e.id, titulo: e.summary || 'Sin título', ini: instante(e.start), fin: instante(e.end), movible: pr.esMovible(e),
+  })).concat(otros);
+  const tramos = jornadas(horario, desde, Math.ceil((fin - desde) / 86400000) + 1).filter((t) => !festivos.has(t.dia));
+  const minimo = Math.max(Date.now() + 30 * 60000, desde.getTime()); // antes de `desde` no se leyó la agenda
+  const planDe = (inicio) => pr.planificar({
+    ini: inicio.getTime(), fin: inicio.getTime() + duracionMin * 60000, margen: MARGEN_MIN * 60000, eventos, tramos, minimo,
+  });
+  return { planDe, festivos };
 }
 
 // Horarios libres. Si se indica fecha (YYYY-MM-DD) devuelve todos los de ese día;
@@ -173,8 +226,13 @@ async function horariosLibres({ horario, duracionMin, fecha, porDia = 3, max = 1
   if (!lista.length) return [];
   const desdeR = new Date(lista[0].getTime() - 3600000);
   const hastaR = new Date(lista[lista.length - 1].getTime() + 3 * 3600000);
-  const [busy, libresDeFeriado] = await Promise.all([ocupados(desdeR, hastaR), feriados(desdeR, hastaR)]);
-  const libres = lista.filter((c) => !libresDeFeriado.has(diaIso(c)) && libre(c, duracionMin, busy));
+  const { planDe, festivos } = await lectorDeAgenda({ horario, duracionMin, desde: desdeR, hasta: hastaR });
+  const sinMover = new Set(); // horarios que no obligan a mover nada
+  const libres = lista.filter((c) => {
+    const plan = festivos.has(diaIso(c)) ? null : planDe(c);
+    if (plan && !plan.length) sinMover.add(c);
+    return plan;
+  });
   if (fecha) return libres.slice(0, 20);
   // Por día, elige horarios repartidos (mañana, mediodía, tarde) en vez de los primeros.
   const porFecha = new Map();
@@ -187,31 +245,57 @@ async function horariosLibres({ horario, duracionMin, fecha, porDia = 3, max = 1
   for (const dia of porFecha.values()) {
     const n = Math.min(porDia, dia.length);
     const idx = new Set();
-    for (let i = 0; i < n; i++) idx.add(n === 1 ? 0 : Math.round(i * (dia.length - 1) / (n - 1)));
+    for (let i = 0; i < n; i++) {
+      const k = n === 1 ? 0 : Math.round(i * (dia.length - 1) / (n - 1));
+      // Si al lado hay un horario que no obliga a mover nada, se ofrece ese.
+      const vecino = [k, k - 1, k + 1].find((j) => dia[j] && !idx.has(j) && sinMover.has(dia[j]));
+      idx.add(vecino === undefined ? k : vecino);
+    }
     for (const i of [...idx].sort((a, b) => a - b)) res.push(dia[i]);
     if (res.length >= max) break;
   }
   return res.slice(0, max);
 }
 
-// ¿Este inicio respeta el horario y está libre ahora mismo?
-async function validarHorario({ horario, duracionMin, inicio }) {
-  if (inicio.getTime() < Date.now() + 30 * 60000) return 'Ese horario ya pasó o es demasiado pronto.';
+// ¿Se puede agendar ahora mismo en este inicio? Devuelve { problema } o { movimientos }.
+// manual: lo agenda Felipe desde el panel, así que puede elegir una hora fuera del horario de reuniones.
+async function revisarHorario({ horario, duracionMin, inicio, manual }) {
+  const no = (problema) => ({ problema });
+  if (inicio.getTime() < Date.now() + (manual ? 0 : 30 * 60000)) return no('Ese horario ya pasó o es demasiado pronto.');
   const p = partesLocales(inicio);
-  const tramo = horario[String(p.diaSemana)];
-  if (!tramo) return 'Ese día no hay horario de reuniones.';
   const dia0 = localAUtc(p.anio, p.mes, p.dia, 0, 0);
-  if ((await feriados(dia0, new Date(dia0.getTime() + 86400000))).has(diaIso(inicio))) return 'Ese día es feriado.';
-  const ini = localAUtc(p.anio, p.mes, p.dia, ...tramo[0].split(':').map(Number));
-  const fin = localAUtc(p.anio, p.mes, p.dia, ...tramo[1].split(':').map(Number));
-  if (inicio < ini || inicio.getTime() + duracionMin * 60000 > fin.getTime()) return 'Ese horario está fuera del horario de reuniones.';
-  const busy = await ocupados(new Date(inicio.getTime() - 3600000), new Date(inicio.getTime() + (duracionMin + 60) * 60000));
-  if (!libre(inicio, duracionMin, busy)) return 'Ese horario ya no está disponible.';
-  return null;
+  const { planDe, festivos } = await lectorDeAgenda({ horario, duracionMin, desde: dia0, hasta: new Date(dia0.getTime() + 86400000) });
+  if (!manual) {
+    const tramo = jornadas(horario, inicio, 1)[0];
+    if (!tramo) return no('Ese día no hay horario de reuniones.');
+    if (festivos.has(diaIso(inicio))) return no('Ese día es feriado.');
+    if (inicio.getTime() < tramo.ini || inicio.getTime() + duracionMin * 60000 > tramo.fin) return no('Ese horario está fuera del horario de reuniones.');
+  }
+  const movimientos = planDe(inicio);
+  return movimientos ? { movimientos } : no('Ese horario ya no está disponible.');
+}
+
+// Mueve las actividades propias para dejar libre la hora. Devuelve las que quedaron movidas y las que fallaron.
+async function moverActividades(movimientos, motivo) {
+  const movidas = [], fallidas = [];
+  for (const m of movimientos) {
+    try {
+      await guardarEvento(m.id, {
+        start: { dateTime: new Date(m.a).toISOString(), timeZone: ZONA },
+        end: { dateTime: new Date(m.hasta).toISOString(), timeZone: ZONA },
+        extendedProperties: { private: { hz_movida_de: fechaLocalIso(new Date(m.de)).slice(0, 16), hz_movida_por: motivo.slice(0, 200) } },
+      });
+      movidas.push(m);
+    } catch (err) {
+      console.error('No se pudo mover la actividad', m.id, err.message);
+      fallidas.push(m);
+    }
+  }
+  return { movidas, fallidas };
 }
 
 // Crea el evento. Online: con Google Meet. Devuelve { id, meetUrl, htmlLink }.
-async function crearEvento({ inicio, duracionMin, titulo, descripcion, correoInvitado, presencial, lugar }) {
+async function crearEvento({ inicio, duracionMin, titulo, descripcion, correoInvitado, presencial, lugar, leadId }) {
   const fin = new Date(inicio.getTime() + duracionMin * 60000);
   const evento = {
     summary: titulo,
@@ -219,6 +303,7 @@ async function crearEvento({ inicio, duracionMin, titulo, descripcion, correoInv
     start: { dateTime: inicio.toISOString(), timeZone: ZONA },
     end: { dateTime: fin.toISOString(), timeZone: ZONA },
     reminders: { useDefault: true },
+    extendedProperties: { private: { hz_tipo: 'reunion', hz_lead: leadId } },
   };
   if (correoInvitado) evento.attendees = [{ email: correoInvitado }];
   if (presencial) evento.location = lugar || 'Osorno';
@@ -244,6 +329,7 @@ async function cancelarEvento(eventId) {
 }
 
 module.exports = {
-  ZONA, configurado, horariosLibres, validarHorario, crearEvento, cancelarEvento,
+  ZONA, configurado, horariosLibres, revisarHorario, moverActividades, crearEvento, cancelarEvento,
+  listarEventos, leerEvento, guardarEvento, instante, feriados, diaIso,
   etiqueta, fechaLocalIso, partesLocales, localAUtc,
 };
