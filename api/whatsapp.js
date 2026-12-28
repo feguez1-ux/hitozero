@@ -33,7 +33,7 @@ const { waitUntil } = require('@vercel/functions');
 const agente = require('./_lib/agente');
 const { avisar } = require('./_lib/correo');
 const { avisarMensaje } = require('./_lib/avisos');
-const { explicarError, NO_ENTREGADO } = require('./_lib/whatsapp');
+const { enviarTexto, explicarError, NO_ENTREGADO } = require('./_lib/whatsapp');
 
 const ESPERA_AGRUPAR_MS = 5000; // si el cliente manda varios mensajes seguidos, se responden juntos
 
@@ -273,16 +273,40 @@ async function esUltimoDelCliente(db, leadId, wamid) {
 }
 
 // Después de responder 200 a Meta: aviso de conversación nueva, respuesta de la agente y aviso al celular.
-async function despuesDeGuardar(db, datos, reciente) {
+// Saludo fijo inmediato a un contacto nuevo (sin esperar a la IA). Devuelve true si salió.
+// Solo lo envía el mensaje que creó el lead: los reintentos de Meta se descartan por wamid
+// y los mensajes siguientes ya encuentran el lead creado.
+async function enviarSaludo(db, datos) {
+  try {
+    if (!datos.nuevo || !(await agente.disponible(db))) return false;
+    const wamid = await enviarTexto(datos.waId, agente.SALUDO);
+    await agente.guardarMensaje(db, { lead_id: datos.leadId, direccion: 'saliente', autor: 'agente', texto: agente.SALUDO, wamid });
+    return true;
+  } catch (err) {
+    console.error('Saludo fijo de WhatsApp', err.message);
+    return false;
+  }
+}
+
+const seg = (desde) => Math.round((Date.now() - desde) / 100) / 10;
+
+async function despuesDeGuardarSinMedir(db, datos, reciente) {
   let atendio = false;
+  const t = datos.tiempos;
+  let marca = Date.now();
+  const saludo = await enviarSaludo(db, datos);
+  if (saludo) { t.saludo_s = seg(marca); t.saludo_desde_envio_cliente_s = t.meta_s != null ? Math.round((Date.now() / 1000 - datos.enviadoEn) * 10) / 10 : null; }
   try {
     if (!reciente) {
       // Aviso por correo de inmediato; la bienvenida fija solo si la agente no responde.
       await avisarConversacionNueva(datos);
     }
+    marca = Date.now();
     await new Promise((ok) => setTimeout(ok, ESPERA_AGRUPAR_MS));
-    if (!(await esUltimoDelCliente(db, datos.leadId, datos.wamid))) return;
-    const respuesta = agente.responder(db, datos.leadId, datos.waId);
+    t.espera_agrupar_s = seg(marca);
+    if (!(await esUltimoDelCliente(db, datos.leadId, datos.wamid))) { t.agrupado = true; return; }
+    if (saludo && agente.soloSaluda(datos.texto)) { t.ia_omitida = true; atendio = true; await avisarMensaje(db, datos.leadId, true); return; }
+    const respuesta = agente.responder(db, datos.leadId, datos.waId, { saludoEnviado: saludo, tiempos: t });
     const resultado = await Promise.race([
       respuesta.catch(() => false),
       new Promise((ok) => setTimeout(ok, ESPERA_AVISO_MS, null)),
@@ -299,7 +323,7 @@ async function despuesDeGuardar(db, datos, reciente) {
       leadId: datos.leadId,
     }).catch(() => {});
   }
-  if (!atendio && !reciente) {
+  if (!atendio && !reciente && !saludo) {
     try {
       if (await enviarBienvenida(datos.waId, datos.nombrePerfil)) {
         await registrarActividad(db, datos.leadId, 'Respuesta automática de bienvenida enviada por WhatsApp');
@@ -309,6 +333,17 @@ async function despuesDeGuardar(db, datos, reciente) {
     } catch (err) {
       console.error('Error en bienvenida de WhatsApp', err);
     }
+  }
+}
+
+// Deja en el registro de Vercel cuánto tardó cada paso (sin teléfono, nombre ni texto).
+async function despuesDeGuardar(db, datos, reciente) {
+  try {
+    await despuesDeGuardarSinMedir(db, datos, reciente);
+  } finally {
+    const t = datos.tiempos;
+    t.total_desde_envio_cliente_s = datos.enviadoEn ? Math.round((Date.now() / 1000 - datos.enviadoEn) * 10) / 10 : null;
+    console.log('[tiempos whatsapp] ' + JSON.stringify(Object.assign({ lead: String(datos.leadId).slice(0, 8), nuevo: datos.nuevo }, t)));
   }
 }
 
@@ -354,9 +389,13 @@ async function enlazarMensaje(db, wamid, leadId) {
   });
 }
 
-async function procesarMensaje(db, m, nombres) {
+async function procesarMensaje(db, m, nombres, inicioAviso) {
   const waId = String(m.from || '').replace(/\D/g, '');
   if (!m.id || !waId) return;
+  // m.timestamp = cuándo lo envió el cliente (segundos); mide la demora de Meta en avisarnos.
+  const enviadoEn = Number(m.timestamp) || null;
+  const tiempos = { meta_s: enviadoEn ? Math.round((inicioAviso / 1000 - enviadoEn) * 10) / 10 : null };
+  const tGuardar = Date.now();
   if (!(await marcarProcesado(db, m.id, waId))) return;
 
   let datos;
@@ -371,7 +410,8 @@ async function procesarMensaje(db, m, nombres) {
     await registrarActividad(db, leadId, 'Mensaje recibido por WhatsApp: ' + texto);
     await enlazarMensaje(db, m.id, leadId);
     await guardarConversacion(db, { lead_id: leadId, direccion: 'entrante', autor: 'cliente', texto: texto.slice(0, 5000), wamid: m.id });
-    datos = { leadId, waId, telefono, nombre, nombrePerfil, texto, nuevo, wamid: m.id };
+    tiempos.guardar_s = seg(tGuardar);
+    datos = { leadId, waId, telefono, nombre, nombrePerfil, texto, nuevo, wamid: m.id, enviadoEn, tiempos };
   } catch (err) {
     // Si falla después de marcarlo, se libera para que el reintento de Meta lo procese.
     await rest(db, 'whatsapp_mensajes?wamid=eq.' + encodeURIComponent(m.id), { method: 'DELETE' }).catch(() => {});
@@ -412,6 +452,7 @@ module.exports = async function handler(req, res) {
     console.error('WHATSAPP_APP_SECRET no configurada: aviso rechazado');
     return res.status(500).send('Not configured');
   }
+  const inicioAviso = Date.now();
   const raw = await leerCuerpo(req);
   if (!firmaValida(raw, req.headers['x-hub-signature-256'], secreto)) {
     return res.status(401).send('Invalid signature');
@@ -445,7 +486,7 @@ module.exports = async function handler(req, res) {
       }
       for (const m of v.messages || []) {
         try {
-          await procesarMensaje(db, m, nombres);
+          await procesarMensaje(db, m, nombres, inicioAviso);
         } catch (err) {
           fallos += 1;
           console.error('Error al procesar mensaje de WhatsApp', err);
