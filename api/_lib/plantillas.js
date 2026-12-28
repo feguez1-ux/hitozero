@@ -5,6 +5,7 @@
 
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const LOGO_B64 = require('./logo');
+const { contenidoPropuesta } = require('./propuesta');
 
 const TZ = 'America/Santiago';
 const NAVY = rgb(6 / 255, 20 / 255, 67 / 255);
@@ -209,7 +210,7 @@ async function pdfMarca(construir) {
     y -= size + 12;
   }
   function seccion(t) {
-    espacio(40);
+    espacio(70);
     y -= 6;
     pagina.drawText(t, { x: M, y: y - 14, size: 14, font: negrita, color: NAVY });
     y -= 22;
@@ -226,8 +227,14 @@ async function pdfMarca(construir) {
       if (enc) pagina.drawRectangle({ x: M, y: y - alto, width: ANCHO, height: alto, color: rgb(0.95, 0.96, 0.99) });
       pagina.drawLine({ start: { x: M, y: y - alto }, end: { x: M + ANCHO, y: y - alto }, thickness: 0.6, color: LINEA });
       const f1 = enc || f[2] ? negrita : fuente;
-      pagina.drawText(String(f[0]), { x: M + 8, y: y - 15, size, font: f1, color: enc ? GRIS : NAVY });
       const der = String(f[1]);
+      let izq = String(f[0]);
+      const cabe = opt.derechaNum ? ANCHO - 28 - f1.widthOfTextAtSize(der, size) : Infinity;
+      if (f1.widthOfTextAtSize(izq, size) > cabe) {
+        while (f1.widthOfTextAtSize(izq + '…', size) > cabe) izq = izq.slice(0, -1);
+        izq = izq.trimEnd() + '…';
+      }
+      pagina.drawText(izq, { x: M + 8, y: y - 15, size, font: f1, color: enc ? GRIS : NAVY });
       const xd = opt.derechaNum ? M + ANCHO - 8 - f1.widthOfTextAtSize(der, size) : M + c1 + 8;
       pagina.drawText(der, { x: xd, y: y - 15, size, font: f1, color: enc ? GRIS : NAVY });
       y -= alto;
@@ -299,7 +306,7 @@ const PLANTILLAS = {
       const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
       const asunto = 'Cotización ' + numero + ' · Hito Zero';
       // Una sola fuente para el PDF y la página donde el cliente la acepta (cotizacion/).
-      const contenido = {
+      let contenido = {
         fecha: fechaLarga(hoy),
         vence: fechaLarga(vence),
         empresa: lead.empresa || null,
@@ -317,7 +324,15 @@ const PLANTILLAS = {
           'Plazos de implementación según el diagnóstico; se informan antes de iniciar.',
           'Los servicios de terceros (licencias, hosting, mensajería, publicidad) no están incluidos, salvo que se indique.'],
       };
-      const pdf = await pdfMarca(async ({ parrafo, titulo, seccion, tabla }) => {
+      let total = monto, pendientes = 0;
+      // Con una propuesta del cotizador, el detalle, el plan y las condiciones salen de ella.
+      if (extra && extra.propuesta) {
+        const p = contenidoPropuesta(extra.propuesta, { fecha: contenido.fecha, vence: contenido.vence });
+        contenido = { ...p.contenido, empresa: contenido.empresa, contacto: contenido.contacto };
+        total = p.monto;
+        pendientes = p.pendientes;
+      }
+      const pdf = await pdfMarca(async ({ parrafo, titulo, seccion, tabla, espacio }) => {
         titulo('Cotización');
         parrafo([{ t: 'N° ' + numero, b: true }, { t: '  ·  Osorno, ' + contenido.fecha }], { centrado: true, despues: 16 });
         seccion('Cliente');
@@ -329,10 +344,28 @@ const PLANTILLAS = {
         ], { encabezado: false, col1: 120 });
         seccion('Servicio propuesto');
         parrafo(contenido.servicio);
-        parrafo([{ t: 'Etapas incluidas:', b: true }], { despues: 2 });
+        if (contenido.etapas.length) parrafo([{ t: 'Etapas incluidas:', b: true }], { despues: 2 });
         contenido.etapas.forEach((e, i) => parrafo((i + 1) + '. ' + e, { despues: 0 }));
-        seccion('Valor');
+        (contenido.servicios || []).forEach((x) => {
+          espacio(60);
+          parrafo([{ t: x.nombre + '. ', b: true }, { t: x.resumen }], { despues: 1 });
+          if (x.incluye.length) parrafo('Incluye: ' + x.incluye.join('; ') + '.', { size: 9.5, color: GRIS, despues: 1 });
+          if (x.aparte) parrafo('Aparte: ' + x.aparte, { size: 9.5, color: GRIS, despues: 1 });
+          parrafo('', { despues: 6 });
+        });
+        seccion(contenido.plan ? 'Pago inicial, una vez' : 'Valor');
         tabla([['Detalle', 'Monto'], ...contenido.detalle, ['Total', contenido.total, true]], { derechaNum: true });
+        if (contenido.plan) {
+          seccion('Pago mensual');
+          tabla([[contenido.plan.nombre, 'Cada mes'], ...contenido.plan.detalle, ['Total mensual', contenido.plan.valor, true]], { derechaNum: true });
+          if (contenido.plan.incluye.length) parrafo('El plan incluye: ' + contenido.plan.incluye.join('; ') + '.', { despues: 2 });
+          parrafo(contenido.plan.inicio);
+          if (contenido.planes.length) {
+            seccion('Comparación de planes');
+            contenido.planes.forEach((x) => { espacio(50); parrafo([{ t: x.nombre + (x.elegido ? ' (propuesto)' : '') + ', ' + x.valor + ' al mes. ', b: true }, { t: x.incluye.join('; ') + '.' }], { despues: 4 }); });
+            parrafo('Cada valor ya suma los servicios mensuales que ese plan no cubre. Esta cotización considera el plan propuesto. Para cambiarlo, pídalo antes de aceptar.', { size: 9.5, color: GRIS });
+          }
+        }
         seccion('Condiciones');
         contenido.condiciones.forEach((l) => parrafo('• ' + l, { despues: 2 }));
         seccion('Aceptación');
@@ -351,7 +384,7 @@ const PLANTILLAS = {
         ],
       });
       return {
-        asunto, ...correo, adjuntos: [{ nombre: 'Cotizacion-' + numero + '-Hito-Zero.pdf', contenido: pdf }], numero, monto,
+        asunto, ...correo, adjuntos: [{ nombre: 'Cotizacion-' + numero + '-Hito-Zero.pdf', contenido: pdf }], numero, monto: total, pendientes,
         cotizacion: { contenido, vence: new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(vence) },
       };
     },

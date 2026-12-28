@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/panel/panel.css?v=13">
   <link rel="stylesheet" href="/panel/resumen.css?v=2">
   <link rel="stylesheet" href="/panel/tema.css?v=2">
-  <link rel="stylesheet" href="/panel/cotizador.css?v=1">
+  <link rel="stylesheet" href="/panel/cotizador.css?v=2">
   <script src="/panel/tema.js?v=2"></script>
 </head>
 <body>
@@ -39,7 +39,7 @@
       <div class="cz-cabecera">
         <div>
           <h1>Cotizador a la medida</h1>
-          <p class="sub">Parte de una base y agrega o quita servicios. El total se actualiza al instante. Nada de esto lo ve el cliente todavía.</p>
+          <p class="sub">Parte de una base y agrega o quita servicios. El total se actualiza al instante. El cliente solo ve lo que le presentes o le envíes.</p>
         </div>
         <div class="cz-acciones">
           <button type="button" class="btn-link" id="btn-abrir">Mis propuestas</button>
@@ -52,6 +52,8 @@
           <section class="card cz-datos" aria-label="Datos de la propuesta">
             <label>Cliente <select id="lead"><option value="">Sin cliente todavía</option></select></label>
             <label>Nombre de la propuesta <input type="text" id="titulo" maxlength="160" placeholder="Ej.: Sistema de ventas con WhatsApp" autocomplete="off"></label>
+            <label class="cz-ancho">Qué quiere lograr (lo verá el cliente) <textarea id="objetivo" rows="2" maxlength="600" placeholder="Ej.: Responder más rápido a quienes escriben por WhatsApp y no perder ventas"></textarea></label>
+            <label class="cz-ancho">Enlace de la maqueta <input type="url" id="maqueta" maxlength="500" placeholder="https://… Si lo dejas vacío, la presentación muestra un ejemplo" autocomplete="off"></label>
           </section>
 
           <section aria-labelledby="t-partida">
@@ -108,6 +110,10 @@
           <p class="cz-alerta" id="r-alerta" hidden></p>
           <details class="cz-detalle"><summary>Solo para ti: cuánto te queda</summary><div id="r-margen"></div></details>
           <button type="button" class="btn" id="btn-guardar">Guardar propuesta</button>
+          <div class="cz-salidas">
+            <button type="button" class="btn-link" id="btn-presentar">Presentar al cliente</button>
+            <button type="button" class="btn-link" id="btn-cotizar">Preparar cotización formal</button>
+          </div>
           <p class="msg" id="msg" role="status"></p>
         </aside>
       </div>
@@ -119,7 +125,7 @@
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
   <script src="/panel/cotizador-catalogo.js?v=1"></script>
   <script src="/panel/cotizador-calculo.js?v=1"></script>
-  <script src="/panel/cotizador.js?v=1"></script>
+  <script src="/panel/cotizador.js?v=2"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

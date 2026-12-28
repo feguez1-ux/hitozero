@@ -1,7 +1,8 @@
 // Sección "Plantillas" del panel (hitozero.cl/panel/documentos.html).
 // Elige cliente y plantilla, revisa la vista previa (generada por /api/documento con
 // el mismo formato que se envía), cambia el asunto o el texto si hace falta, elige quién lo recibe (contacto principal y socios) y envía.
-// Acepta ?lead=<id> y ?plantilla=<id> para abrir con un cliente y una plantilla ya elegidos.
+// Acepta ?lead=<id>, ?plantilla=<id> y ?propuesta=<id> para abrir con todo ya elegido.
+// La cotización puede armarse con el monto de la ficha o con una propuesta del cotizador.
 (function () {
   'use strict';
 
@@ -20,6 +21,8 @@
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
   var leads = [], leadActual = null, plantilla = null, vistaOk = false, urlsPdf = [], pedidoVista = 0;
+  var propuestaVista = ''; // la que se muestra, para volver a ella si no se descartan los cambios
+  var pendientes = 0; // valores del cotizador sin aprobar en la propuesta elegida
   var reemplaza = []; // cotizaciones abiertas que la nueva dejará sin efecto
   var original = null, enviado = null; // correo tal como salió de la plantilla y último texto enviado (JSON)
   var fmtFechaHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' });
@@ -64,12 +67,31 @@
         sel.appendChild(o);
       });
   }
-  function elegirLead(id) {
+  function elegirLead(id, propuesta) {
     leadActual = leads.filter(function (l) { return l.id === id; })[0] || null;
     $('para').value = leadActual && leadActual.correo ? leadActual.correo : '';
+    if (propuesta === undefined) cargarPropuestas();
     pintarDestinatarios();
     actualizarVista();
   }
+
+  // ---------- Propuestas del cotizador ----------
+  async function cargarPropuestas(elegida) {
+    var sel = $('propuesta'), lead = leadActual;
+    while (sel.options.length > 1) sel.remove(1);
+    propuestaVista = '';
+    mostrarPropuestas();
+    if (!lead) return;
+    var r = await db.from('propuestas').select('id,titulo').eq('lead_id', lead.id).order('updated_at', { ascending: false });
+    if (lead !== leadActual || r.error) return; // sin cotizador instalado, queda solo el monto de la ficha
+    r.data.forEach(function (p) { sel.appendChild(el('option', { value: p.id, text: 'Cotizador: ' + p.titulo })); });
+    if (elegida) sel.value = elegida;
+    if (sel.selectedIndex < 0) sel.value = '';
+    propuestaVista = sel.value;
+    mostrarPropuestas();
+  }
+  function mostrarPropuestas() { $('campo-propuesta').hidden = plantilla !== 'cotizacion' || $('propuesta').options.length < 2; }
+  function propuestaElegida() { return plantilla === 'cotizacion' ? $('propuesta').value || null : null; }
 
   // ---------- Destinatarios ----------
   // Sin socios se ve solo el correo del cliente. Con socios, todos parten marcados y se puede quitar a alguno.
@@ -106,7 +128,7 @@
     PLANTILLAS.forEach(function (p) {
       var input = el('input', { type: 'radio', name: 'plantilla', value: p.id });
       input.addEventListener('change', async function () {
-        if (await puedeDescartar()) { plantilla = p.id; actualizarVista(); return; }
+        if (await puedeDescartar()) { plantilla = p.id; mostrarPropuestas(); actualizarVista(); return; }
         input.checked = false;
         var antes = cont.querySelector('input[value="' + plantilla + '"]');
         if (antes) antes.checked = true;
@@ -140,10 +162,11 @@
     if (d.sin_principal && !d.socios.length) { $('vista-vacia').textContent = 'Elige al menos un destinatario.'; return; }
     $('vista-vacia').textContent = 'Preparando vista previa…';
     try {
-      var j = await api({ accion: 'vista', plantilla: plantilla, lead_id: leadActual.id, para: d.para, socios: d.socios, sin_principal: d.sin_principal });
+      var j = await api({ accion: 'vista', plantilla: plantilla, lead_id: leadActual.id, para: d.para, socios: d.socios, sin_principal: d.sin_principal, propuesta_id: propuestaElegida() });
       if (pedido !== pedidoVista) return; // cambió la selección
       $('vista-asunto').value = j.asunto;
       reemplaza = j.reemplaza || [];
+      pendientes = j.pendientes || 0;
       // <base>: un clic en los enlaces del correo no reemplaza la vista previa (el sandbox bloquea la ventana nueva).
       $('vista-correo').srcdoc = j.html.replace('<body', '<head><base target="_blank">' + ESTILO_EDICION + '</head><body');
       $('vista-correo').hidden = false;
@@ -276,18 +299,19 @@
     if (d.sin_principal && !d.socios.length) { mensaje('Elige al menos un destinatario.', 'error'); return; }
     if (!$('vista-asunto').value.trim()) { mensaje('Escribe el asunto del correo.', 'error'); return; }
     $('confirmar-texto').textContent = '“' + NOMBRES[plantilla] + '” para ' + etiquetaLead(leadActual) + ' a ' + d.correos.join(', ') + '. Asunto: “' + $('vista-asunto').value.trim() + '”.' + (edicion() ? ' Se envía con los cambios que hiciste.' : '') +
-      (plantilla === 'cotizacion' && reemplaza.length ? ' Reemplaza a la cotización N° ' + reemplaza.join(' y ') + ', que el cliente ya no podrá aceptar.' : '');
+      (plantilla === 'cotizacion' && reemplaza.length ? ' Reemplaza a la cotización N° ' + reemplaza.join(' y ') + ', que el cliente ya no podrá aceptar.' : '') +
+      (plantilla === 'cotizacion' && pendientes ? ' Ojo: ' + pendientes + (pendientes === 1 ? ' valor sigue' : ' valores siguen') + ' sin tu aprobación en el Cotizador.' : '');
     $('dlg-confirmar').returnValue = ''; // Escape no debe repetir la respuesta anterior
     $('dlg-confirmar').showModal();
   });
   $('dlg-confirmar').addEventListener('close', async function () {
     if ($('dlg-confirmar').returnValue !== 'ok') return;
     var boton = $('btn-enviar');
-    var d = destinatarios(), lead = leadActual, cambios = edicion(), pedido = pedidoVista;
+    var d = destinatarios(), lead = leadActual, propuesta = propuestaElegida(), cambios = edicion(), pedido = pedidoVista;
     boton.disabled = true;
     mensaje('Enviando…');
     try {
-      var j = await api({ accion: 'enviar', plantilla: plantilla, lead_id: lead.id, para: d.para, socios: d.socios, sin_principal: d.sin_principal, edicion: cambios });
+      var j = await api({ accion: 'enviar', plantilla: plantilla, lead_id: lead.id, para: d.para, socios: d.socios, sin_principal: d.sin_principal, propuesta_id: propuesta, edicion: cambios });
       if (pedido === pedidoVista) enviado = JSON.stringify(cambios);
       mensaje('Enviado' + (d.correos.length > 1 ? ' a ' + d.correos.length + ' personas' : '') + (j.numero ? ' (cotización N° ' + j.numero + ')' : '') + '. Quedó en el historial del lead.', 'ok');
       if (!lead.correo && !d.sin_principal) lead.correo = d.para;
@@ -335,7 +359,12 @@
     // Con ?plantilla=<id> (desde el seguimiento del embudo) se abre ya elegida.
     var opcion = $('plantillas').querySelector('input[value="' + CSS.escape(new URLSearchParams(location.search).get('plantilla') || '') + '"]');
     if (opcion) { opcion.checked = true; plantilla = opcion.value; }
-    if (inicial) elegirLead(inicial);
+    if (inicial) {
+      leadActual = leads.filter(function (l) { return l.id === inicial; })[0] || null;
+      await cargarPropuestas(new URLSearchParams(location.search).get('propuesta'));
+      var elegida = $('propuesta').value;
+      elegirLead(inicial, elegida);
+    }
     pintarLeads();
     cargarHistorial();
   }
@@ -349,6 +378,10 @@
     var id = $('lead').value;
     if (await puedeDescartar()) elegirLead(id);
     else $('lead').value = leadActual ? leadActual.id : '';
+  });
+  $('propuesta').addEventListener('change', async function () {
+    if (await puedeDescartar()) { propuestaVista = $('propuesta').value; actualizarVista(); }
+    else $('propuesta').value = propuestaVista;
   });
   $('para-incluir').addEventListener('change', cambiarDestinatarios);
   // Escribir el correo del contacto principal lo vuelve a incluir.

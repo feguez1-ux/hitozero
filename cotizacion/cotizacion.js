@@ -26,6 +26,15 @@
     textos.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; $(id).appendChild(li); });
   }
 
+  function tabla(id, filas) {
+    $(id).textContent = '';
+    filas.forEach(function (f) {
+      var tr = $(id).insertRow();
+      tr.insertCell().textContent = f[0];
+      tr.insertCell().textContent = f[1];
+    });
+  }
+
   function pintar(c) {
     actual = c;
     var d = c.contenido;
@@ -36,12 +45,33 @@
     $('servicio').textContent = d.servicio;
     lista('etapas', d.etapas);
     lista('condiciones', d.condiciones);
-    $('detalle').textContent = '';
-    d.detalle.concat([['Total', d.total]]).forEach(function (f) {
-      var tr = $('detalle').insertRow();
-      tr.insertCell().textContent = f[0];
-      tr.insertCell().textContent = f[1];
+    $('t-etapas').hidden = !d.etapas.length;
+    tabla('detalle', d.detalle.concat([['Total', d.total]]));
+    // Cotizaciones hechas con el cotizador: servicios explicados y pago mensual.
+    $('servicios').textContent = '';
+    (d.servicios || []).forEach(function (s) {
+      var caja = $('servicios').appendChild(document.createElement('details'));
+      caja.appendChild(document.createElement('summary')).textContent = s.nombre;
+      caja.appendChild(document.createElement('p')).textContent = s.resumen;
+      var ul = caja.appendChild(document.createElement('ul'));
+      s.incluye.forEach(function (t) { ul.appendChild(document.createElement('li')).textContent = t; });
+      if (s.aparte) caja.appendChild(document.createElement('p')).textContent = 'Aparte: ' + s.aparte;
     });
+    $('caja-plan').hidden = $('fila-mensual').hidden = !d.plan;
+    if (d.plan) {
+      $('t-valor').textContent = $('t-total').textContent = 'Pago inicial, una vez';
+      $('mensual').textContent = d.plan.valor;
+      tabla('plan-detalle', d.plan.detalle.concat([['Total mensual', d.plan.valor]]));
+      lista('plan-incluye', d.plan.incluye);
+      $('plan-inicio').textContent = d.plan.inicio;
+      $('planes').hidden = !d.planes.length;
+      $('planes-lista').textContent = '';
+      d.planes.forEach(function (x) {
+        $('planes-lista').appendChild(document.createElement('h3')).textContent = x.nombre + (x.elegido ? ' (propuesto)' : '') + ': ' + x.valor + ' al mes';
+        var ul = $('planes-lista').appendChild(document.createElement('ul'));
+        x.incluye.forEach(function (t) { ul.appendChild(document.createElement('li')).textContent = t; });
+      });
+    }
     $('pdf').href = '/api/cotizacion?c=' + encodeURIComponent(token);
     $('declaracion').textContent = c.declaracion;
     $('caja-aceptar').hidden = c.estado !== 'vigente';

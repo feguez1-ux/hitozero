@@ -25,7 +25,8 @@ const IMPIDE = {
 
 // Lo que declara quien acepta. Se guarda tal cual junto a la aceptación.
 function declaracion(c) {
-  return 'Leí la cotización N° ' + c.numero + ' por ' + c.contenido.total + ', acepto sus condiciones y tengo autorización para aceptarla' +
+  return 'Leí la cotización N° ' + c.numero + ' por ' + c.contenido.total +
+    (c.contenido.plan ? ' y ' + c.contenido.plan.nombre + ' por ' + c.contenido.plan.valor + ' al mes' : '') + ', acepto sus condiciones y tengo autorización para aceptarla' +
     (c.contenido.empresa ? ' en nombre de ' + c.contenido.empresa : '') + '.';
 }
 function limpiar(v, max) {
