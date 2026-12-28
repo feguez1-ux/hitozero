@@ -8,7 +8,7 @@ exports.omitir = [
   /^api\/_lib\/(conocimiento|sitio)\.js$/, /^panel\/marketing-plan-config\.js$/,
   // El cotizador vende los servicios de Hito Zero y su migración trae precios y costos internos.
   // El cálculo (cotizador-calculo.js) sí va: lo usa api/_lib/propuesta.js.
-  /^panel\/(cotizador|presentacion)(-catalogo|-maqueta)?\.(html|css|js)$/, /^supabase\/migrations\/0028_cotizador\.sql$/,
+  /^panel\/(cotizador|presentacion)(-catalogo|-maqueta)?\.(html|css|js)$/, /^supabase\/migrations\/(0028_cotizador|0029_contratos)\.sql$/,
 ];
 
 // Si uno de estos cambia en Hito Zero, hay que revisar su versión neutra en archivos/ (ver huellas.json).
@@ -48,6 +48,7 @@ exports.puntuales = [
   ['vercel.json', 'Hola%2C%20quiero%20agendar%20la%20reuni%C3%B3n%20de%20diagn%C3%B3stico%20con%20Hito%20Zero.', '⟦reunion_texto|url⟧'],
   ['panel/reunion-notas.js', 'hito ?zero|felipe( \\w+)?', '⟦!nosotros⟧'],
   ['panel/documentos.js', "'Invitación a una reunión de 30 minutos por Google Meet, sin costo.'", "'⟦!reunion_desc⟧'"],
+  ['panel/documentos.js', "    { id: 'contrato', nombre: 'Contrato de servicios', desc: 'Correo + PDF del contrato, armado desde una propuesta del Cotizador. Puedes cambiar las cláusulas.', pdf: true },\n", '⟦!plantilla_contrato⟧'],
   ['panel/documentos.js', '  var NOMBRES = {};\n', '⟦!quitar_nda_panel⟧  var NOMBRES = {};\n'],
   ['panel/clientes.js', "['Diagnóstico', 'Diseño y plan de implementación', 'Sistema en marcha', 'Capacitación del equipo']", '⟦!entregas⟧'],
   ['panel/clientes.js', "'Sistema comercial a medida'", '⟦!proyecto_nombre⟧'],

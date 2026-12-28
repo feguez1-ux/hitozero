@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif:ital@1&family=Montserrat:wght@300;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/panel/panel.css?v=13">
   <link rel="stylesheet" href="/panel/resumen.css?v=2">
-  <link rel="stylesheet" href="/panel/documentos.css?v=3">
+  <link rel="stylesheet" href="/panel/documentos.css?v=4">
   <link rel="stylesheet" href="/panel/tema.css?v=2">
   <script src="/panel/tema.js?v=2"></script>
 </head>
@@ -50,7 +50,7 @@
             <legend>Plantilla</legend>
             <div id="plantillas"></div>
           </fieldset>
-          <label id="campo-propuesta" hidden>Qué se cotiza
+          <label id="campo-propuesta" hidden>Desde dónde se arma
             <select id="propuesta"><option value="">El monto estimado de la ficha</option></select>
           </label>
 
@@ -79,7 +79,7 @@
             <button type="button" class="btn-link" id="btn-original" hidden>Volver al texto original</button>
           </div>
           <div id="vista-editar" class="vista-editar" hidden>
-            <p class="muted" id="vista-ayuda">Haz clic en el asunto o en el texto del correo para cambiarlo. El logo, la firma y los PDF no se modifican.</p>
+            <p class="muted" id="vista-ayuda">Haz clic en el asunto o en el texto del correo para cambiarlo. El logo, la firma y los PDF no se modifican aquí.</p>
             <label>Asunto
               <input type="text" id="vista-asunto" maxlength="200" autocomplete="off">
             </label>
@@ -127,7 +127,7 @@
   </dialog>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/documentos.js?v=8"></script>
+  <script src="/panel/documentos.js?v=9"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

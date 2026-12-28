@@ -327,7 +327,7 @@
     if (c.mensual.total) hito(pesos(c.mensual.total) + ' al mes', 'Plan mensual' + (c.inicioPlan ? ', desde el ' + fecha(c.inicioPlan) : ''));
     $('r-contrato').textContent = c.mensual.total && d.meses ? 'Valor total del contrato con ' + plural(d.meses, 'mes', 'meses') + ' de plan: ' + pesos(c.contrato) + '.' : '';
     pintarMargen(c);
-    $('btn-guardar').disabled = $('btn-presentar').disabled = $('btn-cotizar').disabled = !d.servicios.length;
+    $('btn-guardar').disabled = $('btn-presentar').disabled = $('btn-cotizar').disabled = $('btn-contrato').disabled = !d.servicios.length;
     $('btn-guardar').textContent = p.id ? 'Guardar cambios' : 'Guardar propuesta';
   }
 
@@ -480,10 +480,11 @@
     if (p.datos.maqueta_url && !/^https:\/\/\S+$/.test(p.datos.maqueta_url)) { mensaje('El enlace de la maqueta debe comenzar con https://', 'error'); return; }
     salirA(function () { return '/panel/presentacion.html?propuesta=' + p.id; });
   }
-  function cotizar() {
-    if (!p.lead_id) { mensaje('Elige el cliente al comienzo de la página para preparar su cotización.', 'error'); return; }
-    if (!cuentas().inicial.total) { mensaje('La cotización necesita un pago inicial.', 'error'); return; }
-    salirA(function () { return '/panel/documentos.html?plantilla=cotizacion&lead=' + p.lead_id + '&propuesta=' + p.id; });
+  // plantilla: 'cotizacion' o 'contrato'. Los dos se revisan y envían desde Plantillas.
+  function documento(plantilla) {
+    if (!p.lead_id) { mensaje('Elige el cliente al comienzo de la página para preparar el documento.', 'error'); return; }
+    if (!cuentas().inicial.total) { mensaje('La propuesta necesita un pago inicial.', 'error'); return; }
+    salirA(function () { return '/panel/documentos.html?plantilla=' + plantilla + '&lead=' + p.lead_id + '&propuesta=' + p.id; });
   }
   function puedeDejar() { return !hayCambios() || window.confirm('Hay cambios sin guardar en esta propuesta. ¿Quieres dejarlos?'); }
 
@@ -561,7 +562,8 @@
   $('btn-aprobar').addEventListener('click', aprobarTodo);
   $('btn-abrir').addEventListener('click', listado);
   $('btn-presentar').addEventListener('click', presentar);
-  $('btn-cotizar').addEventListener('click', cotizar);
+  $('btn-cotizar').addEventListener('click', function () { documento('cotizacion'); });
+  $('btn-contrato').addEventListener('click', function () { documento('contrato'); });
   $('btn-nueva').addEventListener('click', function () {
     if (!puedeDejar()) return;
     nueva();

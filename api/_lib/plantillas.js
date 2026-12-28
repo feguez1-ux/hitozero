@@ -6,6 +6,7 @@
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const LOGO_B64 = require('./logo');
 const { contenidoPropuesta } = require('./propuesta');
+const { armarContrato, ordinal } = require('./contrato');
 
 const TZ = 'America/Santiago';
 const NAVY = rgb(6 / 255, 20 / 255, 67 / 255);
@@ -390,6 +391,68 @@ const PLANTILLAS = {
     },
   },
 
+  // Se arma siempre desde una propuesta del cotizador (ver contrato.js). Va sin firmar: es un borrador.
+  contrato: {
+    nombre: 'Contrato de servicios',
+    descripcion: 'Correo con el contrato en PDF, armado desde una propuesta del cotizador.',
+    async armar(lead, extra, nombres = [lead.nombre]) {
+      const t = (uno, varios) => (nombres.length > 1 ? varios : uno); // trato de tú o de ustedes
+      const k = armarContrato(extra.propuesta, lead, new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date()));
+      const d = k.datos, blanco = (v, largo) => v || '_'.repeat(largo);
+      const pdf = await pdfMarca(async ({ parrafo, titulo, seccion, tabla, espacio }) => {
+        titulo('Contrato de servicios');
+        parrafo([{ t: 'Hito Zero', b: true }, { t: ' y ' }, { t: d.razon_social || 'La Empresa', b: true }], { centrado: true, despues: 14 });
+        seccion('Comparecencia');
+        parrafo('En Osorno, a ' + k.fecha + ', comparecen:');
+        parrafo([{ t: 'Por una parte', b: true }, { t: ', don ' + FIRMA.nombre + ', cédula nacional de identidad N° ' + FIRMA.rut + ', con domicilio en ' + FIRMA.domicilio + ', correo electrónico ' + FIRMA.correo + ', quien actúa bajo el nombre de fantasía ' }, { t: 'Hito Zero', b: true }, { t: ' (en adelante, “Hito Zero”).' }]);
+        parrafo([{ t: 'Y por otra parte', b: true }, { t: ', ' + blanco(d.razon_social, 30) + ', rol único tributario N° ' + blanco(d.rut, 14) + ', representada por ' + blanco(d.representante, 30) + ', cédula nacional de identidad N° ' + blanco(d.ci, 14) + ', con domicilio en ' + blanco(d.domicilio, 30) + ', comuna de ' + blanco(d.comuna, 14) + ', correo electrónico ' + blanco(k.correo, 24) + ' (en adelante, “la Empresa”).' }]);
+        parrafo('Hito Zero y la Empresa se denominarán conjuntamente “las Partes”, y acuerdan lo siguiente.');
+        seccion('Condiciones comerciales');
+        tabla([['Condición', 'Detalle'], ...k.condiciones], { col1: 200 });
+        espacio(130); // el título no queda solo al final de la página
+        seccion('Servicios contratados');
+        k.servicios.forEach((x) => {
+          espacio(50);
+          parrafo([{ t: x.nombre + '. ', b: true }, { t: x.incluye.length ? 'Incluye: ' + x.incluye.join('; ') + '.' : x.resumen }], { despues: x.aparte ? 1 : 6 });
+          if (x.aparte) parrafo('Aparte: ' + x.aparte, { size: 9.5, color: GRIS, despues: 6 });
+        });
+        if (k.plan && k.plan.incluye.length) parrafo([{ t: k.plan.nombre + ', cada mes. ', b: true }, { t: 'Incluye: ' + k.plan.incluye.join('; ') + '.' }]);
+        seccion('Cláusulas');
+        k.clausulas.forEach((c, i) => {
+          const partes = c.texto.split('\n');
+          espacio(50);
+          parrafo([{ t: ordinal(i) + '. ' + (c.titulo ? c.titulo + '. ' : ''), b: true }, { t: partes[0] }], partes.length > 1 ? { despues: 3 } : {});
+          partes.slice(1).forEach((p, j) => parrafo(p, j === partes.length - 2 ? {} : { despues: 3 }));
+        });
+        espacio(210);
+        seccion('Firmas');
+        parrafo('En señal de aceptación, las Partes firman este contrato.', { despues: 34 });
+        tabla([
+          ['Hito Zero', 'La Empresa'],
+          ['Firma: ' + '_'.repeat(28), 'Firma: ' + '_'.repeat(28)],
+          [FIRMA.nombre, blanco(d.representante, 30)],
+          ['C.I. N° ' + FIRMA.rut, 'C.I. N° ' + blanco(d.ci, 20)],
+          ['Fecha: ____/____/________', 'Fecha: ____/____/________'],
+        ]);
+      });
+      const correo = correoMarca({
+        titulo: 'Contrato de servicios',
+        saludo: saludar(nombres),
+        parrafos: [
+          t('Te', 'Les') + ' adjunto el contrato de servicios' + (lead.empresa ? ' para ' + lead.empresa : '') + ', con lo que conversamos: los servicios, los valores, los plazos y las condiciones.',
+          'Para avanzar:',
+          { lista: t(['Revisa que los datos de la empresa y del representante estén correctos.', 'Si algo no calza con lo conversado, responde este correo y lo ajustamos.', 'Si está todo bien, fírmalo y envíamelo de vuelta por este medio. Te responderé con la copia firmada por ambas partes.'],
+            ['Revisen que los datos de la empresa y del representante estén correctos.', 'Si algo no calza con lo conversado, respondan este correo y lo ajustamos.', 'Si está todo bien, fírmenlo y envíenmelo de vuelta por este medio. Les responderé con la copia firmada por ambas partes.']) },
+        ],
+      });
+      return {
+        asunto: 'Contrato de servicios · Hito Zero', ...correo, adjuntos: [{ nombre: 'Contrato-de-servicios-Hito-Zero.pdf', contenido: pdf }],
+        monto: k.monto, pendientes: k.pendientes,
+        contrato: { datos: k.datos, clausulas: k.clausulas, base: k.base, editado: k.editado, faltan: ['razon_social', 'rut', 'representante', 'ci', 'domicilio', 'comuna'].filter((x) => !d[x]) },
+      };
+    },
+  },
+
   nda: {
     nombre: 'Acuerdo de confidencialidad',
     descripcion: 'Correo con el acuerdo de confidencialidad recíproco en PDF, firmado por Hito Zero.',
@@ -457,7 +520,7 @@ const CLAUSULAS_NDA = [
 ];
 
 function catalogo() {
-  return Object.keys(PLANTILLAS).map((id) => ({ id, nombre: PLANTILLAS[id].nombre, descripcion: PLANTILLAS[id].descripcion, adjunto: id === 'cotizacion' || id === 'nda' }));
+  return Object.keys(PLANTILLAS).map((id) => ({ id, nombre: PLANTILLAS[id].nombre, descripcion: PLANTILLAS[id].descripcion, adjunto: ['cotizacion', 'nda', 'contrato'].includes(id) }));
 }
 
 module.exports = { PLANTILLAS, catalogo, escapar, armarCorreo, leerEdicion, aplicarEdicion };

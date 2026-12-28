@@ -29,3 +29,13 @@
 .vista .card-head .btn-link{padding:0}
 .vista-editar{display:flex;flex-direction:column;gap:10px;margin-top:6px}
 .vista-editar p{margin:0}
+.adjuntos .aviso-contrato{font-size:13.5px;padding:10px 14px;border:1px dashed var(--ambar,#e0a030);border-radius:12px}
+.dialogo-contrato{width:min(820px,95vw);max-height:92vh;overflow:auto}
+.datos-contrato{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.clausulas{counter-reset:clausula;display:flex;flex-direction:column;gap:16px}
+.clausula{counter-increment:clausula;display:flex;flex-direction:column;gap:6px}
+.clausula-cab{display:flex;align-items:center;gap:10px}
+.clausula-cab .n::before{content:counter(clausula) "."}
+.clausula-cab input{flex:1;min-width:0;font-weight:600}
+.clausula textarea{width:100%;resize:vertical;line-height:1.5}
+.pie-contrato{position:sticky;bottom:-24px;padding:14px 0;margin-bottom:-24px;background:var(--solido,#fff);z-index:1}

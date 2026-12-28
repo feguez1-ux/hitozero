@@ -57,4 +57,4 @@ function contenidoPropuesta(propuesta, { fecha, vence }) {
   };
 }
 
-module.exports = { contenidoPropuesta };
+module.exports = { contenidoPropuesta, texto, pesos };
