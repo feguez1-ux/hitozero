@@ -6,7 +6,7 @@
 
   var TZ = 'America/Santiago';
   var fmtDia = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-  var fmtCorto = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+  var fmtSemana = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
   var fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   var fmtNum = new Intl.NumberFormat('es-CL');
 
@@ -82,7 +82,7 @@
 
   function cifra(valor, texto, clase) { return el('div', { class: 'pr-cifra' + (clase ? ' ' + clase : '') }, [el('strong', { text: valor }), el('span', { text: texto })]); }
 
-  // Tablero de seguidores. opciones: { motivo, leyendo, detalle }.
+  // Tablero de seguidores de la pestaña Plan. opciones: { motivo, leyendo }.
   function pintar(cont, datos, plan, opciones) {
     var o = opciones || {}, hoy = ymd(), r = calcular(datos.lecturas, datos.config, metasDe(datos, plan), hoy);
     cont.textContent = '';
@@ -109,35 +109,119 @@
       : r.ultima ? 'Último dato de Instagram: ' + dia(r.ultima.fecha) + '.'
       : r.partida != null ? 'El ' + r.partida + ' es el número que informaste el ' + dia(r.inicio) + '. Aún no hay una lectura de Instagram.' : 'Aún no hay lecturas de Instagram.';
     cont.appendChild(el('p', { class: 'pr-nota' + (o.motivo ? ' falla' : ''), text: (o.motivo && !o.leyendo ? o.motivo + ' ' : '') + estado }));
-
-    if (!o.detalle) return;
-    cont.appendChild(el('h3', { text: 'Resultados desde el ' + dia(datos.config.plan_inicio) }));
-    cont.appendChild(el('dl', { class: 'pr-embudo' }, [
-      ['Personas que invitaste', datos.invitados], ['Seguidores nuevos', r.total == null ? null : r.total],
-      ['Visitas a tu web desde Instagram', datos.visitas], ['Conversaciones de WhatsApp desde Instagram', datos.conversaciones]
-    ].map(function (x) { return el('div', null, [el('dt', { text: x[0] }), el('dd', { text: x[1] == null ? 'Sin dato' : fmtNum.format(x[1]) })]); })));
-    if (datos.lecturas.length > 1) cont.appendChild(grafico(datos.lecturas, hoy));
-    else cont.appendChild(el('p', { class: 'pr-nota', text: 'Desde mañana verás aquí el avance día a día.' }));
-    cont.appendChild(el('p', { class: 'pr-nota', text: 'El alcance (cuántas personas ven tus publicaciones) todavía no aparece: falta un permiso de Instagram.' }));
   }
 
-  // Una columna por día, desde cero. Los días sin lectura quedan vacíos.
-  function grafico(lecturas, hoy) {
-    var porDia = {}, dias = Math.min(30, entre(lecturas[0].fecha, hoy) + 1), serie = [];
-    lecturas.forEach(function (l) { porDia[l.fecha] = l.seguidores; });
+  // ---------- Tarjeta compacta del Resumen ----------
+  var DIAS_GRAFICO = 14;
+  function cerca(n) { return n < 1 ? 'menos de 1' : String(Math.round(n)); }
+
+  // Seguidores nuevos por día en la última semana con lecturas. Null si aún no hay dos días.
+  function ritmo(lecturas) {
+    var ultima = lecturas[lecturas.length - 1];
+    var previa = ultima && lecturas.filter(function (l) { return l.fecha < ultima.fecha && entre(l.fecha, ultima.fecha) <= 7; })[0];
+    return previa ? (ultima.seguidores - previa.seguidores) / entre(previa.fecha, ultima.fecha) : null;
+  }
+
+  // Una frase simple: cómo va frente a la meta. Devuelve [título, explicación].
+  function comoVa(r, porDia, hoy) {
+    if (r.cumplidas) return ['¡Meta cumplida!', 'Ya pasaste todas tus metas. Es momento de poner una nueva.'];
+    if (!r.meta) return ['', ''];
+    if (r.meta.porDia == null) return ['La fecha de la meta ya pasó.', 'Conviene poner una nueva.'];
+    if (porDia == null) return ['Estamos partiendo.', 'Desde mañana verás aquí a qué ritmo creces.'];
+    if (porDia <= 0) return ['Esta semana no has crecido.', 'Para llegar necesitas cerca de ' + Math.ceil(r.meta.porDia) + ' por día.'];
+    if (porDia < r.meta.porDia) return ['Vas más lento que la meta.', 'Creces ' + cerca(porDia) + ' por día y necesitas ' + Math.ceil(r.meta.porDia) + '.'];
+    return ['Vas muy bien.', 'Creces unos ' + cerca(porDia) + ' por día. Si sigues así, llegas a ' + r.meta.meta + ' cerca del ' + dia(sumar(hoy, Math.ceil(r.meta.falta / porDia))) + '.'];
+  }
+
+  // Lo principal a la vista y lo secundario plegado. opciones: { motivo, leyendo }.
+  function pintarCompacto(cont, datos, plan, opciones) {
+    var o = opciones || {}, hoy = ymd(), r = calcular(datos.lecturas, datos.config, metasDe(datos, plan), hoy);
+    var plegado = cont.querySelector('details'), abierto = !!(plegado && plegado.open);
+    var alDia = r.ultima && r.ultima.fecha === hoy, frase = comoVa(r, ritmo(datos.lecturas), hoy);
+    var desdeAyer = r.desde === sumar(hoy, -1) || r.desde === hoy;
+
+    var principal = el('div', { class: 'pc-principal' }, [
+      el('div', { class: 'pc-cifra' }, [
+        el('strong', { text: r.actual == null ? 'Sin dato' : fmtNum.format(r.actual) }),
+        el('span', null, [r.hoy == null ? null : el('b', { class: r.hoy > 0 ? 'sube' : '', text: (r.hoy === 0 ? 'Sin cambios' : signo(r.hoy)) + (desdeAyer ? ' hoy' : ' desde el ' + dia(r.desde)) }), 'seguidores en Instagram'])
+      ]),
+      frase[0] ? el('p', { class: 'pc-frase' }, [el('strong', { text: frase[0] }), ' ' + frase[1]]) : null,
+      r.meta ? el('div', { class: 'pc-meta' }, [
+        el('div', { class: 'pr-barra', role: 'progressbar', 'aria-label': 'Avance hacia la meta', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(r.meta.avance) }, [el('span', { style: 'width:' + r.meta.avance + '%' })]),
+        el('p', { class: 'pc-pie' }, [el('span', { text: 'Te faltan ' + fmtNum.format(r.meta.falta) }), el('span', { text: (datos.config.metas_seguidores ? 'Meta: ' : 'Meta propuesta: ') + fmtNum.format(r.meta.meta) + ' al ' + dia(r.meta.fecha) })])
+      ]) : null
+    ]);
+
+    var estado = alDia ? 'Último dato: hoy a las ' + fmtHora.format(new Date(r.ultima.leido_at)) + '.'
+      : r.ultima ? 'Último dato de Instagram: ' + dia(r.ultima.fecha) + '.' : 'Aún no hay lecturas de Instagram.';
+    var detalle = el('details', { class: 'pc-mas' }, [
+      el('summary', { text: 'Ver invitaciones, visitas, WhatsApp y alcance' }),
+      el('dl', null, [
+        ['Personas que invitaste', datos.invitados], ['Visitas a tu web desde Instagram', datos.visitas],
+        ['Conversaciones de WhatsApp desde Instagram', datos.conversaciones], ['Alcance: cuántas personas ven tus publicaciones', null, 'Falta un permiso de Instagram']
+      ].map(function (x) { return el('div', null, [el('dt', { text: x[0] }), el('dd', { class: x[1] == null ? 'pc-falta' : '', text: x[1] == null ? x[2] || 'Sin dato' : fmtNum.format(x[1]) })]); })),
+      el('p', { class: 'pr-nota', text: 'Cuenta desde el ' + dia(datos.config.plan_inicio) + '. ' + estado })
+    ]);
+    detalle.open = abierto;
+
+    cont.textContent = '';
+    cont.appendChild(el('div', { class: 'pc-cuerpo' }, [principal, grafico(datos.lecturas, r, hoy)]));
+    // Si el dato no es de hoy, se avisa a la vista y no dentro del detalle.
+    if (o.leyendo) cont.appendChild(el('p', { class: 'pr-nota', text: 'Consultando Instagram…' }));
+    else if (o.motivo || !alDia) cont.appendChild(el('p', { class: 'pr-nota falla', text: [o.motivo, estado].filter(Boolean).join(' ') }));
+    cont.appendChild(detalle);
+  }
+
+  // Una columna por día, desde cero. Al pasar por un día, tocarlo o usar las flechas, se lee su detalle arriba.
+  // Los días sin lectura quedan vacíos.
+  function grafico(lecturas, r, hoy) {
+    if (lecturas.length < 2) return el('p', { class: 'pc-grafico pr-nota', text: 'Desde mañana verás aquí el avance día a día.' });
+    var porDia = {}, serie = [], dias = Math.min(DIAS_GRAFICO, entre(lecturas[0].fecha, hoy) + 1), elegido;
+    lecturas.forEach(function (l, i) {
+      var previa = lecturas[i - 1] || (r.partida != null ? { seguidores: r.partida } : null);
+      porDia[l.fecha] = { n: l.seguidores, cambio: previa ? l.seguidores - previa.seguidores : null, desde: previa && previa.fecha && previa.fecha !== sumar(l.fecha, -1) ? previa.fecha : '' };
+    });
     for (var i = dias - 1; i >= 0; i--) serie.push(sumar(hoy, -i));
-    var max = Math.max.apply(null, serie.map(function (f) { return porDia[f] || 0; })) || 1;
-    return el('figure', { class: 'pr-grafico', style: 'max-width:' + Math.max(260, dias * 38) + 'px' }, [
-      el('figcaption', { text: 'Seguidores por día' }),
-      el('div', { class: 'pr-columnas', role: 'list' }, serie.map(function (f) {
-        var n = porDia[f], t = fmtCorto.format(utc(f)) + ': ' + (n == null ? 'sin lectura' : n + ' seguidores');
-        return el('div', { role: 'listitem', title: t, 'aria-label': t }, [el('span', { style: 'height:' + (n ? Math.max(4, n / max * 100) : 0) + '%' })]);
-      })),
-      el('p', { class: 'pr-nota pr-ejes' }, [el('span', { text: fmtCorto.format(utc(serie[0])) }), el('span', { text: 'Máximo: ' + max }), el('span', { text: 'Hoy' })])
+    var max = Math.max.apply(null, serie.map(function (f) { return porDia[f] ? porDia[f].n : 0; })) || 1;
+
+    function partes(f) {
+      var d = porDia[f], nombre = f === hoy ? 'Hoy' : fmtSemana.format(utc(f)).replace(/^./, function (c) { return c.toUpperCase(); });
+      if (!d) return [nombre, 'sin lectura', ''];
+      return [nombre, fmtNum.format(d.n) + ' seguidores', d.cambio == null ? '' : (d.cambio === 0 ? 'sin cambios' : signo(d.cambio) + (Math.abs(d.cambio) === 1 ? ' nuevo' : ' nuevos')) + (d.desde ? ' desde el ' + dia(d.desde) : '')];
+    }
+    var lectura = el('p', { class: 'pc-lectura' });
+    function elegir(b) {
+      if (elegido) { elegido.setAttribute('aria-pressed', 'false'); elegido.tabIndex = -1; }
+      elegido = b;
+      b.setAttribute('aria-pressed', 'true');
+      b.tabIndex = 0;
+      var t = partes(b.dataset.dia);
+      lectura.textContent = '';
+      lectura.append(el('strong', { text: t[0] + ': ' + t[1] }), t[2] ? ', ' + t[2] : '');
+    }
+    var botones = serie.map(function (f) {
+      var d = porDia[f];
+      var b = el('button', { type: 'button', 'data-dia': f, 'aria-pressed': 'false', tabindex: '-1', 'aria-label': partes(f).filter(Boolean).join(', ') }, [
+        el('span', { class: 'pc-pista' }, [el('i', { style: 'height:' + (d ? Math.max(4, d.n / max * 100) : 0) + '%' })]),
+        el('small', { text: f === hoy ? 'Hoy' : String(utc(f).getUTCDate()) })
+      ]);
+      ['click', 'focus', 'pointerenter'].forEach(function (e) { b.addEventListener(e, function () { elegir(b); }); });
+      return b;
+    });
+    var barras = el('div', { class: 'pc-barras', role: 'group', 'aria-label': 'Seguidores por día' }, botones);
+    barras.addEventListener('keydown', function (e) {
+      var paso = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, otro = paso && botones[botones.indexOf(elegido) + paso];
+      if (otro) { e.preventDefault(); otro.focus(); }
+    });
+    barras.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') elegir(botones[botones.length - 1]); });
+    elegir(botones[botones.length - 1]);
+    return el('div', { class: 'pc-grafico' }, [
+      lectura, barras,
+      el('p', { class: 'pc-pie' }, [el('span', { text: 'Toca un día para ver su detalle' }), r.total == null ? null : el('span', { text: signo(r.total) + ' desde el ' + dia(r.inicio) })])
     ]);
   }
 
-  var api = { el: el, ymd: ymd, sumar: sumar, entre: entre, dia: dia, signo: signo, utc: utc, calcular: calcular, cargar: cargar, leerAhora: leerAhora, metasDe: metasDe, pintar: pintar };
+  var api = { el: el, ymd: ymd, sumar: sumar, entre: entre, dia: dia, signo: signo, utc: utc, calcular: calcular, cargar: cargar, leerAhora: leerAhora, metasDe: metasDe, pintar: pintar, pintarCompacto: pintarCompacto };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.ResultadosMarketing = api;
 })(this);
