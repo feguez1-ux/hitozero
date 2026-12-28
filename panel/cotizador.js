@@ -286,6 +286,8 @@
     function poner(id, v) { if (document.activeElement !== $(id)) $(id).value = v; }
     poner('lead', p.lead_id || '');
     poner('titulo', p.titulo);
+    poner('objetivo', d.objetivo || '');
+    poner('maqueta', d.maqueta_url || '');
     poner('desc-tipo', tipo);
     poner('desc-valor', d.descuento.valor || '');
     poner('desc-motivo', d.descuento.motivo);
@@ -325,7 +327,7 @@
     if (c.mensual.total) hito(pesos(c.mensual.total) + ' al mes', 'Plan mensual' + (c.inicioPlan ? ', desde el ' + fecha(c.inicioPlan) : ''));
     $('r-contrato').textContent = c.mensual.total && d.meses ? 'Valor total del contrato con ' + plural(d.meses, 'mes', 'meses') + ' de plan: ' + pesos(c.contrato) + '.' : '';
     pintarMargen(c);
-    $('btn-guardar').disabled = !d.servicios.length;
+    $('btn-guardar').disabled = $('btn-presentar').disabled = $('btn-cotizar').disabled = !d.servicios.length;
     $('btn-guardar').textContent = p.id ? 'Guardar cambios' : 'Guardar propuesta';
   }
 
@@ -449,6 +451,7 @@
   }
 
   // ---------- Guardar y abrir ----------
+  // Devuelve true si quedó guardada.
   async function guardar() {
     var b = $('btn-guardar'), c = cuentas(), lead = buscar(leads, p.lead_id);
     if (!p.titulo.trim()) p.titulo = 'Propuesta' + (lead ? ' para ' + (lead.empresa || lead.nombre) : '') + ' · ' + fecha(hoy());
@@ -458,14 +461,29 @@
     mensaje('Guardando…');
     var r = p.id ? await db.from('propuestas').update(fila).eq('id', p.id).select('id').single() : await db.from('propuestas').insert(fila).select('id').single();
     b.disabled = false;
-    if (r.error) { mensaje('No se pudo guardar: ' + r.error.message, 'error'); return; }
+    if (r.error) { mensaje('No se pudo guardar: ' + r.error.message, 'error'); return false; }
     actual.id = r.data.id;
-    if (p !== actual) return;
+    if (p !== actual) return false;
     guardada = enviada;
     history.replaceState(null, '', '?propuesta=' + p.id);
     pintarCondiciones();
     pintarResumen();
     mensaje('Propuesta guardada.', 'ok');
+    return true;
+  }
+  // La presentación y la cotización leen la propuesta guardada: primero se guardan los cambios.
+  async function salirA(url) {
+    if ((!p.id || hayCambios()) && !await guardar()) return;
+    location.href = url();
+  }
+  function presentar() {
+    if (p.datos.maqueta_url && !/^https:\/\/\S+$/.test(p.datos.maqueta_url)) { mensaje('El enlace de la maqueta debe comenzar con https://', 'error'); return; }
+    salirA(function () { return '/panel/presentacion.html?propuesta=' + p.id; });
+  }
+  function cotizar() {
+    if (!p.lead_id) { mensaje('Elige el cliente al comienzo de la página para preparar su cotización.', 'error'); return; }
+    if (!cuentas().inicial.total) { mensaje('La cotización necesita un pago inicial.', 'error'); return; }
+    salirA(function () { return '/panel/documentos.html?plantilla=cotizacion&lead=' + p.lead_id + '&propuesta=' + p.id; });
   }
   function puedeDejar() { return !hayCambios() || window.confirm('Hay cambios sin guardar en esta propuesta. ¿Quieres dejarlos?'); }
 
@@ -519,6 +537,8 @@
   function alCambiar(id, hacer, evento) { $(id).addEventListener(evento || 'input', function () { hacer($(id).value); pintarPlanes(); pintarCondiciones(); pintarResumen(); }); }
   alCambiar('lead', function (v) { p.lead_id = v || null; }, 'change');
   alCambiar('titulo', function (v) { p.titulo = v; });
+  alCambiar('objetivo', function (v) { p.datos.objetivo = v.trim(); });
+  alCambiar('maqueta', function (v) { p.datos.maqueta_url = v.trim(); });
   alCambiar('desc-tipo', function (v) { p.datos.descuento.tipo = v; p.datos.descuento.valor = 0; $('desc-valor').value = ''; }, 'change');
   alCambiar('desc-valor', function () { var n = numero('desc-valor'); p.datos.descuento.valor = p.datos.descuento.tipo === 'porcentaje' ? Math.min(100, n) : n; });
   alCambiar('desc-motivo', function (v) { p.datos.descuento.motivo = v; });
@@ -540,6 +560,8 @@
   $('btn-guardar').addEventListener('click', guardar);
   $('btn-aprobar').addEventListener('click', aprobarTodo);
   $('btn-abrir').addEventListener('click', listado);
+  $('btn-presentar').addEventListener('click', presentar);
+  $('btn-cotizar').addEventListener('click', cotizar);
   $('btn-nueva').addEventListener('click', function () {
     if (!puedeDejar()) return;
     nueva();

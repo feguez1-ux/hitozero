@@ -153,3 +153,6 @@
   .cz-partida strong{font-size:14px}
 }
 @media (prefers-reduced-motion:reduce){.cz-servicio,.cz-llave::before,.cz-llave::after{transition:none}}
+
+.cz-salidas{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:center;margin-top:8px}
+.cz-datos .cz-ancho{grid-column:1/-1}

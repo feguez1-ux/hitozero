@@ -16,6 +16,14 @@ h3{font-size:15px;margin:16px 0 4px}
 .suave{color:var(--muted);font-size:14px;margin:0}
 .total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:20px 0 0;padding:14px 18px;background:#eef4ff;border-radius:12px}
 .total strong{font:700 26px "Montserrat",sans-serif;color:var(--navy)}
+.total.mensual{margin-top:8px}
+.total.mensual strong{font-size:20px}
+#servicios{margin-top:12px}
+#servicios details{border-bottom:1px solid var(--line);padding:4px 0}
+#servicios summary,#planes summary{cursor:pointer;font-weight:600;color:var(--navy);padding:8px 0}
+#servicios p{margin:0 0 6px}
+#servicios ul{margin-bottom:8px}
+#plan-incluye{margin-top:12px}
 ol,ul{margin:0;padding-left:22px}
 li{margin:4px 0}
 table{width:100%;border-collapse:collapse}

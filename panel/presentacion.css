@@ -1,0 +1,115 @@
+/* Presentación para el cliente. Hoja propia: no usa el tema del panel. */
+:root{--fondo:#050d2e;--tinta:#eef3ff;--suave:#b3c0e4;--linea:rgba(160,185,255,.24);--vidrio:rgba(120,155,255,.11);--ambar:#ffb52e;--azul:#4d8bff}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;font:17px/1.55 "Inter",system-ui,sans-serif;color:var(--tinta);background:radial-gradient(900px 620px at 88% -8%,rgba(0,85,255,.55),transparent 70%),radial-gradient(760px 560px at -6% 108%,rgba(255,150,40,.22),transparent 70%),var(--fondo);background-attachment:fixed}
+#carga{padding:40px;text-align:center}
+#vista{height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px clamp(18px,4vw,56px) 6px}
+header img{height:30px;width:auto}
+.controles{display:flex;gap:8px}
+button,a{font:inherit;color:inherit}
+.controles button,.controles a{font-size:13px;color:var(--suave);background:none;border:0;padding:10px;cursor:pointer;text-decoration:none;border-radius:10px}
+.controles button:hover,.controles a:hover{color:var(--tinta)}
+:focus-visible{outline:3px solid var(--ambar);outline-offset:2px}
+main{flex:1;min-height:0}
+.lamina{height:100%;overflow:auto;padding:clamp(16px,3vh,36px) clamp(18px,6vw,96px);animation:entra .45s ease both}
+.lamina:focus{outline:0}
+@keyframes entra{from{opacity:0;transform:translateY(14px)}}
+h1,h2,h3,h4{font-family:"Montserrat",sans-serif;line-height:1.15;margin:0;text-wrap:balance}
+h1{font-weight:300;font-size:clamp(38px,6.6vw,92px);letter-spacing:-.02em}
+h2{font-weight:300;font-size:clamp(28px,3.6vw,48px);letter-spacing:-.01em}
+h3{font-weight:600;font-size:19px}
+em{font-family:"Instrument Serif",serif;font-style:italic;color:var(--ambar)}
+.bajada{font-size:clamp(17px,1.6vw,22px);color:var(--suave);max-width:60ch;margin:12px 0 24px}
+.aparte{font-size:14px;color:var(--suave)}
+ul{padding-left:20px;margin:8px 0}
+
+.portada:not([hidden]){display:flex;flex-direction:column;justify-content:center}
+.portada .marca{font-weight:600;color:var(--ambar);margin:0 0 14px}
+.portada .bajada{margin-top:24px}
+.fichas{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px}
+.fichas li{padding:9px 18px;border:1px solid var(--linea);border-radius:999px;background:var(--vidrio);font-size:15px}
+
+.demo:not([hidden]){display:flex;flex-direction:column}
+.demo-cab{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.demo-cab a{font-size:14px;color:var(--suave)}
+iframe{flex:1;min-height:420px;width:100%;border:1px solid var(--linea);border-radius:18px;background:#fff}
+.ejemplo{flex:1;display:flex;flex-direction:column;margin-top:18px}
+.pestanas{display:flex;gap:8px;flex-wrap:wrap}
+.pestanas button{padding:10px 20px;border-radius:999px;border:1px solid var(--linea);background:var(--vidrio);cursor:pointer;font-weight:600;font-size:15px}
+.pestanas button[aria-pressed=true]{background:var(--ambar);border-color:var(--ambar);color:#241500}
+.pestanas .novedad{border-color:var(--ambar);color:var(--ambar)}
+.ayuda{color:var(--suave);margin:12px 0}
+.telefono{width:min(420px,100%);height:min(500px,58vh);min-height:380px;margin:0 auto;display:flex;flex-direction:column;border-radius:26px;overflow:hidden;border:1px solid var(--linea);background:#0b1a4a;box-shadow:0 30px 70px rgba(0,0,0,.4)}
+.telefono-cab{display:flex;flex-direction:column;padding:14px 18px;background:rgba(120,155,255,.18)}
+.telefono-cab small{color:var(--suave)}
+.mensajes{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
+.mensajes p{margin:0;padding:9px 14px;border-radius:16px;max-width:84%;font-size:15px;animation:entra .3s ease both}
+.mensajes .cliente{align-self:flex-end;background:#0a5cff;border-bottom-right-radius:4px}
+.mensajes .empresa{align-self:flex-start;background:rgba(150,180,255,.2);border-bottom-left-radius:4px}
+.opciones{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;min-height:66px}
+.opciones button{padding:10px 16px;border-radius:999px;border:1px solid var(--ambar);background:none;color:var(--ambar);font-weight:600;font-size:14px;cursor:pointer}
+.opciones button:hover{background:rgba(255,181,46,.15)}
+.tablero{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.columna{background:var(--vidrio);border:1px solid var(--linea);border-radius:18px;padding:14px;min-height:260px}
+.columna h4{font-size:14px;font-weight:600;color:var(--suave);margin-bottom:12px}
+.ficha{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:12px 14px;margin-bottom:10px;border-radius:14px;border:1px solid var(--linea);background:rgba(10,30,90,.75);cursor:pointer}
+.ficha small{color:var(--suave)}
+.ficha span{font-size:12.5px;color:var(--ambar);margin-top:6px}
+.ficha.nueva{border-color:var(--ambar);background:rgba(255,181,46,.16)}
+.publicaciones{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:760px}
+.pieza{aspect-ratio:4/5;max-height:250px;width:100%;display:flex;flex-direction:column;justify-content:space-between;text-align:left;padding:18px;border-radius:18px;border:2px solid transparent;cursor:pointer;color:#fff;background:linear-gradient(150deg,#0a4fe0,#071a5c)}
+.pieza strong{font:600 clamp(15px,1.6vw,21px)/1.2 "Montserrat",sans-serif}
+.pieza.p1,.pieza.p5{background:linear-gradient(150deg,#b35400,#5a1d2e)}
+.pieza.p2,.pieza.p4{background:linear-gradient(150deg,#6a35c9,#241056)}
+.pieza[aria-pressed=true]{border-color:var(--ambar)}
+
+.grupos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:18px;align-items:start}
+.grupo,.cifra,.plan{background:var(--vidrio);border:1px solid var(--linea);border-radius:22px;padding:22px}
+.grupo>p{font-size:14.5px;color:var(--suave);margin:6px 0 10px}
+details{border-top:1px solid var(--linea)}
+summary{cursor:pointer;padding:12px 0;font-weight:600;font-size:16px}
+details p,details ul{font-size:15px;margin:0 0 10px}
+
+.cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:18px;margin:22px 0 30px}
+.cifra strong{display:block;font:300 clamp(38px,5vw,66px)/1.1 "Montserrat",sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:6px 0 10px}
+.cifra p{margin:4px 0;color:var(--suave)}
+.principal{border-color:var(--ambar);background:linear-gradient(150deg,rgba(255,181,46,.2),rgba(255,181,46,.04) 65%)}
+.principal strong{color:var(--ambar)}
+.planes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px;margin-top:14px}
+.plan>strong{font:600 28px "Montserrat",sans-serif;font-variant-numeric:tabular-nums}
+.plan h4{font-size:18px;margin-bottom:6px}
+.plan p,.plan ul{font-size:15px;color:var(--suave)}
+.plan.elegido{border-color:var(--ambar)}
+.sello{display:inline-block;font-size:12.5px;font-weight:600;color:#241500;background:var(--ambar);padding:3px 12px;border-radius:999px;margin-bottom:10px}
+
+.linea{list-style:none;padding:0;margin:clamp(24px,7vh,72px) 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}
+.linea li{border-top:2px solid var(--azul);padding-top:18px;position:relative}
+.linea li::before{content:"";position:absolute;top:-8px;left:0;width:14px;height:14px;border-radius:50%;background:var(--ambar)}
+.linea span{font-size:14.5px;color:var(--ambar);font-weight:600}
+.linea h3{font-size:24px;margin:4px 0 6px}
+.linea p{margin:0;color:var(--suave)}
+.cierre{font-size:clamp(20px,2.4vw,30px);margin:0 0 12px}
+.cierre em{font-size:1.15em}
+
+nav{display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 16px 16px}
+nav ol{list-style:none;display:flex;gap:4px;margin:0;padding:0}
+nav button{border:0;background:none;cursor:pointer;color:var(--suave);font-size:14px;padding:10px 14px;border-radius:999px}
+nav button[aria-current]{color:var(--tinta);background:var(--vidrio)}
+#antes,#despues{border:1px solid var(--linea);font-size:18px;width:46px;height:46px;padding:0;color:var(--tinta)}
+nav button:disabled{opacity:.35;cursor:default}
+
+@media (max-width:760px){
+  body{font-size:16px}
+  .tablero{grid-template-columns:1fr 1fr}
+  .columna{min-height:150px;padding:10px}
+  .publicaciones{grid-template-columns:1fr 1fr}
+  nav{justify-content:space-between}
+  nav li:not(:has([aria-current])){display:none}
+  .linea{grid-template-columns:1fr}
+  header img{height:24px}
+  .controles button{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}

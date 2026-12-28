@@ -9,7 +9,7 @@
   <title>Cotización · Hito Zero</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/cotizacion/cotizacion.css?v=1">
+  <link rel="stylesheet" href="/cotizacion/cotizacion.css?v=2">
 </head>
 <body>
   <header><a href="/"><img src="/assets/logo-hitozero.png" alt="Hito Zero" width="640" height="131"></a></header>
@@ -21,13 +21,24 @@
         <p class="numero" id="numero"></p>
         <h1 id="titulo"></h1>
         <p class="suave" id="fechas"></p>
-        <div class="total"><span>Total</span><strong id="total"></strong></div>
+        <div class="total"><span id="t-total">Total</span><strong id="total"></strong></div>
+        <div class="total mensual" id="fila-mensual" hidden><span>Cada mes</span><strong id="mensual"></strong></div>
         <h2>Servicio propuesto</h2>
         <p id="servicio"></p>
-        <h3>Etapas incluidas</h3>
+        <h3 id="t-etapas">Etapas incluidas</h3>
         <ol id="etapas"></ol>
-        <h2>Valor</h2>
+        <div id="servicios"></div>
+        <h2 id="t-valor">Valor</h2>
         <table><tbody id="detalle"></tbody></table>
+        <div id="caja-plan" hidden>
+          <h2>Pago mensual</h2>
+          <table><tbody id="plan-detalle"></tbody></table>
+          <ul id="plan-incluye"></ul>
+          <p id="plan-inicio"></p>
+          <details id="planes"><summary>Comparar con otros planes</summary><div id="planes-lista"></div>
+            <p class="suave">Cada valor ya suma los servicios mensuales que ese plan no cubre. Esta cotización considera el plan propuesto. Si prefieres otro, envíanos una consulta antes de aceptar.</p>
+          </details>
+        </div>
         <h2>Condiciones</h2>
         <ul id="condiciones"></ul>
         <a id="pdf" class="secundario" target="_blank" rel="noopener">Ver el PDF</a>
@@ -56,6 +67,6 @@
     </article>
   </main>
   <footer>Hito Zero · <a href="mailto:contacto@hitozero.cl">contacto@hitozero.cl</a> · <a href="/whatsapp">WhatsApp +56 9 2189 0707</a> · <a href="/privacidad.html">Privacidad</a></footer>
-  <script src="/cotizacion/cotizacion.js?v=1"></script>
+  <script src="/cotizacion/cotizacion.js?v=2"></script>
 </body>
 </html>
