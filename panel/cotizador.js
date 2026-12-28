@@ -154,7 +154,7 @@
   function cerrarNota() { clearTimeout(relojNota); $('nota').hidden = true; }
 
   // ---------- Pasos ----------
-  var PASOS = ['Cliente', 'Qué necesita', 'Acompañamiento', 'Pago y fechas', 'Presentar'];
+  var PASOS = ['Cliente', 'Qué incluye', 'Acompañamiento', 'Pago y fechas', 'Presentar'];
   function ir(n, sinFoco) {
     if (n === 'detalle' && paso !== 'detalle') antesDelDetalle = paso;
     paso = n;
@@ -187,7 +187,7 @@
     $('btn-siguiente').disabled = paso === 1 && vacia;
   }
 
-  // Lo que se activa por necesidad. La puesta en marcha entra y sale junto con lo que la requiere.
+  // Lo que se activa por tema. La puesta en marcha entra y sale junto con lo que la requiere.
   function cambiarServicios(lista, poner, foco) {
     var antes = clonar(p.datos), actuales = ids(), todos = visibles(), marcha = BASE.puestaEnMarcha, nuevos = actuales;
     lista.forEach(function (id) {
@@ -204,63 +204,143 @@
     if (mas.length) partes.push('También agregué ' + mas.join(', ') + ', porque lo necesita para funcionar.');
     if (menos.length) partes.push('También quité ' + menos.join(', ') + (poner ? ', porque se elige una sola alternativa.' : ', porque no funciona sin eso.'));
     if (partes.length) nota(partes.join(' '), antes); else cerrarNota();
-    var n = document.querySelector('[data-foco="' + foco + '"]');
+    var n = document.querySelector('[data-foco="' + foco + '"],[data-sub^="' + foco + '"]');
     if (n) n.focus({ preventScroll: true });
   }
   function valores(lista) {
     var i = lista.reduce(function (t, s) { return t + Calculo.valor(s); }, 0), m = lista.reduce(function (t, s) { return t + (s.mensual || 0); }, 0);
     return el('div', { class: 'cz-precio' }, [i || !m ? el('strong', { text: pesos(i) }) : null, m ? el('strong', { text: (i ? '+ ' : '') + pesos(m) }) : null, m ? 'al mes' : null]);
   }
-  var necesidadesAbiertas = {};
-  function pintarNecesidades() {
-    var cont = $('necesidades'), todos = visibles(), puestos = ids(), usados = BASE.puestaEnMarcha.slice();
-    cont.textContent = '';
-    function parte(s, id) {
-      var puesto = puestos.indexOf(s.id) >= 0, casilla = el('input', { type: 'checkbox', 'data-foco': id + '/' + s.id });
-      casilla.checked = puesto;
-      casilla.disabled = !!s.bloqueado && !puesto;
-      casilla.addEventListener('change', function () { cambiarServicios([s.id], casilla.checked, id + '/' + s.id); });
-      return el('li', null, [el('label', null, [casilla, el('span', null, [el('strong', { text: s.nombre }), el('small', { text: s.bloqueado && !puesto ? 'Todavía no lo ofrezcas: Hito Zero aún no lo tiene listo.' : s.resumen })])]), valores([s])]);
+  // Temas y subtemas. El monto del tema es la suma exacta de lo que se ve marcado dentro.
+  var temasAbiertos = {};
+  function lectura() { return p.datos.lectura || { visto: [], servicios: [], otras: [], preguntas: [] }; }
+  function alternarSubtema(s, t) {
+    if (t.fija) { // sin lo indispensable no funciona: sale el servicio completo
+      var antes = clonar(p.datos);
+      cambiarServicios([s.id], false, s.id);
+      nota('Quité “' + s.nombre + '” completo, porque “' + t.nombre + '” es indispensable para que funcione.', antes);
+      return;
     }
-    function tarjetaDe(n, lista, conLlave) {
-      if (!lista.length) return;
-      var elegidos = lista.filter(function (s) { return puestos.indexOf(s.id) >= 0; }), activa = elegidos.length > 0;
-      var alActivar = lista.filter(function (s) { return n.parte.indexOf(s.id) >= 0 && !s.bloqueado; });
-      var llave = conLlave ? boton('', 'cz-llave', function () {
-        cambiarServicios((activa ? elegidos : alActivar).map(function (s) { return s.id; }), !activa, n.id);
-      }, { role: 'switch', 'aria-checked': String(activa), 'aria-label': n.nombre, 'data-foco': n.id }) : null;
-      var ver = el('details', { class: 'cz-mas' }, [el('summary', { text: activa ? 'Trae ' + elegidos.length + ' de ' + lista.length + ' partes' : 'Ver qué trae' }), el('ul', { class: 'cz-adicionales' }, lista.map(function (s) { return parte(s, n.id); }))]);
-      ver.open = !!necesidadesAbiertas[n.id];
-      ver.addEventListener('toggle', function () { necesidadesAbiertas[n.id] = ver.open; });
-      cont.append(el('article', { class: 'cz-servicio' + (activa ? ' puesto' : ''), 'data-necesidad': n.id }, [el('div', { class: 'cz-fila' }, [el('div', null, [el('h3', { text: n.nombre }), el('p', { class: 'cz-res', text: n.texto })]), llave]),
-        activa || conLlave ? valores(activa ? elegidos : alActivar) : null, ver]));
-    }
-    BASE.necesidades.forEach(function (n) {
-      usados = usados.concat(n.servicios);
-      tarjetaDe(n, n.servicios.map(function (id) { return buscar(todos, id); }).filter(Boolean), true);
+    t.puesta = !Calculo.activa(t);
+    pintar();
+    var n = document.querySelector('[data-sub="' + s.id + '/' + t.id + '"]');
+    if (n) n.focus({ preventScroll: true });
+  }
+  function fila(casilla, nombre, detalle, sello, valor) {
+    var texto = el('span', null, [el('strong', { text: nombre }), sello ? el('span', { class: 'cz-visto', text: sello }) : null, detalle ? el('small', { text: detalle }) : null]);
+    return el('li', null, [casilla ? el('label', null, [casilla, texto]) : el('div', { class: 'cz-fija' }, [texto]), typeof valor === 'string' ? el('div', { class: 'cz-precio' }, [el('strong', { text: valor })]) : valor]);
+  }
+  function casillaDe(puesta, clave, hacer) {
+    var c = el('input', { type: 'checkbox', 'data-sub': clave });
+    c.checked = puesta;
+    c.addEventListener('change', hacer);
+    return c;
+  }
+  function pintarTemas() {
+    var cont = $('temas'), otros = $('temas-otros'), x = lectura(), leida = !!p.datos.lectura, abiertos = 0;
+    cont.textContent = otros.textContent = '';
+    BASE.porTema(visibles()).forEach(function (g) {
+      var n = g.tema, puestos = g.servicios.map(function (s) { return buscar(p.datos.servicios, s.id); }).filter(Boolean);
+      var enMaqueta = g.servicios.some(function (s) { return x.servicios.indexOf(s.id) >= 0; }), marcha = BASE.puestaEnMarcha;
+      var alActivar = g.servicios.filter(function (s) { return !s.bloqueado && (enMaqueta ? x.servicios.indexOf(s.id) >= 0 : n.parte.indexOf(s.id) >= 0); });
+      var dentro = el('ul', { class: 'cz-adicionales' }), sumar = el('ul', { class: 'cz-adicionales' }), nombres = [], mensuales = [], trabajo = 0, u;
+      puestos.forEach(function (s) {
+        u = s.unidad ? Math.max(1, s.cantidad || 1) : 1;
+        var esBase = marcha.indexOf(s.id) >= 0;
+        if (!(s.tareas || []).length) {
+          nombres.push(s.nombre);
+          dentro.append(fila(casillaDe(true, s.id, function () { cambiarServicios([s.id], false, s.id); }), s.nombre, s.resumen, '', valores([s])));
+          return;
+        }
+        s.tareas.forEach(function (t) {
+          var va = Calculo.activa(t), clave = s.id + '/' + t.id, visto = x.visto.indexOf(clave) >= 0;
+          if (!BASE.esSubtema(s, t)) { if (va) trabajo += t.valor * u; else sumar.append(fila(casillaDe(false, clave, function () { alternarSubtema(s, t); }), t.nombre, '', '', '+ ' + pesos(t.valor * u))); return; }
+          if (va) nombres.push(t.nombre);
+          var c = casillaDe(va, clave, function () { alternarSubtema(s, t); });
+          c.disabled = esBase && !!t.fija;
+          (va || !t.extra ? dentro : sumar).append(fila(c, t.nombre, '', visto ? 'en la maqueta' : '', (va ? '' : '+ ') + pesos(t.valor * u)));
+        });
+        if (s.mensual) mensuales.push(fila(null, 'Uso mensual: ' + s.nombre, p.datos.plan && (p.datos.plan.cubre || []).indexOf(s.id) >= 0 ? 'Ya viene en el plan ' + p.datos.plan.nombre + '.' : '', '', pesos(s.mensual) + ' al mes'));
+      });
+      if (trabajo) dentro.append(fila(null, 'Diseño, configuración y pruebas', 'Definir, diseñar y probar lo de este tema.', '', pesos(trabajo)));
+      mensuales.forEach(function (f) { dentro.append(f); });
+      g.servicios.forEach(function (s) {
+        if (puestos.some(function (y) { return y.id === s.id; })) return;
+        var c = casillaDe(false, s.id, function () { cambiarServicios([s.id], true, s.id); });
+        c.disabled = !!s.bloqueado;
+        sumar.append(fila(c, s.nombre, s.bloqueado ? 'Todavía no lo ofrezcas: Hito Zero aún no lo tiene listo.' : s.resumen, x.servicios.indexOf(s.id) >= 0 ? 'en la maqueta' : '', valores([s])));
+      });
+      var activo = puestos.length > 0, llave = n.id === 'base' || !(activo || alActivar.length) ? null : boton('', 'cz-llave', function () {
+        temasAbiertos[n.id] = !activo;
+        cambiarServicios((activo ? puestos : alActivar).map(function (s) { return s.id; }), !activo, n.id);
+      }, { role: 'switch', 'aria-checked': String(activo), 'aria-label': n.nombre, 'data-foco': n.id });
+      var i = puestos.reduce(function (t, s) { return t + Calculo.valor(s); }, 0);
+      var ver = el('details', { class: 'cz-mas' }, [el('summary', { text: activo ? plural(nombres.length, 'subtema', 'subtemas') : 'Ver qué trae' }), dentro.children.length ? dentro : null, sumar.children.length ? el('h4', { text: activo ? 'También puedes sumar' : 'Puedes elegir' }) : null, sumar.children.length ? sumar : null]);
+      ver.open = !!temasAbiertos[n.id];
+      if (ver.open) abiertos++;
+      ver.addEventListener('toggle', function () { temasAbiertos[n.id] = ver.open; caja.classList.toggle('abierto', ver.open); botonTemas(); });
+      var caja = el('article', { class: 'cz-servicio cz-tema' + (activo ? ' puesto' : '') + (ver.open ? ' abierto' : ''), 'data-tema': n.id }, [
+        el('div', { class: 'cz-fila' }, [el('h3', { text: n.nombre }), activo ? el('strong', { class: 'cz-monto', text: pesos(i) }) : null, llave || el('span', { class: 'cz-hueco' })]),
+        el('p', { class: 'cz-res', text: activo ? nombres.join(' · ') : n.texto }),
+        !activo && enMaqueta ? el('p', { class: 'cz-falta', text: 'Aparece en la maqueta y no está en este precio.' }) : null,
+        !activo && alActivar.length ? valores(alActivar) : null, ver]);
+      (activo || enMaqueta ? cont : otros).append(caja);
     });
-    tarjetaDe({ id: 'otros', nombre: 'Algo especial', texto: 'Conexiones con otros sistemas, funciones a pedido y lo que hayas creado.', parte: [] }, todos.filter(function (s) { return usados.indexOf(s.id) < 0; }), false);
-    var marcha = p.datos.servicios.filter(function (s) { return BASE.puestaEnMarcha.indexOf(s.id) >= 0; });
-    if (marcha.length) cont.append(el('p', { class: 'cz-marcha' }, ['Se suma sola la ', el('strong', { text: 'puesta en marcha' }), ' (' + pesos(marcha.reduce(function (t, s) { return t + Calculo.valor(s); }, 0)) + '): diseño de la solución, alojamiento seguro y capacitación.']));
+    $('temas-nota').hidden = !leida;
+    $('temas-vacio').hidden = cont.children.length > 0;
+    $('temas-mas').hidden = !otros.children.length;
+    if (!cont.children.length) $('temas-mas').open = true;
+    pintarLectura(x, leida);
+    botonTemas();
+  }
+  function botonTemas() {
+    var l = Array.from(document.querySelectorAll('#temas details')), b = $('btn-temas');
+    b.hidden = !l.length;
+    b.textContent = l.some(function (d) { return !d.open; }) ? 'Ver todos los subtemas' : 'Cerrar todos';
+  }
+  // Lo que se vio en la maqueta y no tiene precio, y lo que conviene preguntar. Es solo para Felipe.
+  function pintarLectura(x, leida) {
+    var cont = $('leido');
+    cont.textContent = '';
+    cont.hidden = !leida || !(x.otras.length || x.preguntas.length);
+    if (cont.hidden) return;
+    if (x.otras.length) cont.append(el('details', { class: 'card cz-avanzado', id: 'sin-precio' }, [
+      el('summary', null, [el('h3', { text: 'Sin precio: ' + plural(x.otras.length, 'texto de la maqueta', 'textos de la maqueta') }), el('span', { text: 'No supe a qué subtema corresponden' })]),
+      el('ul', { class: 'cz-adicionales' }, x.otras.map(function (t) {
+        return el('li', null, [el('span', { text: '“' + t + '”' }), el('div', { class: 'cz-acciones' }, [
+          boton('Ponerle precio', 'btn-link', function () { editar(null, 'servicio', t); }, { 'aria-label': 'Ponerle precio a ' + t }),
+          boton('No es una función', 'btn-link', function () { quitarSinPrecio(t); $('sin-precio') && ($('sin-precio').open = true); }, { 'aria-label': 'Descartar ' + t })])]);
+      }))]));
+    if (x.preguntas.length) cont.append(el('details', { class: 'card cz-avanzado' }, [
+      el('summary', null, [el('h3', { text: 'Pregúntaselo al cliente' }), el('span', { text: 'La maqueta no lo muestra y puede cambiar el precio' })]),
+      el('ul', null, x.preguntas.map(function (t) { return el('li', { text: t }); }))]));
+  }
+  function quitarSinPrecio(t) {
+    p.datos.lectura.otras = p.datos.lectura.otras.filter(function (o) { return o !== t; });
+    pintar();
   }
   function pintarRevisa() {
     var d = p.datos, c = cuentas(), lead = buscar(leads, p.lead_id), cont = $('revisa');
-    var resuelve = BASE.necesidades.filter(function (n) { return n.servicios.some(function (id) { return ids().indexOf(id) >= 0; }); }).map(function (n) { return n.nombre; });
+var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }), sinPrecio = lectura().otras.length;
     cont.textContent = '';
     [[0, 'Cliente', lead ? (lead.empresa || lead.nombre) : 'Falta elegirlo'],
-      [1, 'Qué resuelve', resuelve.join(', ') || plural(d.servicios.length, 'servicio', 'servicios')],
+      [1, 'Qué incluye', temas.join(', ')],
       [2, 'Acompañamiento', d.plan ? 'Plan ' + d.plan.nombre + ', ' + pesos(c.mensual.total) + ' al mes' : 'Sin plan mensual'],
       [3, 'Pago', pesos(c.inicial.total) + (c.descuento ? ' con descuento' : '') + ', ' + (c.pctInicio === 100 ? 'todo al comenzar' : c.pctInicio + '% al comenzar')]
-    ].forEach(function (x) {
+    ].concat(sinPrecio ? [[1, 'Por revisar', plural(sinPrecio, 'texto', 'textos') + ' de la maqueta sin precio']] : []).forEach(function (x) {
       cont.append(el('li', null, [el('div', null, [el('small', { text: x[1] }), el('span', { text: x[2] })]), boton('Cambiar', 'btn-link', function () { ir(x[0]); }, { 'aria-label': 'Cambiar ' + x[1].toLowerCase() })]));
     });
     $('r-pendiente').hidden = !d.servicios.concat(d.plan || []).some(function (s) { return s.pendiente; });
   }
 
   // ---------- Pantalla ----------
+  $('btn-temas').addEventListener('click', function () {
+    var l = Array.from(document.querySelectorAll('#temas details')), abrir = l.some(function (d) { return !d.open; });
+    l.forEach(function (d) { d.open = abrir; });
+  });
   function pintar() {
     pintarPasos();
-    pintarNecesidades();
+    pintarTemas();
     pintarPartidas();
     pintarGrupos();
     pintarGantt();
@@ -314,6 +394,7 @@
     var interna = [];
     if (s.nota) interna.push(el('p', { text: s.nota }));
     if (s.mercado) interna.push(mercado(s.mercado));
+    if (s.desde_cero) interna.push(el('p', { text: 'Construirlo desde cero costaría cerca de ' + pesos(s.desde_cero) + '. ' + (s.por_que || '') }));
     if (s.piso_inicial || s.piso_mensual) interna.push(el('p', { text: 'No bajar de ' + [s.piso_inicial ? pesos(s.piso_inicial) + ' inicial' : null, s.piso_mensual ? pesos(s.piso_mensual) + ' al mes' : null].filter(Boolean).join(' y ') + '.' }));
     if (interna.length) mas.append(el('div', { class: 'cz-interna' }, [el('h4', { text: 'Solo para ti' })].concat(interna)));
     mas.append(boton('Cambiar precio o texto', 'btn-link', function () { editar(s, 'servicio'); }));
@@ -525,29 +606,46 @@
     });
     otros.parentNode.hidden = !otros.children.length;
   }
-  function estimar(lista) {
-    var r = { ids: [] }, todos = visibles();
-    lista.forEach(function (id) { r = Calculo.agregar(id, r.ids, todos); });
-    var elegidos = todos.filter(function (s) { return r.ids.indexOf(s.id) >= 0; }), c = Calculo.calcular({ servicios: elegidos, plan: elegidos.length ? recomendado(elegidos) && buscar(planes, recomendado(elegidos).id) : null });
-    return { ids: r.ids, inicial: c.inicial.neto, mensual: c.mensual.neto, dias: c.dias, agregados: elegidos.filter(function (s) { return lista.indexOf(s.id) < 0; }).map(function (s) { return s.nombre; }) };
-  }
-  async function aplicarMaqueta(x) {
+  // x: lo que entregó LectorMaqueta. Arma los temas con todo lo que la maqueta muestra; soloMaqueta no toca los servicios.
+  async function aplicarMaqueta(x, archivo, soloMaqueta) {
     var antes = clonar(p.datos), actual = p, clave = null;
     // Solo un HTML suelto se puede mostrar después en la presentación.
-    if (x.archivo.html) clave = await window.MaquetaLocal.guardar(x.archivo.nombre, x.archivo.html).catch(function () { return null; });
+    if (archivo.html) clave = await window.MaquetaLocal.guardar(archivo.nombre, archivo.html).catch(function () { return null; });
     if (p !== actual) return;
-    if (!x.soloMaqueta) {
+    var ahora = [], despues = [], vistos = [];
+    x.partes.forEach(function (y) {
+      y.servicios.forEach(function (id) {
+        var s = buscar(servicios, id);
+        if (!s) return;
+        vistos.push(id);
+        if (!s.bloqueado) (y.despues ? despues : ahora).push(id);
+      });
+    });
+    if (!soloMaqueta) {
+      var todos = visibles(), lista = p.datos.servicios.filter(function (s) { return !buscar(servicios, s.id); }).map(function (s) { return s.id; });
+      if (ahora.some(function (id) { return (buscar(todos, id).requiere || []).length; })) ahora = BASE.puestaEnMarcha.concat(ahora);
+      ahora.forEach(function (id) { if (buscar(todos, id)) lista = Calculo.agregar(id, lista, todos).ids; });
+      p.datos.servicios = p.datos.servicios.filter(function (s) { return !buscar(servicios, s.id); }); // el resto parte con los valores del catálogo
       p.datos.plan_elegido = p.datos.sin_plan = false;
-      ponerIds(x.ahora.concat(p.datos.servicios.filter(function (s) { return !buscar(servicios, s.id); }).map(function (s) { return s.id; })));
+      ponerIds(lista);
+      // Una función opcional que la maqueta ya muestra se cobra desde el comienzo.
+      p.datos.servicios.forEach(function (s) { (s.tareas || []).forEach(function (t) { if (t.extra && x.subtemas.indexOf(s.id + '/' + t.id) >= 0) t.puesta = true; }); });
+      proponerPlan();
+      temasAbiertos = {};
+      $('temas-mas').open = false;
     }
-    if (!x.soloMaqueta || !p.datos.adicionales) ponerAdicionales(x.despues.concat(MARKETING).filter(function (id) { return ids().indexOf(id) < 0; }));
-    p.datos.sistema = x.sistema;
+    if (!soloMaqueta || !p.datos.adicionales) ponerAdicionales(despues.concat(MARKETING).filter(function (id) { return ids().indexOf(id) < 0; }));
+    var de = function (cara) { return x.partes.filter(function (y) { return y.cara === cara; }).map(function (y) { return { nombre: y.nombre, texto: y.texto, servicios: y.servicios }; }); };
+    // sistema: lo que verá el cliente en la presentación. lectura: solo para Felipe.
+    p.datos.sistema = { publico: de('publico'), equipo: de('equipo'), integra: x.integra };
+    p.datos.lectura = { archivo: archivo.nombre, visto: x.subtemas, servicios: vistos, otras: x.otras, preguntas: x.preguntas };
     if (clave) p.datos.maqueta_local = clave; else delete p.datos.maqueta_local;
+    lecturaMaqueta.limpiar();
     pintar();
-    nota((x.soloMaqueta ? 'Agregué la explicación del sistema sin cambiar los servicios. ' : 'Armé la propuesta con ' + plural(ids().length, 'servicio', 'servicios') + '. ') + (clave ? 'La maqueta quedó en este navegador para mostrarla en la presentación.' : 'Para mostrarla en la presentación, súbela como un solo HTML o usa un enlace.') + ' Revisa y guarda.', antes);
-    if (!x.soloMaqueta) ir(1);
+    nota((soloMaqueta ? 'Agregué la maqueta sin cambiar los precios. ' : 'Leí “' + archivo.nombre + '” y armé los temas. Puedo equivocarme: revísalos. ') + (clave ? '' : 'Para mostrarla en la presentación, súbela como un solo HTML o usa un enlace.'), antes);
+    ir(1);
   }
-  var lecturaMaqueta = window.crearLecturaMaqueta($('seccion-maqueta'), { el: el, boton: boton, pesos: pesos, plural: plural, servicios: function () { return visibles(); }, estimar: estimar, guardada: function () { return !!p.id; }, aplicar: aplicarMaqueta });
+  var lecturaMaqueta = window.crearLecturaMaqueta($('seccion-maqueta'), { el: el, boton: boton, vacia: function () { return !p.datos.servicios.length; }, aplicar: aplicarMaqueta });
 
   function pintarCondiciones() {
     var d = p.datos, tipo = d.descuento.tipo;
@@ -567,6 +665,7 @@
     poner('iva', d.iva);
     poner('inicio', d.inicio);
     poner('dias', cuentas().dias);
+    poner('horas-dia', d.horas_dia || 2);
     poner('dias-plan', d.dias_plan);
     poner('meses', d.meses);
   }
@@ -702,9 +801,10 @@
     };
   }
 
-  function editar(x, tipo) {
+  // sugerido: nombre de algo que apareció en la maqueta y todavía no tiene precio.
+  function editar(x, tipo, sugerido) {
     var esPlan = tipo === 'plan', nuevo = !x;
-    x = x || { grupo: 'medida', inicial: '', mensual: '', dias: 5, incluye: [] };
+    x = x || { nombre: sugerido || '', grupo: 'medida', inicial: '', mensual: '', dias: 5, incluye: [] };
     var grupo = nuevo ? el('select', { name: 'grupo' }, BASE.grupos.map(function (g) { return el('option', { value: g.id, text: g.nombre }); })) : null;
     if (grupo) grupo.value = x.grupo;
     var catalogo = el('input', { type: 'radio', name: 'donde', value: 'catalogo' });
@@ -763,7 +863,7 @@
         }
         proponerPlan();
       }
-      pintar();
+      if (sugerido) quitarSinPrecio(sugerido); else pintar();
     }, nuevo ? 'Agregar' : 'Guardar');
   }
 
@@ -841,7 +941,7 @@
             if (!puedeDejar() || !await abrir(x.id)) return;
             p.id = null; p.titulo = (p.titulo + ' (copia)').slice(0, 160); p.lead_id = null; p.datos.inicio = hoy(); delete p.datos.control;
             // La copia es para otro cliente: no arrastra la maqueta de este.
-            ['maqueta_local', 'maqueta_url', 'sistema'].forEach(function (k) { delete p.datos[k]; });
+            ['maqueta_local', 'maqueta_url', 'sistema', 'lectura'].forEach(function (k) { delete p.datos[k]; });
             guardada = '';
             history.replaceState(null, '', location.pathname);
             pintar();
@@ -878,9 +978,11 @@
   alCambiar('inicio', function (v) { p.datos.inicio = v || null; }, 'change');
   // Vacío: vuelve al plazo calculado.
   alCambiar('dias', function () { p.datos.dias = numero('dias') || null; });
+  // Con otro ritmo, el plazo vuelve a calcularse.
+  alCambiar('horas-dia', function () { p.datos.horas_dia = numero('horas-dia') || 2; p.datos.dias = null; });
   alCambiar('dias-plan', function () { p.datos.dias_plan = numero('dias-plan'); });
   alCambiar('meses', function () { p.datos.meses = numero('meses'); });
-  ['desc-valor', 'dias', 'dias-plan', 'meses', 'inicio'].forEach(function (id) { $(id).addEventListener('blur', function () { setTimeout(pintarCondiciones); }); });
+  ['desc-valor', 'dias', 'horas-dia', 'dias-plan', 'meses', 'inicio'].forEach(function (id) { $(id).addEventListener('blur', function () { setTimeout(pintarCondiciones); }); });
   $('btn-gantt').addEventListener('click', function () {
     var cerrar = !document.querySelector('.gt-fase:not([open])');
     document.querySelectorAll('.gt-fase').forEach(function (f) { f.open = !cerrar; });

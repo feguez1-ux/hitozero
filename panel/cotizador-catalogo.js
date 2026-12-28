@@ -33,17 +33,32 @@
     { id: 'redes', nombre: 'Crecer en redes', texto: 'Web, perfiles y contenido', servicios: ['web-una-pagina', 'perfiles-redes', 'estrategia-grafica', 'contenido-12'] },
     { id: 'completo', nombre: 'Completo', texto: 'Ventas, WhatsApp y marketing', servicios: ['levantamiento', 'base-tecnica', 'capacitacion', 'crm-propio', 'avisos-tareas', 'cotizaciones-online', 'clientes-cobros', 'whatsapp-numero', 'agente-whatsapp', 'agenda', 'recordatorios', 'web-una-pagina', 'perfiles-redes', 'conexion-redes', 'estrategia-grafica', 'agente-marketing', 'contenido-12'] }
   ];
-  // Paso "¿Qué necesita resolver?": los servicios agrupados por lo que busca el cliente. parte: lo que se elige al activarla.
-  var NECESIDADES = [
-    { id: 'clientes', nombre: 'Ordenar clientes y ventas', texto: 'Saber quién es cada cliente, en qué va y qué sigue.', servicios: ['crm-propio', 'crm-comercial', 'planilla-google', 'avisos-tareas', 'tablero', 'cotizaciones-online', 'clientes-cobros', 'carga-datos'], parte: ['crm-propio', 'avisos-tareas'] },
-    { id: 'whatsapp', nombre: 'Responder por WhatsApp', texto: 'Atender a toda hora y agendar reuniones sin intervención.', servicios: ['whatsapp-numero', 'agente-whatsapp', 'agenda', 'recordatorios', 'asistente-manuales'], parte: ['whatsapp-numero', 'agente-whatsapp', 'agenda', 'recordatorios'] },
-    { id: 'tienda', nombre: 'Vender por internet', texto: 'Una tienda propia con carro y pago en línea.', servicios: ['tienda-online', 'pago-en-linea', 'productos-admin', 'traslado-tienda', 'canal-empresas'], parte: ['tienda-online', 'pago-en-linea', 'productos-admin'] },
-    { id: 'bodega', nombre: 'Controlar bodega y despachos', texto: 'Saber cuánto hay, qué falta y dónde va cada pedido.', servicios: ['stock-bodegas', 'pedidos-despacho', 'compras-proveedores'], parte: ['stock-bodegas', 'pedidos-despacho'] },
-    { id: 'marketing', nombre: 'Atraer más clientes', texto: 'Publicar en redes con una línea clara y constante.', servicios: ['estrategia-grafica', 'contenido-12', 'perfiles-redes', 'conexion-redes', 'agente-marketing', 'campanas'], parte: ['estrategia-grafica', 'contenido-12'] },
-    { id: 'web', nombre: 'Tener una página web', texto: 'Que encuentren a la empresa y sepan qué hace.', servicios: ['web-una-pagina', 'web-corporativa', 'dominio-correo'], parte: ['web-una-pagina'] },
-    { id: 'equipo', nombre: 'Que lo use todo el equipo', texto: 'Cada persona entra con su cuenta y ve solo lo suyo.', servicios: ['usuarios-permisos', 'taller-ia'], parte: ['usuarios-permisos'] }
+  // Temas: lo que ve el cliente. Cada tema suma los subtemas marcados de sus servicios. parte: lo que se elige al activarlo.
+  var TEMAS = [
+    { id: 'base', nombre: 'Base del sistema', texto: 'Diseño de la solución, alojamiento seguro, usuarios y capacitación.', servicios: ['levantamiento', 'base-tecnica', 'usuarios-permisos', 'capacitacion'], parte: [] },
+    { id: 'crm', nombre: 'CRM y ventas', texto: 'Quién es cada cliente, en qué va y qué sigue.', servicios: ['crm-propio', 'crm-comercial', 'planilla-google', 'avisos-tareas', 'tablero', 'carga-datos'], parte: ['crm-propio', 'avisos-tareas'] },
+    { id: 'whatsapp', nombre: 'Agente de WhatsApp', texto: 'Atiende a toda hora, registra al cliente y agenda reuniones.', servicios: ['whatsapp-numero', 'agente-whatsapp', 'agenda', 'recordatorios'], parte: ['whatsapp-numero', 'agente-whatsapp', 'agenda', 'recordatorios'] },
+    { id: 'manuales', nombre: 'Asistente que conoce los manuales', texto: 'Resuelve dudas técnicas e indica de qué documento sacó la respuesta.', servicios: ['asistente-manuales'], parte: ['asistente-manuales'] },
+    { id: 'correos', nombre: 'Correos y plantillas', texto: 'Correos con la marca de la empresa, enviados desde el sistema.', servicios: ['correos-plantillas', 'dominio-correo'], parte: ['correos-plantillas'] },
+    { id: 'cobros', nombre: 'Cotizaciones, contratos y cobros', texto: 'Desde la cotización hasta el pago, con su estado.', servicios: ['cotizaciones-online', 'contratos-firma', 'clientes-cobros'], parte: ['cotizaciones-online', 'clientes-cobros'] },
+    { id: 'tienda', nombre: 'Tienda en línea', texto: 'Catálogo, carro y pago en línea, con precios para cada tipo de cliente.', servicios: ['tienda-online', 'pago-en-linea', 'productos-admin', 'canal-empresas', 'traslado-tienda'], parte: ['tienda-online', 'pago-en-linea', 'productos-admin'] },
+    { id: 'operacion', nombre: 'Stock, despacho y compras', texto: 'Cuánto hay, qué falta y dónde va cada pedido.', servicios: ['stock-bodegas', 'pedidos-despacho', 'compras-proveedores'], parte: ['stock-bodegas', 'pedidos-despacho'] },
+    { id: 'web', nombre: 'Página web', texto: 'Que encuentren a la empresa y sepan qué hace.', servicios: ['web-una-pagina', 'web-corporativa'], parte: ['web-una-pagina'] },
+    { id: 'marketing', nombre: 'Marketing y redes', texto: 'Publicar con una línea clara y constante.', servicios: ['estrategia-grafica', 'contenido-12', 'perfiles-redes', 'conexion-redes', 'agente-marketing', 'reel', 'campanas'], parte: ['estrategia-grafica', 'contenido-12'] },
+    { id: 'medida', nombre: 'A la medida', texto: 'Conexiones con otros sistemas y funciones propias de la empresa.', servicios: ['integracion', 'funcion-modulo', 'funcion-hora', 'taller-ia'], parte: [] }
   ];
+  // Subtema es la tarea que el cliente reconoce como una función. Las demás (definir, diseñar, probar) se suman en una sola línea.
+  var TODAS_A_LA_VISTA = ['levantamiento', 'base-tecnica', 'capacitacion', 'estrategia-grafica', 'taller-ia', 'reel', 'perfiles-redes', 'funcion-hora', 'campanas'];
+  function esSubtema(s, t) { return t.fase === 'desarrollo' || TODAS_A_LA_VISTA.indexOf(s.id) >= 0 || (s.id === 'whatsapp-numero' && (t.id === 't1' || t.id === 't2')); }
+  // Servicios de cada tema. Los que no están en ninguno, como los que crea Felipe, van en "A la medida".
+  function porTema(servicios) {
+    var usados = TEMAS.reduce(function (t, x) { return t.concat(x.servicios); }, []);
+    return TEMAS.map(function (x) {
+      return { tema: x, servicios: x.servicios.map(function (id) { return servicios.find(function (s) { return s.id === id; }); }).filter(Boolean)
+        .concat(x.id === 'medida' ? servicios.filter(function (s) { return usados.indexOf(s.id) < 0; }) : []) };
+    }).filter(function (x) { return x.servicios.length; });
+  }
   // La puesta en marcha acompaña a todo lo que funciona sobre la base técnica.
   var PUESTA_EN_MARCHA = ['levantamiento', 'base-tecnica', 'capacitacion'];
-  raiz.CotizadorCatalogo = { grupos: GRUPOS, partidas: PARTIDAS, necesidades: NECESIDADES, puestaEnMarcha: PUESTA_EN_MARCHA };
+  raiz.CotizadorCatalogo = { grupos: GRUPOS, partidas: PARTIDAS, porTema: porTema, esSubtema: esSubtema, puestaEnMarcha: PUESTA_EN_MARCHA };
 })(window);

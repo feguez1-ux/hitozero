@@ -104,8 +104,27 @@
 .cz-necesidades .cz-mas{font-size:14.5px}
 .cz-necesidades .cz-adicionales .cz-precio strong{font-size:15px}
 .cz-necesidades .cz-adicionales .cz-precio{flex:0 0 auto;max-width:42%}
-.cz-marcha{grid-column:1/-1;margin:4px 0 0;color:var(--muted);font-size:15px}
-.cz-marcha strong{color:var(--titulo)}
+.cz-temas{display:grid;gap:12px}
+.cz-tema{padding:18px 22px}
+.cz-tema .cz-fila{align-items:center}
+.cz-tema h3{flex:1;min-width:0;margin:0}
+.cz-tema .cz-res{margin:4px 0 0}
+.cz-tema.puesto.abierto .cz-res{display:none}
+.cz-monto{font:600 20px "Montserrat",sans-serif;color:var(--titulo);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cz-hueco{flex:0 0 52px}
+.cz-tema .cz-mas{margin-top:8px;font-size:15px}
+.cz-tema .cz-mas h4{margin:18px 0 4px}
+.cz-tema .cz-adicionales li{padding:9px 0}
+.cz-tema .cz-adicionales strong{display:inline;font-weight:500}
+.cz-tema .cz-adicionales small{display:block}
+.cz-tema .cz-adicionales .cz-precio{flex:0 0 auto}
+.cz-tema .cz-adicionales .cz-precio strong{font-size:15px}
+.cz-tema .cz-adicionales input:disabled{opacity:.55}
+.cz-fija{flex:1;padding-left:30px}
+.cz-visto{margin-left:8px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.cz-falta{margin:8px 0 0;font-size:14.5px;color:var(--titulo)}
+#btn-temas{min-height:44px;margin:4px 0 14px}
+#leido .cz-acciones{margin:0}
 .cz-pago .card{margin:0;align-self:stretch}
 .cz-pago #pct{width:100%}
 .cz-revisa{list-style:none;margin:0;padding:0}
@@ -123,7 +142,6 @@
 .cz-avanzado>summary span{color:var(--muted);font-size:14px}
 .cz-avanzado[open]>summary{margin-bottom:18px}
 .cz-avanzado .cz-aviso{margin:18px 0}
-.lm-ver{margin-top:14px}
 
 /* Barra fija: siempre a la vista cuánto, cada cuánto y cuándo */
 .cz-barra{position:fixed;z-index:20;left:0;right:0;bottom:0;display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;padding:12px max(24px,calc((100vw - 1112px)/2));background:#070b5c;color:#fff;border-top:1px solid rgba(190,205,255,.28)}
@@ -171,6 +189,9 @@
   .cz-form4{grid-template-columns:1fr 1fr}
 }
 @media (max-width:760px){
+  .cz-tema{padding:16px}
+  .cz-monto{font-size:18px}
+  .cz-hueco{display:none}
   .cz-dos,.cz-necesidades{grid-template-columns:minmax(0,1fr)}
   .cz-pasos{margin-bottom:24px}
   .cz-cabecera .cz-acciones{flex-wrap:wrap;gap:0 2px;margin:0}
@@ -289,27 +310,8 @@
 .lm-archivo:focus-visible+.lm-zona{outline:3px solid var(--ambar);outline-offset:2px}
 .lm-informe h3{margin:18px 0 6px;font:600 18px "Montserrat",sans-serif;color:var(--titulo)}
 .lm-informe h3:focus{outline:0}
-.lm-informe h4{margin:24px 0 4px;font:600 15.5px "Montserrat",sans-serif;color:var(--titulo)}
-.lm-informe section>ul:not([class]){margin:6px 0;padding-left:20px}
-.lm-informe section>ul:not([class]) li{margin:4px 0}
-.lm-partes,.lm-integra,.cz-adicionales{list-style:none;margin:0;padding:0}
-.lm-parte{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:18px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}
-.lm-parte h5{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0;font:600 15px "Inter",sans-serif;color:var(--titulo)}
-.lm-parte p{margin:2px 0;font-size:14px;color:var(--muted)}
-.lm-parte .lm-servicio{color:var(--ink);font-variant-numeric:tabular-nums}
-.lm-parte .cz-mas{margin-top:0}
-.lm-integra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px}
-.lm-integra li{padding:8px 0;font-size:14px}
-.lm-integra strong{display:block;color:var(--titulo)}
-.lm-integra small{display:block;color:var(--muted);font-size:13px}
-.lm-total{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-top:20px;padding:14px 18px;border-radius:18px;border:1px solid var(--ambar);background:var(--lm-fondo,#10207c);box-shadow:var(--shadow)}
-.tema[data-modo=dia] .lm-total{--lm-fondo:#fff6e2}
-.lm-total>div{flex:1 1 320px}
-.lm-botones{display:flex;flex-direction:column;align-items:center;gap:2px}
-.lm-total p{margin:0;font-size:14px}
-.lm-total strong{font:600 20px "Montserrat",sans-serif;color:var(--titulo);font-variant-numeric:tabular-nums}
-
-/* Para sumar más adelante */
+.cz-adicionales{list-style:none;margin:0;padding:0}
+.lm-botones{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .cz-adicionales li{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:10px 0;border-top:1px solid var(--line)}
 .cz-adicionales label{flex-direction:row;align-items:flex-start;gap:12px;flex:1;cursor:pointer;font-weight:400}
 .cz-adicionales input{width:18px;height:18px;flex:none;margin:2px 0 0;accent-color:var(--ambar-2)}
@@ -317,8 +319,8 @@
 .cz-adicionales small{font-size:13.5px;color:var(--muted)}
 .cz-adicionales .cz-precio{justify-content:flex-end;text-align:right}
 @media (max-width:640px){
-  .lm-parte,.lm-integra{grid-template-columns:minmax(0,1fr)}
-  .lm-parte{gap:8px}
   .cz-adicionales li{flex-direction:column;align-items:stretch;gap:4px}
   .cz-adicionales .cz-precio{justify-content:flex-start;padding-left:30px;text-align:left}
+  .cz-tema .cz-adicionales li{flex-direction:row;align-items:flex-start}
+  .cz-tema .cz-adicionales .cz-precio,.cz-necesidades .cz-tema .cz-precio{padding:0;text-align:right;max-width:42%}
 }

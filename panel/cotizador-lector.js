@@ -43,6 +43,8 @@
       senales: [/\bwhatsapp\b/, /\bconversacion(es)?\b/, /tomar (la |el |esta )?(conversacion|control|chat)|(derivar|pasar|traspas\w+) a (una persona|un ejecutivo|alguien)/, /\b(asistente|agente|chatbot|bot)\b/, /(responde|atiende|contesta) (sola|solo|a toda hora|automatic)|24\/7|24 horas/] },
     { id: 'reuniones', cara: 'equipo', nombre: 'Agenda y recordatorios', texto: 'Reuniones en el calendario, con aviso antes de cada una.', min: 3, servicios: ['agenda', 'recordatorios'],
       senales: [/\breuniones\b/, /google (calendar|meet)|\bmeet\b|calendario|\bzoom\b/, /\brecordatorios?\b/, /(agendar|nueva|proxima) reunion/, /resumen de la reunion|acuerdos de la reunion|\bminuta\b/] },
+    { id: 'correos', cara: 'equipo', nombre: 'Correos y plantillas', texto: 'Correos con la marca de la empresa, enviados desde el sistema.', servicios: ['correos-plantillas'],
+      senales: [/\bplantillas\b|plantillas? (de|del|para) (correo|mensaje|email)/, /enviar (un |el |por )?(correo|email|plantilla)|redactar correo/, /correos? (enviados|abiertos|automaticos?)|tasa de apertura/] },
     { id: 'avisos', cara: 'equipo', nombre: 'Avisos y tareas', texto: 'El sistema recuerda lo que hay que hacer.', servicios: ['avisos-tareas'],
       senales: [/\b(tareas? (pendientes?|de hoy|vencidas?)|pendientes de hoy)\b/, /avis(o|a|ar|os) (automatic\w+|al equipo|por correo|cuando)/, /\b(alertas|notificaciones)\b/, /te avisamos|avisame/] },
     { id: 'cobros', cara: 'equipo', nombre: 'Clientes, proyectos y cobros', texto: 'Qué se entregó, qué se pagó y qué falta cobrar.', servicios: ['clientes-cobros'],
@@ -91,6 +93,34 @@
     { si: ['web', 'tienda'], texto: '¿Quién administra el dominio de la empresa?' }
   ];
 
+  // Subtemas: pistas de cada tarea del catálogo ("servicio/tarea"). Sirven para marcar lo que la maqueta muestra
+  // y para sumar las funciones opcionales que ya aparecen en ella.
+  var SUBTEMAS = {
+    'crm-propio/t3': /ficha del cliente|historial del cliente|datos del cliente/, 'crm-propio/t4': /\b(embudo|pipeline|oportunidad(es)?|negociacion)\b/, 'crm-propio/t5': /proxim[ao] (paso|accion|contacto)|seguimiento (pendiente|de hoy)/,
+    'crm-propio/t6': /resumen de la reunion|acuerdos de la reunion|\bminuta\b/, 'crm-propio/t9': /(exportar|descargar).{0,20}(excel|csv|clientes)/, 'crm-propio/t10': /buscar (un )?(clientes?|contactos?|leads?)|filtrar (clientes|por estado|por etapa)/, 'crm-propio/t11': /\b(agregar|nueva|registrar) (una )?(nota|llamada|actividad)\b|\bnotas? intern/,
+    'avisos-tareas/t1': /\balertas?\b|necesita(n)? (tu )?atencion|por resolver hoy/, 'avisos-tareas/t2': /(correo|resumen) diario|por correo cada/, 'avisos-tareas/t3': /\bnotificacion(es)?\b|aviso en (el|tu) celular/,
+    'tablero/t3': /ventas (de hoy|del dia|del mes|de la semana|de los ultimos|por )/, 'tablero/t4': /de donde llegan|por canal|origen de(l| los) (cliente|lead)/, 'tablero/t5': /\bmetas?\b (del|de|mensual|diaria)|avance de (la )?meta/, 'tablero/t7': /(informe|reporte) (mensual|semanal)/, 'tablero/t8': /necesita(n)? (tu )?atencion|por resolver hoy|lo urgente/,
+    'whatsapp-numero/t1': /\bmeta\b.{0,30}(verific|whatsapp|business)|whatsapp (business|cloud|api)/, 'whatsapp-numero/t4': /\b(conversacion(es)?|bandeja|chats?)\b/,
+    'agente-whatsapp/t3': /\b(asistente|agente|chatbot|bot)\b/, 'agente-whatsapp/t4': /(guarda|registra|crea).{0,30}(cliente|lead|oportunidad|contacto)|nuevo (lead|contacto)/, 'agente-whatsapp/t5': /tomar (la |el |esta )?(conversacion|control|chat)|(derivar|pasar|traspas\w+) a (una persona|un ejecutivo|alguien)/, 'agente-whatsapp/t8': /escribe(nos)? por whatsapp|boton de whatsapp|wa\.me/, 'agente-whatsapp/t9': /resumen de la conversacion|historial de (la )?(conversacion|chat)/,
+    'agenda/t1': /(horas?|horarios?) (disponibles?|libres?)/, 'agenda/t2': /google calendar|\bcalendario\b/, 'agenda/t3': /google meet|\bmeet\b|\bzoom\b|videollamada/, 'agenda/t5': /reuniones? (del|con el) cliente|proxima reunion|\breuniones\b/, 'agenda/t6': /(reagendar|cambiar|cancelar|mover) (la |tu |mi )?(hora|reunion|cita)/,
+    'recordatorios/t1': /\brecordatorios?\b|24 horas antes|un dia antes/, 'recordatorios/t4': /avisar al cliente|confirmacion (de la|por) (reunion|correo)|reunion confirmada/,
+    'correos-plantillas/t2': /plantillas? (de|del|para) (correo|mensaje|email|contrato|cotizacion)|\bplantillas\b/, 'correos-plantillas/t3': /enviar (un |el |por )?(correo|email|plantilla)|redactar correo/, 'correos-plantillas/t5': /correo automatico|secuencia de correos/, 'correos-plantillas/t6': /correos? (enviados|abiertos)|tasa de apertura/,
+    'cotizaciones-online/t2': /^cotizacion$|cotizacion (formal|en pdf|n°|numero)|(descargar|generar|preparar).{0,15}cotizacion/, 'cotizaciones-online/t3': /(cliente )?acept(o|a|ar)( la cotizacion)?$|cotizacion aceptada/, 'cotizaciones-online/t4': /cotizacion (vista|abierta|enviada)|la abrio/, 'cotizaciones-online/t6': /aprobar y enviar|por aprobar/, 'cotizaciones-online/t7': /enviar recordatorio|sin respuesta/, 'cotizaciones-online/t8': /(pedir|solicitar|pide|solicita).{0,10}cotizacion|cotizacion solicitada|cotizar por volumen/,
+    'clientes-cobros/t2': /\b(abonos?|cuotas?|saldo pendiente|mensualidad(es)?)\b/, 'clientes-cobros/t3': /avance del proyecto|proyectos? (en curso|activos?)|\bentregas?\b.{0,15}(proyecto|pendiente)/, 'clientes-cobros/t4': /(factura|pago|cuota)s? vencid\w+|\bmoros|atrasad/,
+    'tienda-online/t3': /\bcatalogo\b|\bcategorias?\b|filtrar productos/, 'tienda-online/t4': /ficha tecnica/, 'tienda-online/t5': /buscar (un |en |por )?(producto|catalogo|marca|modelo|que)|que (buscas|necesitas)/, 'tienda-online/t6': /tu carr(o|ito)|agregar al carr/, 'tienda-online/t7': /agregar conjunto|\bconjuntos?\b|soluciones armadas|\bpacks?\b|\bkits?\b/, 'tienda-online/t8': /avisame cuando|avisar cuando (llegue|haya)/, 'tienda-online/t10': /comparar productos|comparador/, 'tienda-online/t11': /opiniones de (clientes|compradores)|resenas/,
+    'pago-en-linea/t2': /datos (del comprador|de entrega|de despacho)|tus datos/, 'pago-en-linea/t3': /webpay|transbank|tarjeta de (credito|debito)|pago seguro/, 'pago-en-linea/t4': /transferencia/, 'pago-en-linea/t5': /(costo|valor|tarifa) (de|del) (despacho|envio)|despacho a (domicilio|todo)/, 'pago-en-linea/t6': /compra confirmada|correo de confirmacion/,
+    'productos-admin/t2': /(agregar|nuevo|editar|crear) producto/, 'productos-admin/t3': /arrastra.{0,10}fotos?|subir (fotos?|imagen)/, 'productos-admin/t4': /descripcion (propuesta|con ia)|proponer descripcion/, 'productos-admin/t5': /buscar fotos|traer desde (otra pagina|un enlace)/, 'productos-admin/t7': /(cargar|importar|subir).{0,20}(excel|csv|planilla)/,
+    'canal-empresas/t3': /canal de (instaladores|empresas|distribuidores)|(solicita|pide|crea|abre).{0,15}cuenta/, 'canal-empresas/t4': /precio (de |para )?(instalador|mayorista|distribuidor|empresa|especial|canal)|tu propia condicion/, 'canal-empresas/t5': /inscrib\w* (un |tu |el )?proyecto/, 'canal-empresas/t7': /linea de credito/,
+    'stock-bodegas/t3': /stock por bodega|\bbodegas?\b/, 'stock-bodegas/t4': /movimientos? de (stock|inventario|bodega)/, 'stock-bodegas/t5': /stock (minimo|critico|bajo)|bajo (el )?minimo|\breponer\b/, 'stock-bodegas/t8': /traslad\w+ (entre|a otra) bodega|entre bodegas/, 'stock-bodegas/t9': /codigo de barras/,
+    'pedidos-despacho/t3': /\bventas\b/, 'pedidos-despacho/t4': /(por|en) prepara(r|cion)|list[oa]s? para (retir|despach)/, 'pedidos-despacho/t5': /segui(r|miento)?.{0,10}pedido|sigue tu pedido/, 'pedidos-despacho/t6': /avisar al cliente|te avisamos/, 'pedidos-despacho/t9': /devoluci\w+|cambios y devoluciones/,
+    'compras-proveedores/t2': /ord(en|enes) de compra|compras a proveedores/, 'compras-proveedores/t3': /armar orden|orden sugerida|lo que falta/, 'compras-proveedores/t4': /marcar (como )?recibid|recibir (la )?(orden|compra|mercaderia)/,
+    'usuarios-permisos/t2': /ver como|\b(roles?|permisos?)\b/, 'usuarios-permisos/t3': /codigo (en|de|al) (el |tu )?(celular|verificacion)|doble factor/, 'usuarios-permisos/t4': /(nuevo|agregar|invitar|crear) (un )?usuario/, 'usuarios-permisos/t6': /registro de (actividad|cambios|acciones)|quien (lo )?(hizo|cambio)/,
+    'asistente-manuales/t2': /\bmanual(es)?\b|subir pdf/, 'asistente-manuales/t3': /\bfuentes?:|(pag\.|pagina) ?\d+/, 'asistente-manuales/t4': /pregunta(le|me|r) a|en que te ayudo/, 'asistente-manuales/t5': /cuanto cuesta y hay stock|(consulta|pregunta).{0,20}(precio|stock)/, 'asistente-manuales/t6': /preparar cotizacion|borrador de cotizacion/, 'asistente-manuales/t8': /(enviar|manda|escucha|transcri)\w* (un |el |tu )?audios?|nota de voz|mensaje de voz/,
+    'agente-marketing/t3': /proponer pieza|propuesta de (publicacion|pieza)/, 'agente-marketing/t4': /aprobar.{0,20}(publicacion|pieza)|por aprobar/, 'agente-marketing/t5': /program(ar|ada)|publicar en instagram/, 'conexion-redes/t3': /\bseguidores\b/
+  };
+  // Palabras de uso común en botones y títulos, que no son una función del sistema.
+  var COMUNES = /^(abrir|cerrar|volver.*|cancelar|guardar|enviar|aceptar|agregar|buscar|comprar|redes|resumen|proximas?|siguiente|anterior|ver .{0,12}|seguir comprando|pantalla completa|menu|inicio|contacto|reiniciar.*|salir.*|entrar.*|continuar|confirmar|eliminar|editar|vaciar .*)$/;
+
   var ENTIDADES = { aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ', nbsp: ' ', amp: '&', iquest: '¿', iexcl: '¡', deg: '°', middot: '·' };
   function plano(t) { return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
@@ -131,19 +161,20 @@
       return { id: x.id, cara: x.cara, nombre: x.nombre, texto: x.texto, servicios: x.servicios, despues: !!x.despues, sin: x.sin, segura: pistas.length > min,
         pistas: pistas.filter(function (t, i) { return pistas.indexOf(t) === i; }).sort(function (a, b) { return /^\w+$/.test(a) - /^\w+$/.test(b); }).slice(0, 3) };
     }).filter(Boolean).filter(function (x) { return !(x.sin || []).some(function (s) { return halladas[s]; }); });
-    var conocidas = PARTES.reduce(function (t, x) { return t.concat(x.senales); }, []).concat(INTEGRA.map(function (x) { return x.senal; }));
+    var conocidas = PARTES.reduce(function (t, x) { return t.concat(x.senales); }, []).concat(INTEGRA.map(function (x) { return x.senal; }), Object.keys(SUBTEMAS).map(function (k) { return SUBTEMAS[k]; }));
     return {
+      subtemas: Object.keys(SUBTEMAS).filter(function (k) { return pista(SUBTEMAS[k]); }),
       textos: todas.length,
       partes: partes,
       integra: INTEGRA.filter(function (x) { return pista(x.senal) || (x.con || []).some(function (s) { return halladas[s]; }); }).map(function (x) { return { nombre: x.nombre, para: x.para, necesita: x.necesita, pide: x.pide }; }),
       preguntas: PREGUNTAS.filter(function (x) { return x.si.some(function (s) { return halladas[s]; }) && !(x.salvo && pista(x.salvo)); }).map(function (x) { return x.texto; }),
-      // Títulos que ninguna regla reconoce: Felipe decide si son un servicio.
-      otras: titulos(codigo).filter(function (t) { var n = plano(t); return !conocidas.some(function (re) { return re.test(n); }); }).slice(0, 10),
+      // Títulos y botones que ninguna regla reconoce: Felipe decide si son una función con precio.
+      otras: titulos(codigo).filter(function (t) { var n = plano(t); return !COMUNES.test(n) && !conocidas.some(function (re) { return re.test(n); }); }).slice(0, 30),
       simulada: !/\bfetch\s*\(|XMLHttpRequest|\baxios\b|createClient\s*\(|firebase|new WebSocket/.test(codigo)
     };
   }
   function titulos(codigo) {
-    var re = /<h[1-3]\b[^<>]*>([^<>`$"'{}]{4,60})<\/h[1-3]>/gi, m, lista = [];
+    var re = /<(?:h[1-4]|button|summary)\b[^<>]*>([^<>`$"'{}=?]{4,60})<\/(?:h[1-4]|button|summary)>/gi, m, lista = [];
     while ((m = re.exec(codigo))) {
       var t = m[1].replace(/&(\w+);/g, function (_, n) { return ENTIDADES[n] || ' '; }).replace(/\s+/g, ' ').trim();
       if (t && lista.indexOf(t) < 0) lista.push(t);
