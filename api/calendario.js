@@ -14,33 +14,13 @@ const { conectar, pedir, q } = require('./_lib/db');
 const { usuarioAdmin, UUID } = require('./_lib/admin');
 const cal = require('./_lib/calendario');
 const pr = require('./_lib/prioridad');
+const { COLORES, tipoDe, rechazada } = require('./_lib/actividades');
 const { agendar, sincronizar } = require('./_lib/reuniones');
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const ID = /^[\w-]{5,1024}$/;
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-// Tipo de actividad → color en Google Calendar, para que se distinga igual en el celular.
-const COLORES = { reunion: '7', contacto: '11', trabajo: '9', marketing: '3', administracion: '5', personal: '6' };
-// Tipo por el título, para los eventos que se crearon en Google y no traen tipo.
-const PISTAS = [
-  ['personal', /gimnasio|\bgym\b|entren|almuerzo|dentista|m[eé]dic|doctor|cumplea|familia|vacacion|colegio/i],
-  ['reunion', /^\s*(reuni[oó]n|junta|entrevista)\b/i],
-  ['contacto', /whatsapp|llamar|llamada|coordinar|contactar|responder|seguimiento/i],
-  ['marketing', /marketing|campa[ñn]a|instagram|publicaci|anuncio|\breels?\b|videos?\b/i],
-  ['administracion', /\bpag(o|ar)\b|factura|banco|gasto|impuesto|\bsii\b|contab|cobr(o|ar)/i],
-];
-
-function tipoDe(ev) {
-  if (pr.leadDe(ev)) return 'reunion';
-  const guardado = pr.privadas(ev).hz_tipo;
-  if (COLORES[guardado]) return guardado;
-  const pista = (PISTAS.find(([, re]) => re.test(ev.summary || '')) || [])[0];
-  // Con invitados o enlace de Meet es una reunión, salvo que el título diga que es algo personal.
-  if (pista !== 'personal' && (pr.invitados(ev).length || ev.hangoutLink)) return 'reunion';
-  return pista || 'trabajo';
-}
 
 // Lo que necesita el panel de un evento de Google.
 function resumir(ev) {
@@ -54,7 +34,7 @@ function resumir(ev) {
     lugar: ev.location || '', descripcion: ev.description || '', tipo: tipoDe(ev),
     movible: pr.esMovible(ev), motivo_fijo: pr.motivoFijo(ev), ocupa: pr.ocupa(ev),
     lead_id: pr.leadDe(ev), invitados: pr.invitados(ev).length,
-    rechazada: (ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined'),
+    rechazada: rechazada(ev),
     editable: !ev.organizer || Boolean(ev.organizer.self) || Boolean(ev.guestsCanModify),
     repetido: Boolean(ev.recurringEventId), meet: ev.hangoutLink || null, enlace: ev.htmlLink || null,
     movida_de: p.hz_movida_de || null, movida_por: p.hz_movida_por || null,
