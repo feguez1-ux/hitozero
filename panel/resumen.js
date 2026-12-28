@@ -106,8 +106,7 @@
 
     var consultas = await Promise.all([
       db.from('leads').select('id,nombre,empresa,estado,origen,campana,utm_source,utm_medium,utm_campaign,monto_estimado,probabilidad,proxima_accion,fecha_proxima_accion,motivo_perdida,created_at'),
-      db.from('reuniones').select('id,fecha,tipo,estado,meet_url,lugar,agendada_por,created_at,leads(id,nombre,empresa)')
-        .gte('fecha', new Date(ahora - DIA).toISOString()).lte('fecha', new Date(+ahora + 8 * DIA).toISOString()).order('fecha'),
+      consultaReuniones(ahora),
       db.from('whatsapp_conversacion').select('lead_id,direccion,autor').gte('created_at', desdeIso).limit(10000),
       db.from('eventos_web').select('id', { count: 'exact', head: true }).eq('tipo', 'whatsapp_click').gte('created_at', desdeIso),
       db.rpc('agente_gasto_mes'),
@@ -125,7 +124,7 @@
       texto('rs-error', 'No se pudieron cargar todos los datos: ' + fallo.error.message);
     }
     var leads = consultas[0].data || [];
-    var reuniones = consultas[1].data || [];
+    filasReuniones = consultas[1].data || [];
 
     pintarLeads(leads, r, ahora);
     if ([0, 10, 11, 12].some(function (i) { return consultas[i].error; })) {
@@ -135,7 +134,7 @@
     } else {
       pintarCanales(leads, { perdidas: consultas[10].data, reuniones: consultas[11].data, cotizaciones: consultas[12].data }, r);
     }
-    pintarReuniones(reuniones, ahora);
+    pintarReuniones();
     pintarSeguimiento(leads, ahora);
     pintarWhatsApp(consultas[2].data || [], consultas[3].count, consultas[8].count);
     pintarIA(consultas[4].data, consultas[5].data);
@@ -214,31 +213,87 @@
     }).join(' · ') : '');
   }
 
+  // ---------- Reuniones: Google Calendar + ficha del cliente ----------
+  // Google Calendar tiene todas las reuniones; la tabla reuniones agrega el cliente y quién la agendó.
+  var filasReuniones = [], eventosGoogle = null, fallaGoogle = '', turnoReuniones = 0;
+
+  function consultaReuniones(ahora) {
+    return db.from('reuniones').select('id,fecha,tipo,estado,meet_url,lugar,agendada_por,created_at,google_event_id,leads(id,nombre,empresa)')
+      .gte('fecha', new Date(ahora - DIA).toISOString()).lte('fecha', new Date(+ahora + 8 * DIA).toISOString()).order('fecha');
+  }
+  function sumarDias(s, n) { var d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+
+  async function leerGoogle() {
+    var turno = ++turnoReuniones, hoy = ymd(new Date());
+    try {
+      var s = await db.auth.getSession();
+      var r = await fetch('/api/calendario?desde=' + hoy + '&hasta=' + sumarDias(hoy, 8), { headers: { Authorization: 'Bearer ' + s.data.session.access_token } });
+      var d = await r.json();
+      if (!d.ok) throw new Error(d.error);
+      if (turno !== turnoReuniones) return;
+      eventosGoogle = d.eventos.filter(function (e) { return e.tipo === 'reunion' && !e.todo_el_dia && !e.rechazada; });
+      fallaGoogle = '';
+    } catch (e) {
+      if (turno !== turnoReuniones) return;
+      eventosGoogle = null;
+      fallaGoogle = 'No pude leer tu Google Calendar: puede faltar alguna reunión.';
+    }
+    pintarReuniones();
+  }
+  // Tras un cambio en Mi semana: vuelve a leer el calendario y la tabla.
+  async function actualizarReuniones() {
+    var r = await consultaReuniones(new Date());
+    if (!r.error) filasReuniones = r.data;
+    await leerGoogle();
+  }
+
+  // Una sola lista, sin repetir la que está en los dos lados. La hora que vale es la de Google.
+  function unirReuniones(filas, eventos) {
+    var porEvento = {};
+    eventos.forEach(function (e) { porEvento[e.id] = e; });
+    var lista = filas.map(function (f) {
+      var e = f.google_event_id && porEvento[f.google_event_id];
+      if (!e) return f;
+      delete porEvento[f.google_event_id];
+      return Object.assign({}, f, { fecha: e.instante, meet_url: e.meet || f.meet_url, estado: f.estado === 'cancelada' ? 'agendada' : f.estado });
+    });
+    Object.keys(porEvento).forEach(function (id) {
+      var e = porEvento[id];
+      lista.push({ fecha: e.instante, titulo: e.titulo, lead_id: e.lead_id, meet_url: e.meet, lugar: e.lugar, estado: 'agendada', enlace: e.enlace });
+    });
+    return lista.filter(function (r) { return r.estado !== 'cancelada'; })
+      .sort(function (a, b) { return new Date(a.fecha) - new Date(b.fecha); });
+  }
+
   function itemReunion(re, conDia) {
     var lead = re.leads;
-    var nombre = lead ? lead.nombre + (lead.empresa ? ' · ' + lead.empresa : '') : 'Lead';
+    var nombre = lead ? lead.nombre + (lead.empresa ? ' · ' + lead.empresa : '') : re.titulo || 'Lead';
+    var ficha = (lead && lead.id) || re.lead_id;
     var donde = re.meet_url
       ? el('a', { href: re.meet_url, target: '_blank', rel: 'noopener', text: 'Abrir Meet' })
-      : el('span', { class: 'muted', text: re.lugar || (re.tipo === 'presencial' ? 'Presencial' : 'Online') });
+      : re.lugar || re.tipo ? el('span', { class: 'muted', text: re.lugar || (re.tipo === 'presencial' ? 'Presencial' : 'Online') })
+        : re.enlace ? el('a', { href: re.enlace, target: '_blank', rel: 'noopener', text: 'Abrir en Google Calendar' }) : null;
     return el('li', null, [
       el('strong', { text: (conDia ? fmtDiaHora : fmtHora).format(new Date(re.fecha)) }), ' ',
-      lead ? el('a', { href: '/panel/#/lead/' + lead.id, text: nombre }) : nombre,
+      ficha ? el('a', { href: '/panel/#/lead/' + ficha, text: nombre }) : nombre,
       el('p', null, [donde, re.agendada_por === 'agente' ? el('span', { class: 'muted', text: ' · agendó la asistente' }) : null])
     ]);
   }
-
-  function pintarReuniones(reuniones, ahora) {
-    var hoy = ymd(ahora);
-    var activas = reuniones.filter(function (r) { return r.estado !== 'cancelada'; });
+  function pintarReuniones() {
+    var ahora = new Date(), hoy = ymd(ahora), leyendo = !eventosGoogle && !fallaGoogle;
+    var activas = unirReuniones(filasReuniones, eventosGoogle || []);
     var deHoy = activas.filter(function (r) { return ymd(new Date(r.fecha)) === hoy; });
     var proximas = activas.filter(function (r) { return ymd(new Date(r.fecha)) > hoy; });
-    texto('k-reuniones', fmtNum.format(deHoy.length));
+    texto('k-reuniones', leyendo ? '…' : fallaGoogle && !deHoy.length ? '—' : fmtNum.format(deHoy.length));
     var siguiente = deHoy.filter(function (r) { return new Date(r.fecha) >= ahora; })[0];
-    texto('k-reuniones-nota', siguiente ? 'Próxima a las ' + fmtHora.format(new Date(siguiente.fecha)) : proximas.length + ' en los próximos 7 días');
+    texto('k-reuniones-nota', leyendo ? 'Leyendo tu calendario' : siguiente ? 'Próxima a las ' + fmtHora.format(new Date(siguiente.fecha)) : proximas.length + ' en los próximos 7 días');
+    texto('reuniones-aviso', fallaGoogle);
+    $('reuniones-aviso').hidden = !fallaGoogle;
     var lh = vaciar($('reuniones-hoy')), ls = vaciar($('reuniones-semana'));
-    if (!deHoy.length) lh.appendChild(el('li', { class: 'vacio', text: 'No tienes reuniones hoy.' }));
+    var vacia = function (t) { return el('li', { class: 'vacio', text: leyendo ? 'Leyendo tu calendario…' : t }); };
+    if (!deHoy.length) lh.appendChild(vacia(fallaGoogle ? 'Sin reuniones registradas en el panel.' : 'No tienes reuniones hoy.'));
     deHoy.forEach(function (r) { lh.appendChild(itemReunion(r, false)); });
-    if (!proximas.length) ls.appendChild(el('li', { class: 'vacio', text: 'Sin reuniones agendadas.' }));
+    if (!proximas.length) ls.appendChild(vacia(fallaGoogle ? 'Sin reuniones registradas en el panel.' : 'Sin reuniones agendadas.'));
     proximas.forEach(function (r) { ls.appendChild(itemReunion(r, true)); });
   }
 
@@ -467,7 +522,7 @@
     try { localStorage.setItem('hz_no_contar', '1'); } catch (e) {}
     $('cargando').hidden = true;
     $('vista-resumen').hidden = false;
-    await Promise.all([cargar(), cargarMarketing(session.access_token)]);
+    await Promise.all([cargar(), leerGoogle(), cargarMarketing(session.access_token)]);
   }
 
   // Seguidores y avance del plan. No depende del periodo: siempre se mide desde el inicio del plan.
@@ -484,6 +539,7 @@
   }
 
   $('periodo').addEventListener('change', cargar);
+  window.addEventListener('hz-agenda-cambio', actualizarReuniones);
   $('btn-salir').addEventListener('click', async function () {
     await db.auth.signOut();
     location.replace('/panel/');
