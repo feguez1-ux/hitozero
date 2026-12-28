@@ -322,6 +322,14 @@
 .lm-informe h3{margin:18px 0 6px;font:600 18px "Montserrat",sans-serif;color:var(--titulo)}
 .lm-informe h3:focus{outline:0}
 .cz-adicionales{list-style:none;margin:0;padding:0}
+.lm-zona.leyendo{opacity:.55;pointer-events:none}
+.cz-cambio{border-color:var(--ambar)}
+.cz-cambio h3{margin:0 0 6px}
+.cz-cambio .cz-valores{max-width:440px;margin:10px 0}
+.cz-cambio dd s{margin-right:8px;color:var(--muted);font:400 14px "Inter",sans-serif}
+.cz-cambio .cz-valores div:last-child dd{font-size:inherit}
+.cz-cambio ul,#leido .cz-avanzado>ul:not(.cz-adicionales){margin:8px 0 12px;padding-left:20px;display:grid;gap:6px}
+.cz-cambio .lm-botones{margin-top:14px}
 .lm-botones{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .cz-adicionales li{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:10px 0;border-top:1px solid var(--line)}
 .cz-adicionales label{flex-direction:row;align-items:flex-start;gap:12px;flex:1;cursor:pointer;font-weight:400}
