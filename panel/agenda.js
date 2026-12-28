@@ -139,10 +139,13 @@
       ultimaCarga = Date.now();
       mensaje('');
       pintar();
+      if (enSilencio) avisarCambio();
     } catch (e) {
       if (turno === pedido) mensaje(e.message, true);
     }
   }
+  // El Resumen vuelve a leer las reuniones de hoy y de la semana.
+  function avisarCambio() { window.dispatchEvent(new Event('hz-agenda-cambio')); }
   function mensaje(t, error) {
     aviso.textContent = t || '';
     aviso.classList.toggle('error', !!error);
@@ -416,6 +419,7 @@
     datos.eventos = datos.eventos.filter(function (x) { return x.id !== ev.id; });
     if (ymd(ev.inicio) < masDias(lunes, 7) && ev.fin > lunes) datos.eventos.push(ev);
     pedido++; // descarta una lectura que venga en camino con el dato anterior
+    avisarCambio();
   }
 
   // ---------- Avisos breves y confirmación ----------
@@ -517,7 +521,17 @@
       invitar.disabled = !(l && l.correo);
       invitarTexto.textContent = l && l.correo ? 'Enviarle la invitación a ' + l.correo : 'No tiene correo en su ficha: avísale tú la hora';
     }
+    // "Reunión con…" se clasifica sola como reunión, mientras no se haya elegido otro tipo.
+    var eligioTipo = false;
+    titulo.addEventListener('input', function () {
+      if (!nuevo || eligioTipo || !/^\s*(reuni[oó]n|junta|entrevista)\b/i.test(titulo.value)) return;
+      eligioTipo = true;
+      f.tipo.value = 'reunion';
+      f.mover.value = '0';
+      ajustar();
+    });
     f.addEventListener('change', function (c) {
+      if (c.target.name === 'tipo') eligioTipo = true;
       if (c.target.name === 'tipo' && nuevo) f.mover.value = MOVIBLE_AL_CREAR[f.tipo.value] ? '1' : '0';
       if (c.target.name === 'cliente' && cliente.value) hasta.value = masMin(fecha.value + 'T' + desde.value, datos ? datos.minutos : 30).slice(11);
       if (c.target.name === 'desde') { hasta.value = masMin('2000-01-01T' + desde.value, largo).slice(11); }
@@ -589,9 +603,9 @@
           if (!r.invitado) partes.push('Avísale la hora al cliente.');
           brindar(partes.join(' '), r.invitado ? null : { texto: 'Escribirle', href: '/panel/#/lead/' + con + '/whatsapp' });
           window.dispatchEvent(new Event('hz-alertas-cambio'));
-          if (lunesDe(inicio) !== lunes) ir(inicio); else cargar(true);
+          if (lunesDe(inicio) !== lunes) { ir(inicio); avisarCambio(); } else cargar(true);
         } else {
-          if (nuevo && lunesDe(inicio) !== lunes) ir(inicio);
+          if (nuevo && lunesDe(inicio) !== lunes) { ir(inicio); avisarCambio(); }
           else { reemplazar(r.evento); pintar(); }
           brindar(nuevo ? 'Agendada en tu Google Calendar.' : 'Cambios guardados en tu Google Calendar.');
         }
@@ -629,6 +643,7 @@
       dlg.close();
       if (datos) datos.eventos = datos.eventos.filter(function (x) { return x.id !== e.id; });
       pedido++;
+      avisarCambio();
       if (e.lead_id) window.dispatchEvent(new Event('hz-alertas-cambio'));
       brindar('Eliminada de tu Google Calendar.');
       pintar();

@@ -36,8 +36,10 @@ function tipoDe(ev) {
   if (pr.leadDe(ev)) return 'reunion';
   const guardado = pr.privadas(ev).hz_tipo;
   if (COLORES[guardado]) return guardado;
-  const pista = PISTAS.find(([, re]) => re.test(ev.summary || ''));
-  return pista ? pista[0] : pr.invitados(ev).length ? 'reunion' : 'trabajo';
+  const pista = (PISTAS.find(([, re]) => re.test(ev.summary || '')) || [])[0];
+  // Con invitados o enlace de Meet es una reunión, salvo que el título diga que es algo personal.
+  if (pista !== 'personal' && (pr.invitados(ev).length || ev.hangoutLink)) return 'reunion';
+  return pista || 'trabajo';
 }
 
 // Lo que necesita el panel de un evento de Google.
@@ -47,10 +49,12 @@ function resumir(ev) {
   const local = (x) => cal.fechaLocalIso(new Date(cal.instante(x))).slice(0, 16);
   return {
     id: ev.id, titulo: ev.summary || 'Sin título', todo_el_dia: dia,
+    instante: new Date(cal.instante(ev.start)).toISOString(),
     inicio: dia ? ev.start.date : local(ev.start), fin: dia ? ev.end.date : local(ev.end),
     lugar: ev.location || '', descripcion: ev.description || '', tipo: tipoDe(ev),
     movible: pr.esMovible(ev), motivo_fijo: pr.motivoFijo(ev), ocupa: pr.ocupa(ev),
     lead_id: pr.leadDe(ev), invitados: pr.invitados(ev).length,
+    rechazada: (ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined'),
     editable: !ev.organizer || Boolean(ev.organizer.self) || Boolean(ev.guestsCanModify),
     repetido: Boolean(ev.recurringEventId), meet: ev.hangoutLink || null, enlace: ev.htmlLink || null,
     movida_de: p.hz_movida_de || null, movida_por: p.hz_movida_por || null,
