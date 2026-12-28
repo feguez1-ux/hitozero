@@ -6,7 +6,7 @@
 }
 .tema[data-modo=noche]{
   color-scheme:dark;
-  --titulo:#fff;--ink:#eef1ff;--muted:#b9c4ff;--bg:#0a0f9e;--card:rgba(122,140,255,.13);--line:rgba(190,205,255,.24);
+  --titulo:#fff;--ink:#eef1ff;--muted:#ccd5ff;--bg:#0a0f9e;--card:rgba(122,140,255,.13);--line:rgba(190,205,255,.24);
   --blue:#9cc3ff;--cyan:#5fe6ff;--danger:#ffb0a8;--ok:#7df2b8;--shadow:0 18px 50px rgba(3,4,60,.38);
   --campo:rgba(5,8,92,.5);--solido:#1218a8;--brillo:inset 0 1px 0 rgba(255,255,255,.22);--barra:rgba(6,9,92,.62);--pista:rgba(190,205,255,.16);
   --fondo:radial-gradient(1100px 700px at 72% -8%,#2a3cff 0,transparent 62%),radial-gradient(900px 700px at 0 100%,#3a0d94 0,transparent 60%),radial-gradient(900px 600px at 100% 90%,#0a0a6b 0,transparent 65%),linear-gradient(180deg,#0912e0,#0b0c94);
@@ -51,9 +51,14 @@
 .tema :is(input,select,textarea):focus{border-color:var(--ambar);box-shadow:0 0 0 3px rgba(255,181,46,.28)}
 .tema select option{background:var(--solido);color:var(--ink)}
 .tema input:is([type=checkbox],[type=radio]){accent-color:var(--ambar-2)}
+.tema[data-modo=noche] input:is([type=checkbox],[type=radio]){appearance:none;flex:none;min-width:18px;min-height:18px;padding:0;border:1.5px solid rgba(190,205,255,.55);border-radius:5px;background:var(--campo) center/80% no-repeat;cursor:pointer}
+.tema[data-modo=noche] input[type=radio]{border-radius:50%}
+.tema[data-modo=noche] input:is([type=checkbox],[type=radio]):checked{border-color:var(--ambar);background-color:var(--ambar)}
+.tema[data-modo=noche] input[type=checkbox]:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%232a1500' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.tema[data-modo=noche] input[type=radio]:checked{box-shadow:inset 0 0 0 3px var(--solido)}
 .tema .dialogo{background:var(--solido);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:var(--brillo),0 30px 90px rgba(3,4,60,.55)}
 .tema .dialogo::backdrop{background:rgba(4,5,60,.6);backdrop-filter:blur(4px)}
-.tema .btn{color:var(--ambar-tinta);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 24px rgba(255,160,30,.32)}
+.tema .btn{text-decoration:none;white-space:nowrap;color:var(--ambar-tinta);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 24px rgba(255,160,30,.32)}
 .tema .btn:hover{filter:brightness(1.06)}
 .tema .btn.btn-rojo{background:linear-gradient(180deg,#ff6a5c,#d92f2f);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
 
@@ -64,11 +69,70 @@
 .tema .barra-valor{background:linear-gradient(90deg,#4f86ff,#8fc0ff)}
 .tema .barra-valor.b-ganado{background:linear-gradient(90deg,#1ea565,#6fe6a8)}
 .tema .dia-barra{background:linear-gradient(180deg,#8fc0ff,#4f86ff)}
-.tema .pr-tablero{border-radius:20px;background:linear-gradient(160deg,#1a2be0,#0c0f86 70%);border:1px solid rgba(190,205,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),var(--shadow)}
-.tema .sg-pendiente,.tema .duplicados{background:rgba(255,181,46,.14);border-color:rgba(255,181,46,.5)}
+.tema .pr-tablero{--cyan:#5fe6ff;border-radius:20px;background:linear-gradient(160deg,#1a2be0,#0c0f86 70%);border:1px solid rgba(190,205,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),var(--shadow)}
+.tema .sg-pendiente:not(.al-item .sg-pendiente),.tema .duplicados{background:rgba(255,181,46,.14);border-color:rgba(255,181,46,.5)}
 .tema .sg-pendiente .sg-situacion{color:var(--titulo)}
 .tema ::placeholder{color:var(--muted);opacity:.75}
-/* Las etiquetas de estado tienen fondo claro en los dos modos. */
-.tema .badge{color:#0b1266}
-.tema .badge:is(.s-activa,.c-pagado,.e-ganado){color:#14713f}
-.tema .badge.c-rechazado{color:#b3261e}
+/* Las etiquetas de estado tienen fondo claro en los dos modos: su texto va siempre oscuro. */
+.tema .badge:not([class*=" e-"],[class*=" m-"],[class*=" cl-e-"],.cl-t-cerrado,.cl-t-operacion){color:#0b1266}
+.tema :is(.s-activa,.c-pagado,.e-ganado,.m-publicada,.cl-e-pagado,.cl-t-operacion){color:#14713f}
+.tema :is(.badge.c-rechazado,.cl-e-vencido){color:#b3261e}
+
+/* Ingreso */
+.tema .login{background:none}
+.tema .login-card{padding:36px 32px;border-radius:26px}
+.tema .login-logo{background:#071045;border-radius:999px;padding:9px 18px;height:46px}
+
+/* Pestañas y filtros en píldora */
+.tema :is(.pestanas,.cl-pestanas){width:fit-content;max-width:100%;gap:2px;padding:5px;margin:8px 0 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);box-shadow:var(--brillo);overflow-x:auto;scrollbar-width:none}
+.tema :is(.pestanas,.cl-pestanas) a{flex:none;margin:0;padding:8px 16px;border:0;border-radius:999px;white-space:nowrap}
+.tema :is(.pestanas,.cl-pestanas) a:hover{color:var(--titulo)}
+.tema :is(.pestanas,.cl-pestanas) a.activo,.tema .chip[aria-pressed=true]{color:var(--ambar-tinta);background:var(--grad);border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+.tema :is(.chip,.al-accion,.adjunto){background:var(--card);border-color:var(--line);color:var(--ink);border-radius:999px}
+.tema .chip[aria-pressed=true]{color:var(--ambar-tinta)}
+.tema :is(.chip,.al-accion,.adjunto):hover{border-color:var(--ambar)}
+
+/* Superficies secundarias: van sobre el fondo o dentro de una tarjeta */
+.tema :is(.pieza,.vacio-caja,.calendario,.hoy-nada,.gerencia,.experto,.pl-hoy,.pl-grupo,.pl-pasos button,.pl-semana li,.pl-campanas>li){background:var(--card);border-color:var(--line);box-shadow:var(--brillo)}
+.tema :is(.pieza,.vacio-caja,.calendario,.hoy-nada,.gerencia,.experto,.pl-hoy,.pl-grupo,.pl-pasos button,.pl-campanas>li){border-radius:20px}
+.tema :is(.rs-paso,#rs-ordenar,.equipo-caja,#pieza-pedido,.texto-ig,.chat,.cal-dia-nombre,.cal-dia.fuera){background:var(--pista)}
+.tema :is(.pieza,.tarjeta,.plantilla,.pl-pasos button,.sim-opcion):hover{border-color:var(--ambar)}
+.tema :is(.plantilla:has(input:checked),#lista-skills li.elegida,.pl-pasos button[aria-pressed=true]){border-color:var(--ambar);background:rgba(255,181,46,.13)}
+.tema :is(.cl-aviso,.gerencia){background:rgba(255,181,46,.12);border:1px solid rgba(255,181,46,.55)}
+.tema .rs-pendiente{color:var(--titulo)}
+.tema #ficha-reunion{border-top:1px solid var(--ambar)}
+.tema :is(.rs-pie,#pieza-msg:not(:empty),#plan-msg:not(:empty)){background:var(--solido)}
+.tema .lista li{border-radius:14px}
+
+/* Embudo y conversación */
+.tema .columna{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--brillo)}
+.tema .columna.sobre{border-color:var(--ambar);background:rgba(255,181,46,.13)}
+.tema :is(.tarjeta,.sim-opcion){background:var(--pista);border-color:var(--line);border-radius:14px;box-shadow:var(--brillo)}
+.tema[data-modo=dia] :is(.tarjeta,.sim-opcion){background:#fff}
+.tema .timeline li::before{background:var(--ambar);box-shadow:0 0 0 3px rgba(255,181,46,.22)}
+.tema .burbuja{background:var(--card);border-color:var(--line);border-radius:14px}
+.tema .burbuja.b-agente{background:rgba(80,140,255,.3)}
+.tema .burbuja.b-felipe{background:rgba(40,190,120,.28)}
+.tema .burbuja.b-sistema{background:rgba(160,110,255,.28)}
+.tema .burbuja-meta{color:var(--ink)}
+.tema .gasto-cifras strong{font-weight:600}
+
+/* Marketing */
+.tema .hoy-pieza{border-radius:24px;background:linear-gradient(160deg,#1a2be0,#0c0f86 70%);border:1px solid rgba(190,205,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),var(--shadow)}
+.tema .hoy-pieza :is(.btn-link,a:not(.btn)){color:#9cc3ff}
+.tema .hoy-pieza .falla{color:#ffc2c2}
+.tema .sin-diseno{border-color:var(--line)}
+.tema .cal-dia.hoy .cal-num,.tema :is(.actual,[aria-pressed=true]) .paso-n{background:var(--ambar);color:var(--ambar-tinta)}
+.tema .paso-n{background:var(--pista);color:var(--titulo)}
+.tema .hecho .paso-n{background:#1b7f4b;color:#fff}
+.tema .pasos button{border-top-color:var(--pista)}
+.tema .pasos .actual button{border-color:var(--ambar)}
+.tema .pasos .hecho button{border-color:var(--ok)}
+.tema .pl-semana .completo{background:rgba(40,190,120,.22)}
+/* La vista de Instagram conserva el fondo blanco de la aplicación. */
+.tema .ig{background:#fff;color:#141a4d;border-radius:20px}
+.tema .ig-medio{background:#eef1fb}
+.tema .ig-medio p{color:#535b8c}
+.tema .ig-flecha{color:#0b1266}
+.tema .ig-puntos i.activo{background:#1f3fe0}
+.tema .vista iframe{border-radius:16px}

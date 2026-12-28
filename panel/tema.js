@@ -8,7 +8,19 @@
   raiz.classList.add('tema');
   raiz.dataset.modo = modo;
 
+  // En pantallas angostas las pestañas se deslizan: la activa siempre queda a la vista.
+  function centrarActiva(nav) {
+    var a = nav.querySelector('a.activo');
+    if (a) nav.scrollLeft += a.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - a.offsetWidth) / 2;
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.top-nav,.pestanas,.cl-pestanas').forEach(function (nav) {
+      var centrar = centrarActiva.bind(null, nav);
+      new ResizeObserver(centrar).observe(nav); // también avisa cuando la vista deja de estar oculta
+      new MutationObserver(centrar).observe(nav, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    });
+
     var barra = document.querySelector('.top-user');
     if (!barra) return;
     var b = document.createElement('button');
