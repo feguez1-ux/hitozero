@@ -21,6 +21,7 @@ const paquete = path.join(path.resolve(salida), 'sistema-comercial');
 const leer = (a) => fs.readFileSync(path.join(raiz, a), 'utf8');
 const enRegex = (t) => t.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const problemas = [];
+const ICONO = /^(sistema\/)?panel\/iconos\/[\w-]+\.webp$/; // dibujos genéricos del panel, sin marca: se copian tal cual
 
 // Datos de Hito Zero. El RUT y el domicilio no se repiten aquí: se leen de donde ya están.
 const ficha = JSON.parse(leer('plantilla/hitozero.json'));
@@ -83,7 +84,7 @@ let iguales = 0;
 for (const a of todos) {
   if (R.omitir.some((re) => re.test(a))) continue;
   if (!esTexto(a)) {
-    if (a !== '.gitignore' && !/^(panel\/vendor|licencias)\//.test(a)) problemas.push('Archivo que no se sabe tratar: ' + a);
+    if (a !== '.gitignore' && !ICONO.test(a) && !/^(panel\/vendor|licencias)\//.test(a)) problemas.push('Archivo que no se sabe tratar: ' + a);
     escribir(a, fs.readFileSync(path.join(raiz, a)));
     continue;
   }
@@ -117,6 +118,7 @@ fs.writeFileSync(path.join(paquete, 'VERSION'), execFileSync('git', ['log', '-1'
 // 4. Revisión: nada de Hito Zero, ninguna clave, ningún dato personal.
 const nombres = archivos(paquete);
 for (const a of nombres) {
+  if (ICONO.test(a)) continue;
   const terceros = /^sistema\/(panel\/vendor|licencias)\//.test(a) || a.endsWith('package-lock.json');
   const contenido = fs.readFileSync(path.join(paquete, a), 'utf8');
   const reglas = terceros ? R.prohibido.slice(0, 5).concat(privados) : R.prohibido.concat(R.secretos, privados);

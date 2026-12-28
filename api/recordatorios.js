@@ -8,6 +8,9 @@
 // una plantilla aprobada (nombres configurables abajo). Cada recordatorio se intenta una
 // sola vez: si falla, queda anotado en el historial del lead.
 //
+// Antes de enviar, revisa si Felipe movió o eliminó reuniones en Google Calendar y actualiza la
+// tabla reuniones, para que el recordatorio salga a la hora correcta.
+//
 // Variables de entorno:
 //   WHATSAPP_PLANTILLA_24H         (opcional) por defecto recordatorio_experto_24h  ({{1}} nombre, {{2}} fecha)
 //   WHATSAPP_PLANTILLA_15M         (opcional) por defecto recordatorio_experto_15m  ({{1}} nombre, {{2}} link o lugar)
@@ -18,6 +21,7 @@ const { conectar, pedir, q } = require('./_lib/db');
 const { enviarTexto, enviarPlantilla } = require('./_lib/whatsapp');
 const { primerNombre, waIdDe, ventanaAbierta } = require('./_lib/cliente');
 const cal = require('./_lib/calendario');
+const { sincronizar } = require('./_lib/reuniones');
 
 const MIN = 60000;
 const ANTICIPACION_24H = 24 * 60 * MIN;
@@ -104,6 +108,12 @@ module.exports = async (req, res) => {
   const resumen = { revisadas: 0, enviados: 0, errores: 0 };
   try {
     if (!(await autorizado(req, db))) return res.status(401).json({ ok: false });
+    if (cal.configurado()) {
+      // 20 min hacia atrás: si una ejecución falla, la siguiente alcanza a ver los mismos cambios.
+      await cal.listarEventos({ updatedMin: new Date(ahora - 20 * MIN).toISOString(), showDeleted: 'true' })
+        .then((eventos) => sincronizar(db, eventos))
+        .catch((e) => console.error('recordatorios: calendario', e.message));
+    }
     const reuniones = await pedir(db, 'reuniones?select=id,fecha,tipo,lugar,meet_url,created_at,recordatorio_24h,recordatorio_15m,' +
       'leads(id,nombre,telefono)&estado=eq.agendada' +
       '&fecha=gt.' + q(new Date(ahora).toISOString()) +
