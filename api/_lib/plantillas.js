@@ -345,12 +345,13 @@ const PLANTILLAS = {
         ], { encabezado: false, col1: 120 });
         seccion('Servicio propuesto');
         parrafo(contenido.servicio);
-        if (contenido.etapas.length) parrafo([{ t: 'Etapas incluidas:', b: true }], { despues: 2 });
-        contenido.etapas.forEach((e, i) => parrafo((i + 1) + '. ' + e, { despues: 0 }));
+        if (contenido.etapas.length) parrafo([{ t: contenido.servicios ? 'Etapas y semanas estimadas:' : 'Etapas incluidas:', b: true }], { despues: 2 });
+        contenido.etapas.forEach((e, i) => parrafo((i + 1) + '. ' + e, { despues: contenido.servicios && i === contenido.etapas.length - 1 ? 10 : 0 }));
         (contenido.servicios || []).forEach((x) => {
           espacio(60);
           parrafo([{ t: x.nombre + '. ', b: true }, { t: x.resumen }], { despues: 1 });
           if (x.incluye.length) parrafo('Incluye: ' + x.incluye.join('; ') + '.', { size: 9.5, color: GRIS, despues: 1 });
+          if (x.fuera.length) parrafo('No incluye: ' + x.fuera.join('; ') + '.', { size: 9.5, color: GRIS, despues: 1 });
           if (x.aparte) parrafo('Aparte: ' + x.aparte, { size: 9.5, color: GRIS, despues: 1 });
           parrafo('', { despues: 6 });
         });
@@ -409,11 +410,13 @@ const PLANTILLAS = {
         parrafo('Hito Zero y la Empresa se denominarán conjuntamente “las Partes”, y acuerdan lo siguiente.');
         seccion('Condiciones comerciales');
         tabla([['Condición', 'Detalle'], ...k.condiciones], { col1: 200 });
+        parrafo([{ t: 'Etapas y semanas estimadas, contadas desde el inicio: ', b: true }, { t: k.etapas.join(' ') }]);
         espacio(130); // el título no queda solo al final de la página
         seccion('Servicios contratados');
         k.servicios.forEach((x) => {
           espacio(50);
-          parrafo([{ t: x.nombre + '. ', b: true }, { t: x.incluye.length ? 'Incluye: ' + x.incluye.join('; ') + '.' : x.resumen }], { despues: x.aparte ? 1 : 6 });
+          parrafo([{ t: x.nombre + '. ', b: true }, { t: x.incluye.length ? 'Incluye: ' + x.incluye.join('; ') + '.' : x.resumen }], { despues: x.aparte || x.fuera.length ? 1 : 6 });
+          if (x.fuera.length) parrafo('No incluye: ' + x.fuera.join('; ') + '.', { size: 9.5, color: GRIS, despues: x.aparte ? 1 : 6 });
           if (x.aparte) parrafo('Aparte: ' + x.aparte, { size: 9.5, color: GRIS, despues: 6 });
         });
         if (k.plan && k.plan.incluye.length) parrafo([{ t: k.plan.nombre + ', cada mes. ', b: true }, { t: 'Incluye: ' + k.plan.incluye.join('; ') + '.' }]);

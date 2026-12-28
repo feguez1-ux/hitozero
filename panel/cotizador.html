@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/panel/panel.css?v=13">
   <link rel="stylesheet" href="/panel/resumen.css?v=2">
   <link rel="stylesheet" href="/panel/tema.css?v=2">
-  <link rel="stylesheet" href="/panel/cotizador.css?v=2">
+  <link rel="stylesheet" href="/panel/cotizador.css?v=3">
   <script src="/panel/tema.js?v=2"></script>
 </head>
 <body>
@@ -64,6 +64,18 @@
           <div class="cz-aviso" id="aviso-pendiente" hidden><span id="texto-pendiente"></span> <button type="button" class="btn-link" id="btn-aprobar">Aprobar todos</button></div>
           <div id="grupos"></div>
 
+          <section class="card" id="seccion-gantt" aria-labelledby="t-gantt">
+            <div class="gt-cab">
+              <div>
+                <h2 id="t-gantt">Detalle del proyecto y carta Gantt</h2>
+                <p class="sub">Marca o desmarca tareas: el precio, los plazos y las barras cambian al instante. Las opcionales parten sin marcar y suman al precio.</p>
+              </div>
+              <button type="button" class="btn-link" id="btn-gantt"></button>
+            </div>
+            <div class="gt" id="gantt"></div>
+            <p class="muted" id="gantt-pie"></p>
+          </section>
+
           <section aria-labelledby="t-planes" id="seccion-planes">
             <h2 class="cz-titulo" id="t-planes">Plan mensual</h2>
             <p class="sub" id="planes-texto"></p>
@@ -97,6 +109,17 @@
               <label>Permanencia mínima <span class="cz-sufijo"><input type="number" id="meses" min="0" max="60" step="1" inputmode="numeric"> meses</span></label>
             </div>
           </section>
+
+          <details class="card ct" id="control">
+            <summary><h2>Control del presupuesto <span class="cz-prueba">solo para ti</span></h2></summary>
+            <p class="sub">Compara lo que estimaste con lo que de verdad te costó. Llena las horas y los gastos cuando el proyecto esté en marcha. El cliente nunca ve esta tabla.</p>
+            <div class="ct-tabla"><table>
+              <thead><tr><th>Actividad</th><th>Horas estimadas</th><th>Presupuesto estimado</th><th>Horas reales</th><th>Gasto real</th><th>Diferencia</th></tr></thead>
+              <tbody id="ct-filas"></tbody>
+              <tfoot id="ct-total"></tfoot>
+            </table></div>
+            <p id="ct-lectura" role="status"></p>
+          </details>
         </div>
 
         <aside class="cz-resumen" id="resumen" aria-labelledby="t-resumen">
@@ -124,9 +147,9 @@
   </div>
 
   <script src="/panel/vendor/supabase-2.120.1.js"></script>
-  <script src="/panel/cotizador-catalogo.js?v=1"></script>
-  <script src="/panel/cotizador-calculo.js?v=1"></script>
-  <script src="/panel/cotizador.js?v=3"></script>
+  <script src="/panel/cotizador-catalogo.js?v=2"></script>
+  <script src="/panel/cotizador-calculo.js?v=2"></script>
+  <script src="/panel/cotizador.js?v=4"></script>
   <script src="/panel/aviso-alertas.js?v=1"></script>
 </body>
 </html>

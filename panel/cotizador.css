@@ -156,3 +156,86 @@
 
 .cz-salidas{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:center;margin-top:8px}
 .cz-datos .cz-ancho{grid-column:1/-1}
+
+/* Detalle del proyecto y carta Gantt */
+.gt-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.gt-cab .sub{margin:4px 0 12px}
+.gt-cab .btn-link{white-space:nowrap}
+.gt{--col:minmax(230px,38%) 92px minmax(0,1fr);font-size:13.5px}
+.gt-fila{display:grid;grid-template-columns:var(--col);gap:0 12px;align-items:center}
+.gt-enc{font-weight:600;font-size:12.5px;color:var(--muted);align-items:end;padding-bottom:6px}
+.gt-meses,.gt-dias{display:flex}
+.gt-meses span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--titulo);border-left:1px solid var(--line);padding:0 0 2px 5px;text-transform:capitalize}
+.gt-dias span{flex:1;min-width:0;border-left:1px solid var(--line);padding-left:5px;font-weight:500;font-variant-numeric:tabular-nums}
+.gt-valor{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gt-fase{border-top:1px solid var(--line);--barra:var(--ambar)}
+.gt-fase:nth-of-type(even){--barra:var(--cyan)}
+.gt-cabeza{cursor:pointer;list-style:none;min-height:48px;color:var(--titulo)}
+.gt-cabeza::-webkit-details-marker{display:none}
+.gt-cabeza .gt-nombre{display:flex;flex-direction:column;padding-left:22px;position:relative}
+.gt-cabeza .gt-nombre::before{content:"";position:absolute;left:4px;top:8px;border:5px solid transparent;border-left-color:var(--barra)}
+.gt-fase[open]>.gt-cabeza .gt-nombre::before{transform:rotate(90deg);transform-origin:3px 5px}
+.gt-cabeza strong{font:600 15px "Montserrat",sans-serif}
+.gt-cabeza small{font-size:12px;color:var(--muted)}
+.gt-cabeza .gt-valor{font-weight:600}
+.gt-tarea{min-height:44px}
+.gt-tarea .gt-nombre{padding:5px 0 5px 22px;min-width:0}
+.gt-tarea label{flex-direction:row;align-items:flex-start;gap:9px;font-size:13.5px;font-weight:500;color:var(--ink);cursor:pointer}
+.gt-tarea label input{flex:none;width:18px;height:18px;margin:1px 0 0}
+.gt-tarea label input:disabled{opacity:.55;cursor:default}
+.gt-marca{display:inline-block;margin-left:7px;font-size:11px;font-weight:500;color:var(--muted)}
+.gt-marca.opcional{padding:0 7px;border:1px dashed var(--ambar);border-radius:999px;color:var(--ink)}
+.gt-servicio{display:block;margin-left:27px;padding:2px 0;border:0;background:none;font:12px "Inter",sans-serif;color:var(--muted);text-align:left;cursor:pointer}
+.gt-servicio:hover{color:var(--blue);text-decoration:underline}
+.gt-tarea.fuera label>span,.gt-tarea.fuera .gt-valor{color:var(--muted)}
+.gt-tarea.fuera:not(.extra) label>span{text-decoration:line-through}
+.gt-pista{position:relative;align-self:stretch;min-height:22px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/var(--semanas)))}
+.gt-barra{position:absolute;top:50%;height:14px;transform:translateY(-50%);border-radius:5px;background:var(--barra);transition:left .25s,width .25s}
+.gt-cabeza .gt-barra{height:6px;border-radius:3px;opacity:.75}
+
+/* Control del presupuesto */
+.ct summary{cursor:pointer}
+.ct summary h2{display:inline;margin:0}
+.ct .cz-prueba{font-family:"Inter",sans-serif;font-weight:500;margin-left:6px;vertical-align:middle}
+.ct-tabla{overflow-x:auto}
+.ct table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+.ct :is(th,td){padding:8px 10px;border-bottom:1px solid var(--line);text-align:right}
+.ct :is(th,td):first-child{text-align:left}
+.ct thead th{font-size:12px;color:var(--muted);vertical-align:bottom}
+.ct tfoot :is(th,td){font-weight:700;color:var(--titulo);border-bottom:0}
+.ct td input{width:96px;text-align:right;padding:7px 9px}
+.ct .vacio{color:var(--muted)}
+.ct .mal{color:var(--danger);font-weight:600}
+.ct .bien{color:var(--ok);font-weight:600}
+#ct-lectura{margin:12px 0 0}
+
+/* Tareas en el diálogo de cada servicio */
+.cz-dialogo:has(.cz-tareas){width:min(860px,95vw)}
+.cz-tareas{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.cz-tarea{display:grid;grid-template-columns:minmax(0,1fr) 132px 66px 100px 142px auto;gap:8px;align-items:end;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.cz-tarea label{font-size:11.5px;gap:2px}
+.cz-tarea :is(input,select){width:100%;padding:8px;font-size:13.5px}
+
+@media (max-width:760px){
+  .gt{--col:minmax(0,1fr) auto}
+  .gt-enc>span{display:none}
+  .gt-enc>div,.gt-pista{grid-column:1/-1}
+  .gt-pista{height:20px;min-height:20px;margin-bottom:6px}
+  .gt-tarea.fuera .gt-pista{display:none}
+  .gt-cab{flex-direction:column}
+  .cz-tarea{grid-template-columns:1fr 1fr}
+  .cz-tarea>input:first-child{grid-column:1/-1}
+  .ct table,.ct :is(tbody,tfoot){display:block}
+  .ct thead{display:none}
+  .ct tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .ct :is(th,td){border:0;padding:2px 0;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .ct th{grid-column:1/-1;font-size:14.5px}
+  .ct td:empty{display:none}
+  .ct td:nth-child(2)::before{content:"Horas est."}
+  .ct td:nth-child(3)::before{content:"Estimado"}
+  .ct td:nth-child(4)::before{content:"Real"}
+  .ct td:nth-child(5)::before{content:"Gasto"}
+  .ct td:nth-child(6)::before{content:"Diferencia"}
+  .ct td input{width:80px}
+}
+@media (prefers-reduced-motion:reduce){.gt-barra{transition:none}}

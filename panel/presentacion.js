@@ -11,6 +11,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var fmtPesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
   var fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  var fmtDia = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'short' });
   var laminas = [], actual = 0;
 
   function el(tag, attrs, hijos) {
@@ -57,7 +58,7 @@
         return el('div', { class: 'grupo' }, [el('h3', { text: g.nombre }), el('p', { text: g.texto })].concat(g.servicios.map(function (s) {
           return el('details', null, [
             el('summary', { text: s.nombre + (s.unidad && s.cantidad > 1 ? ' (' + s.cantidad + ')' : '') }),
-            el('p', { text: s.resumen }), lista(s.incluye),
+            el('p', { text: s.resumen }), lista(Calculo.alcance(s).incluye),
             s.sirve ? el('p', { text: s.sirve }) : null,
             s.aparte ? el('p', { class: 'aparte', text: 'Se paga aparte: ' + s.aparte }) : null
           ]);
@@ -93,6 +94,13 @@
       d.plan && planes.length > 1 && c.adicionales.length ? el('p', { class: 'aparte', text: 'Cada valor ya suma los servicios mensuales que ese plan no cubre.' }) : null
     ]);
 
+    var g = Calculo.cronograma(d);
+    if (g.fases.length) lamina('Carta Gantt', 'gantt', [
+      el('h2', { text: 'Tu proyecto, semana a semana' }),
+      el('p', { class: 'bajada', text: plural(c.dias, 'día hábil', 'días hábiles') + (d.inicio ? ', con partida estimada el ' + fecha(d.inicio) : '') + '. Toca una fase para ver sus tareas.' }),
+      carta(g, d.inicio)
+    ]);
+
     var pasos = [
       [d.inicio ? fecha(d.inicio) : 'Al aceptar', 'Partimos', c.alInicio ? 'Aceptas la cotización y pagas ' + pesos(c.alInicio) + '.' : 'Aceptas la cotización.'],
       [plural(c.dias, 'día hábil', 'días hábiles'), 'Construimos', 'Te mostramos avances y ajustamos contigo.'],
@@ -105,6 +113,21 @@
       el('p', { class: 'cierre' }, ['El siguiente paso: ', el('em', { text: 'te enviamos la cotización formal' }), ' y la aceptas en línea.']),
       el('p', { class: 'aparte', text: 'Las fechas son estimadas y se confirman con el pago inicial y la información que necesitamos de tu empresa.' })
     ]);
+  }
+  // Fases y tareas elegidas con sus semanas. Sin valores ni horas: esos son de la inversión y del control interno.
+  function carta(g, inicio) {
+    var ancho = g.semanas * 5, semanas = [];
+    function barra(x) { return el('span', { class: 'pista' }, [el('span', { class: 'barra', style: 'left:' + x.desde / ancho * 100 + '%;width:' + (x.hasta - x.desde) / ancho * 100 + '%' })]); }
+    for (var i = 0; i < g.semanas; i++) semanas.push(el('span', { text: inicio ? fmtDia.format(new Date(Calculo.diaHabil(inicio, i * 5) + 'T12:00:00Z')) : 'S' + (i + 1) }));
+    var caja = el('div', { class: 'carta', style: '--semanas:' + g.semanas }, [el('div', { class: 'renglon enc' }, [el('span', { text: 'Semana del' }), el('span', { class: 'semanas' }, semanas)])]);
+    g.fases.forEach(function (f) {
+      var tareas = f.tareas.filter(function (x) { return x.activa; });
+      if (!tareas.length) return;
+      caja.append(el('details', null, [el('summary', { class: 'renglon' }, [el('strong', { text: f.nombre }), barra(f)])].concat(tareas.map(function (x) {
+        return el('div', { class: 'renglon' }, [el('span', { text: x.nombre }), barra(x)]);
+      }))));
+    });
+    return caja;
   }
   function repartoPago(c) {
     if (!c.contraEntrega) return 'Se paga al aceptar.';

@@ -74,7 +74,7 @@ function armarContrato(propuesta, lead, hoy) {
   condiciones.push(['Impuestos', c.inicial.iva ? 'Los valores incluyen IVA' : 'Boleta de honorarios']);
   return {
     datos, clausulas: clausulas || base, base, editado: !!clausulas, condiciones, monto, pendientes,
-    servicios: contenido.servicios, plan: contenido.plan,
+    servicios: contenido.servicios, etapas: contenido.etapas, plan: contenido.plan,
     fecha: fechaLarga(datos.fecha), correo: lead.correo || '',
   };
 }

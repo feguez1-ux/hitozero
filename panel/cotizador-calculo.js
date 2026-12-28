@@ -68,14 +68,91 @@
   }
 
   // ---------- Totales ----------
-  // Lo que cuesta un servicio al partir: si se cobra por unidad, su precio por la cantidad.
-  function valor(s) { return entero(s.inicial) * (s.unidad ? Math.max(1, entero(s.cantidad)) : 1); }
+  function unidades(s) { return s.unidad ? Math.max(1, entero(s.cantidad)) : 1; }
+  // Lo que cuesta un servicio al partir: sus tareas marcadas (o su precio, si no tiene tareas) por la cantidad.
+  function valor(s) {
+    var uno = s.tareas && s.tareas.length ? s.tareas.reduce(function (t, x) { return t + (activa(x) ? entero(x.valor) : 0); }, 0) : entero(s.inicial);
+    return uno * unidades(s);
+  }
+
+  // ---------- Tareas y carta Gantt ----------
+  var FASES = [['planificacion', 'Planificación'], ['requerimientos', 'Requerimientos'], ['diseno', 'Diseño'], ['desarrollo', 'Desarrollo'], ['pruebas', 'Pruebas'], ['entrega', 'Entrega']];
+  // Las indispensables siempre van. El resto parte marcado, salvo las opcionales, que suman al precio.
+  function activa(t) { return !!t.fija || (t.puesta == null ? !t.extra : !!t.puesta); }
+  // Reparte el pago inicial entre las tareas incluidas en proporción a lo que valían: su suma es siempre el precio del servicio.
+  function cuadrar(s) {
+    var base = (s.tareas || []).filter(function (t) { return !t.extra; });
+    if (!base.length) return s;
+    var meta = entero(s.inicial), suma = base.reduce(function (t, x) { return t + entero(x.valor); }, 0), resta = meta;
+    if (suma !== meta) {
+      base.forEach(function (t, i) {
+        var v = suma ? entero(t.valor) / suma * meta : meta / base.length;
+        t.valor = i === base.length - 1 ? resta : Math.min(resta, meta >= 100000 ? Math.round(v / 1000) * 1000 : Math.round(v));
+        resta -= t.valor;
+      });
+    }
+    s.horas = base.reduce(function (t, x) { return t + (Number(x.horas) || 0); }, 0);
+    return s;
+  }
+  function horas(s) {
+    var una = s.tareas && s.tareas.length ? s.tareas.reduce(function (t, x) { return t + (activa(x) ? Number(x.horas) || 0 : 0); }, 0) : Number(s.horas) || 0;
+    return una * unidades(s);
+  }
+  // Lo que se le dice al cliente que incluye, según las tareas marcadas, y lo que quedó fuera.
+  function alcance(s) {
+    var incluye = (s.incluye || []).slice(), fuera = [];
+    (s.tareas || []).forEach(function (t) {
+      if (t.extra) { if (activa(t)) incluye.push(t.nombre); return; }
+      if (activa(t)) return;
+      var i = incluye.indexOf(t.quita);
+      if (i >= 0) { if (t.deja) incluye[i] = t.deja; else incluye.splice(i, 1); }
+      fuera.push(t.nombre);
+    });
+    return { incluye: incluye, fuera: fuera };
+  }
+  // Ordena las tareas por fase y las reparte en los días hábiles del proyecto según sus horas.
+  // desde y hasta son posiciones: 0 es el comienzo del primer día hábil; una semana son 5.
+  function cronograma(p) {
+    var servicios = p.servicios || [], dias = entero(p.dias) || plazo(servicios), total = 0, hechas = 0;
+    var fases = FASES.map(function (f) { return { id: f[0], nombre: f[1], tareas: [] }; });
+    servicios.forEach(function (s) {
+      if (!(s.tareas && s.tareas.length) && !entero(s.inicial)) return; // solo mensual: parte con el plan, no con el proyecto
+      var lista = s.tareas && s.tareas.length ? s.tareas : [{ nombre: s.nombre, fase: 'desarrollo', horas: s.horas, valor: s.inicial, fija: true, sola: true }];
+      lista.forEach(function (t) {
+        var fase = fases.find(function (f) { return f.id === t.fase; }) || fases[3], va = activa(t);
+        var h = (Number(t.horas) || 0) * unidades(s);
+        if (va) total += h;
+        fase.tareas.push({ servicio: s, tarea: t, nombre: t.nombre, activa: va, horas: h, valor: entero(t.valor) * unidades(s) });
+      });
+    });
+    fases.forEach(function (f) {
+      f.valor = f.horas = 0;
+      f.tareas.forEach(function (x) {
+        if (!x.activa) return;
+        x.desde = total ? Math.min(dias - 1, Math.floor(hechas * dias / total + 1e-6)) : 0;
+        hechas += x.horas;
+        x.hasta = total ? Math.min(dias, Math.max(x.desde + 1, Math.ceil(hechas * dias / total - 1e-6))) : dias; // sin horas estimadas: todo el plazo
+        f.valor += x.valor; f.horas += x.horas;
+        f.desde = f.desde == null ? x.desde : Math.min(f.desde, x.desde);
+        f.hasta = Math.max(f.hasta || 0, x.hasta);
+      });
+    });
+    return { dias: dias, semanas: Math.max(1, Math.ceil(dias / 5)), fases: fases.filter(function (f) { return f.tareas.length; }) };
+  }
+  // "semana 1" o "semanas 2 a 4".
+  function semanas(x) {
+    var a = Math.floor(x.desde / 5) + 1, b = Math.max(a, Math.ceil(x.hasta / 5));
+    return a === b ? 'semana ' + a : 'semanas ' + a + ' a ' + b;
+  }
+  // Fecha del día hábil n (0 es el primero).
+  function diaHabil(inicio, n) { return sumarHabiles(sumarDias(inicio, -1), n + 1); }
+
   // Se avanza en paralelo, con unas 2 horas al día por proyecto: manda el trámite más largo o el total de horas.
   function plazo(servicios) {
-    var horas = servicios.reduce(function (t, s) { return t + (Number(s.horas) || 0) * (s.unidad ? Math.max(1, entero(s.cantidad)) : 1); }, 0);
-    return servicios.reduce(function (mayor, s) { return Math.max(mayor, entero(s.dias)); }, Math.ceil(horas / 2));
+    var suma = servicios.reduce(function (t, s) { return t + horas(s); }, 0);
+    return servicios.reduce(function (mayor, s) { return Math.max(mayor, entero(s.dias)); }, Math.ceil(suma / 2));
   }
-  // p: { servicios: [{ id, inicial, unidad, cantidad, mensual, dias, horas }], plan: { mensual, cubre } | null,
+  // p: { servicios: [{ id, inicial, unidad, cantidad, mensual, dias, horas, tareas }], plan: { mensual, cubre } | null,
   //      descuento: { tipo: 'no' | 'porcentaje' | 'monto', valor }, iva: 'no' | 'sumar',
   //      pct_inicio, inicio, dias (vacío: se calcula), dias_plan, meses }
   // El descuento rebaja solo el pago inicial. Los valores del catálogo son netos.
@@ -104,6 +181,7 @@
 
   return {
     agregar: agregar, quitar: quitar, calcular: calcular, valor: valor,
-    sumarDias: sumarDias, sumarHabiles: sumarHabiles
+    sumarDias: sumarDias, sumarHabiles: sumarHabiles, diaHabil: diaHabil,
+    fases: FASES, activa: activa, cuadrar: cuadrar, horas: horas, alcance: alcance, cronograma: cronograma, semanas: semanas
   };
 });
