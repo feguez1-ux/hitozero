@@ -94,6 +94,19 @@ details p,details ul{font-size:15px;margin:0 0 10px}
 .cierre{font-size:clamp(20px,2.4vw,30px);margin:0 0 12px}
 .cierre em{font-size:1.15em}
 
+/* De qué se compone y qué se puede sumar */
+dl{margin:10px 0 0}
+dt{font-weight:600;border-top:1px solid var(--linea);padding-top:10px}
+dd{margin:0 0 10px;font-size:15px;color:var(--suave)}
+.integra{margin-top:18px}
+.integra ul{list-style:none;padding:0;margin:12px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:14px 24px}
+.integra li{font-size:15px;color:var(--suave)}
+.integra strong{display:block;color:var(--tinta)}
+.integra small{display:block;font-size:13.5px;margin-top:2px}
+.monto{margin:0 0 4px}
+.monto strong{font:600 24px "Montserrat",sans-serif;color:var(--tinta);font-variant-numeric:tabular-nums}
+.crecer .plan p:last-child{margin-top:10px}
+
 /* Carta Gantt */
 .carta{background:var(--vidrio);border:1px solid var(--linea);border-radius:22px;padding:10px 24px 14px}
 .renglon{display:grid;grid-template-columns:minmax(200px,30%) minmax(0,1fr);gap:18px;align-items:center;min-height:38px;font-size:15px;color:var(--suave)}
@@ -102,7 +115,7 @@ summary.renglon::-webkit-details-marker{display:none}
 .renglon strong{font:600 18px "Montserrat",sans-serif}
 .enc{font-size:13.5px}
 .semanas{display:flex}
-.semanas span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;border-left:1px solid var(--linea);padding-left:6px}
+.semanas span{flex:1;min-width:0;white-space:nowrap;border-left:1px solid var(--linea);padding-left:6px}
 .pista{position:relative;align-self:stretch;background:repeating-linear-gradient(90deg,var(--linea) 0 1px,transparent 1px calc(100%/var(--semanas)))}
 .barra{position:absolute;top:50%;transform:translateY(-50%);height:10px;border-radius:5px;background:var(--azul)}
 summary .barra{height:22px;border-radius:7px;background:linear-gradient(90deg,var(--ambar),#ff9f1c)}

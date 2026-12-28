@@ -119,11 +119,11 @@
   // Mientras Felipe no elija un plan, acompaña a lo seleccionado.
   function proponerPlan() {
     if (p.datos.sin_plan || p.datos.plan_elegido) return;
-    p.datos.plan = clonar(buscar(planes, recomendado().id));
+    p.datos.plan = clonar(buscar(planes, recomendado(p.datos.servicios).id));
   }
   // El plan más completo que no encarece la mensualidad más de un 20% respecto del más barato.
-  function recomendado() {
-    var totales = planesVisibles().map(function (x) { return { id: x.id, total: Calculo.calcular({ servicios: p.datos.servicios, plan: x }).mensual.neto }; });
+  function recomendado(elegidos) {
+    var totales = planesVisibles().map(function (x) { return { id: x.id, total: Calculo.calcular({ servicios: elegidos, plan: x }).mensual.neto }; });
     var minimo = Math.min.apply(null, totales.map(function (t) { return t.total; }));
     return totales.filter(function (t) { return t.total <= minimo * 1.2; }).pop();
   }
@@ -157,6 +157,7 @@
     pintarGrupos();
     pintarGantt();
     pintarPlanes();
+    pintarAdicionales();
     pintarCondiciones();
     pintarResumen();
   }
@@ -370,7 +371,7 @@
   }
 
   function pintarPlanes() {
-    var cont = $('planes'), lista = planesVisibles(), mejor = recomendado().id, actual = p.datos.plan && p.datos.plan.id;
+    var cont = $('planes'), lista = planesVisibles(), mejor = recomendado(p.datos.servicios).id, actual = p.datos.plan && p.datos.plan.id;
     $('planes-texto').textContent = 'Comienza ' + plural(p.datos.dias_plan, 'día', 'días') + ' después de la entrega. El valor de cada plan ya suma los servicios mensuales que elegiste y que ese plan no cubre.';
     cont.textContent = '';
     lista.forEach(function (x) {
@@ -395,6 +396,52 @@
     $('aviso-sin-plan').hidden = !(p.datos.sin_plan && ids().indexOf('base-tecnica') >= 0);
     $('btn-sin-plan').textContent = p.datos.sin_plan ? 'Sin plan mensual. Volver al recomendado' : 'Cotizar sin plan mensual';
   }
+
+  // ---------- Maqueta del cliente ----------
+  var MARKETING = ['conexion-redes', 'agente-marketing', 'estrategia-grafica', 'contenido-12']; // lo que se ofrece para seguir creciendo
+  function adicional(s) { return { id: s.id, nombre: s.nombre, resumen: s.resumen, inicial: s.inicial || 0, mensual: s.mensual || 0, desde: s.desde, unidad: s.unidad }; }
+  function ponerAdicionales(lista) {
+    p.datos.adicionales = servicios.filter(function (s) { return lista.indexOf(s.id) >= 0 && !s.bloqueado; }).map(adicional);
+  }
+  function pintarAdicionales() {
+    var puestos = ids(), marcados = (p.datos.adicionales || []).map(function (x) { return x.id; }), cerca = $('adicionales'), otros = $('adicionales-otros');
+    cerca.textContent = otros.textContent = '';
+    servicios.forEach(function (s) {
+      if (s.bloqueado || s.grupo === 'base' || puestos.indexOf(s.id) >= 0) return;
+      var va = marcados.indexOf(s.id) >= 0, casilla = el('input', { type: 'checkbox', 'data-adicional': s.id });
+      casilla.checked = va;
+      casilla.addEventListener('change', function () {
+        ponerAdicionales(casilla.checked ? marcados.concat(s.id) : marcados.filter(function (x) { return x !== s.id; }));
+        pintarAdicionales();
+        document.querySelector('[data-adicional="' + s.id + '"]').focus({ preventScroll: true });
+      });
+      (va || MARKETING.indexOf(s.id) >= 0 ? cerca : otros).append(el('li', null, [el('label', null, [casilla, el('span', null, [el('strong', { text: s.nombre }), el('small', { text: s.resumen })])]), precio(s)]));
+    });
+    otros.parentNode.hidden = !otros.children.length;
+  }
+  function estimar(lista) {
+    var r = { ids: [] }, todos = visibles();
+    lista.forEach(function (id) { r = Calculo.agregar(id, r.ids, todos); });
+    var elegidos = todos.filter(function (s) { return r.ids.indexOf(s.id) >= 0; }), c = Calculo.calcular({ servicios: elegidos, plan: elegidos.length ? recomendado(elegidos) && buscar(planes, recomendado(elegidos).id) : null });
+    return { ids: r.ids, inicial: c.inicial.neto, mensual: c.mensual.neto, dias: c.dias, agregados: elegidos.filter(function (s) { return lista.indexOf(s.id) < 0; }).map(function (s) { return s.nombre; }) };
+  }
+  async function aplicarMaqueta(x) {
+    var antes = clonar(p.datos), actual = p, clave = null;
+    // Solo un HTML suelto se puede mostrar después en la presentación.
+    if (x.archivo.html) clave = await window.MaquetaLocal.guardar(x.archivo.nombre, x.archivo.html).catch(function () { return null; });
+    if (p !== actual) return;
+    if (!x.soloMaqueta) {
+      p.datos.plan_elegido = p.datos.sin_plan = false;
+      ponerIds(x.ahora.concat(p.datos.servicios.filter(function (s) { return !buscar(servicios, s.id); }).map(function (s) { return s.id; })));
+    }
+    if (!x.soloMaqueta || !p.datos.adicionales) ponerAdicionales(x.despues.concat(MARKETING).filter(function (id) { return ids().indexOf(id) < 0; }));
+    p.datos.sistema = x.sistema;
+    if (clave) p.datos.maqueta_local = clave; else delete p.datos.maqueta_local;
+    pintar();
+    nota((x.soloMaqueta ? 'Agregué la explicación del sistema sin cambiar los servicios. ' : 'Armé la propuesta con ' + plural(ids().length, 'servicio', 'servicios') + '. ') + (clave ? 'La maqueta quedó en este navegador para mostrarla en la presentación.' : 'Para mostrarla en la presentación, súbela como un solo HTML o usa un enlace.') + ' Revisa y guarda.', antes);
+    if (!x.soloMaqueta) $('t-partida').scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+  var lecturaMaqueta = window.crearLecturaMaqueta($('seccion-maqueta'), { el: el, boton: boton, pesos: pesos, plural: plural, servicios: function () { return visibles(); }, estimar: estimar, guardada: function () { return !!p.id; }, aplicar: aplicarMaqueta });
 
   function pintarCondiciones() {
     var d = p.datos, tipo = d.descuento.tipo;
@@ -666,6 +713,7 @@
     var r = await db.from('propuestas').select('id,lead_id,titulo,datos').eq('id', id).maybeSingle();
     if (r.error || !r.data) { mensaje(r.error ? 'No se pudo abrir: ' + r.error.message : 'Esa propuesta ya no existe.', 'error'); return false; }
     p = r.data;
+    lecturaMaqueta.limpiar();
     marcarGuardada();
     history.replaceState(null, '', '?propuesta=' + p.id);
     cerrarNota();
@@ -687,6 +735,8 @@
           boton('Duplicar', 'btn-link', async function () {
             if (!puedeDejar() || !await abrir(x.id)) return;
             p.id = null; p.titulo = (p.titulo + ' (copia)').slice(0, 160); p.lead_id = null; p.datos.inicio = hoy(); delete p.datos.control;
+            // La copia es para otro cliente: no arrastra la maqueta de este.
+            ['maqueta_local', 'maqueta_url', 'sistema'].forEach(function (k) { delete p.datos[k]; });
             guardada = '';
             history.replaceState(null, '', location.pathname);
             pintar();
@@ -746,6 +796,7 @@
   $('btn-nueva').addEventListener('click', function () {
     if (!puedeDejar()) return;
     nueva();
+    lecturaMaqueta.limpiar();
     history.replaceState(null, '', location.pathname);
     cerrarNota();
     mensaje('');

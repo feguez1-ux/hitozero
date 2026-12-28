@@ -35,7 +35,7 @@
   }
 
   // ---------- Láminas ----------
-  function armar(titulo, d, cliente, planes) {
+  function armar(titulo, d, cliente, planes, archivo) {
     var c = Calculo.calcular(d), conIva = d.iva === 'sumar';
     var grupos = GRUPOS.map(function (g) {
       return { nombre: g.nombre, texto: g.texto.split('. ')[0].replace(/\.?$/, '.'), // el resto del texto es para armar la propuesta
@@ -49,7 +49,10 @@
       el('ul', { class: 'fichas' }, grupos.map(function (g) { return el('li', { text: g.nombre }); }))
     ]);
 
-    lamina('La maqueta', 'demo', maqueta(d, cliente));
+    var s = sistema(d);
+    if (s) lamina('El sistema', 'sistema', s);
+
+    lamina('La maqueta', 'demo', maqueta(d, cliente, archivo));
 
     lamina('Qué incluye', 'incluye', [
       el('h2', { text: 'Qué contratas' }),
@@ -94,6 +97,9 @@
       d.plan && planes.length > 1 && c.adicionales.length ? el('p', { class: 'aparte', text: 'Cada valor ya suma los servicios mensuales que ese plan no cubre.' }) : null
     ]);
 
+    var mas = crecer(d, planes);
+    if (mas) lamina('Más adelante', 'crecer', mas);
+
     var g = Calculo.cronograma(d);
     if (g.fases.length) lamina('Carta Gantt', 'gantt', [
       el('h2', { text: 'Tu proyecto, semana a semana' }),
@@ -114,11 +120,44 @@
       el('p', { class: 'aparte', text: 'Las fechas son estimadas y se confirman con el pago inicial y la información que necesitamos de tu empresa.' })
     ]);
   }
+  // De qué se compone, según la maqueta que leyó el cotizador. Solo lo que sigue dentro de la propuesta.
+  function sistema(d) {
+    var x = d.sistema, tiene = function (lista) { return !lista || lista.some(function (id) { return d.servicios.some(function (s) { return s.id === id; }); }); };
+    if (!x) return null;
+    var cajas = [['Lo que ven tus clientes', x.publico], ['Lo que usa tu equipo', x.equipo]].map(function (c) {
+      var partes = c[1].filter(function (p) { return tiene(p.servicios); });
+      return partes.length ? el('div', { class: 'grupo' }, [el('h3', { text: c[0] }), el('dl', null, partes.reduce(function (t, p) { return t.concat(el('dt', { text: p.nombre }), el('dd', { text: p.texto })); }, []))]) : null;
+    }).filter(Boolean);
+    if (!cajas.length) return null;
+    var une = x.integra.filter(function (i) { return tiene(i.pide); });
+    return [el('h2', { text: 'De qué se compone tu sistema' }),
+      el('p', { class: 'bajada', text: cajas.length > 1 ? 'Dos caras de un mismo sistema: lo que pasa en una se ve de inmediato en la otra.' : 'Cada parte comparte la misma información.' }),
+      el('div', { class: 'grupos' }, cajas),
+      une.length ? el('div', { class: 'grupo integra' }, [el('h3', { text: 'Con qué se conecta' }), el('ul', null, une.map(function (i) { return el('li', null, [el('strong', { text: i.nombre }), i.para, el('small', { text: 'Necesitamos: ' + i.necesita })]); }))]) : null];
+  }
+  // Servicios que se pueden sumar después. No forman parte del total.
+  function crecer(d, planes) {
+    var lista = (d.adicionales || []).filter(function (x) { return !d.servicios.some(function (s) { return s.id === x.id; }); });
+    if (!lista.length) return null;
+    var mayor = planes.map(function (x) { return { nombre: x.nombre, cubre: lista.filter(function (s) { return s.mensual && (x.cubre || []).indexOf(s.id) >= 0; }) }; })
+      .filter(function (x) { return x.cubre.length > 1 && !(d.plan && d.plan.nombre === x.nombre); }).pop();
+    return [el('h2', { text: 'Para seguir creciendo' }),
+      el('p', { class: 'bajada', text: 'Se suman cuando los necesites, sobre lo que ya funciona. No están en la inversión de esta propuesta.' }),
+      el('div', { class: 'planes' }, lista.map(function (x) {
+        return el('div', { class: 'plan' }, [el('h4', { text: x.nombre }),
+          x.inicial || !x.mensual ? el('p', { class: 'monto' }, [x.desde ? 'desde ' : '', el('strong', { text: pesos(x.inicial) }), x.unidad ? ' por ' + x.unidad : ' una vez']) : null,
+          x.mensual ? el('p', { class: 'monto' }, [el('strong', { text: pesos(x.mensual) }), ' al mes']) : null,
+          el('p', { text: x.resumen })]);
+      })),
+      el('p', { class: 'aparte', text: (d.iva === 'sumar' ? 'Valores más IVA. ' : '') + (mayor ? 'El plan ' + mayor.nombre + ' ya cubre la mensualidad de: ' + mayor.cubre.map(function (s) { return s.nombre; }).join(', ') + '.' : '') })];
+  }
+
   // Fases y tareas elegidas con sus semanas. Sin valores ni horas: esos son de la inversión y del control interno.
   function carta(g, inicio) {
-    var ancho = g.semanas * 5, semanas = [];
+    // Con muchas semanas se rotula una de cada tantas, para que se lean.
+    var ancho = g.semanas * 5, semanas = [], cada = Math.ceil(g.semanas / (matchMedia('(max-width:760px)').matches ? 5 : 11));
     function barra(x) { return el('span', { class: 'pista' }, [el('span', { class: 'barra', style: 'left:' + x.desde / ancho * 100 + '%;width:' + (x.hasta - x.desde) / ancho * 100 + '%' })]); }
-    for (var i = 0; i < g.semanas; i++) semanas.push(el('span', { text: inicio ? fmtDia.format(new Date(Calculo.diaHabil(inicio, i * 5) + 'T12:00:00Z')) : 'S' + (i + 1) }));
+    for (var i = 0; i < g.semanas; i++) semanas.push(el('span', { text: i % cada || (i && g.semanas - i < cada / 2) ? '' : inicio ? fmtDia.format(new Date(Calculo.diaHabil(inicio, i * 5) + 'T12:00:00Z')) : 'S' + (i + 1) }));
     var caja = el('div', { class: 'carta', style: '--semanas:' + g.semanas }, [el('div', { class: 'renglon enc' }, [el('span', { text: 'Semana del' }), el('span', { class: 'semanas' }, semanas)])]);
     g.fases.forEach(function (f) {
       var tareas = f.tareas.filter(function (x) { return x.activa; });
@@ -135,10 +174,11 @@
     return pesos(c.alInicio) + ' al partir (' + c.pctInicio + '%) y ' + pesos(c.contraEntrega) + ' contra entrega (' + (100 - c.pctInicio) + '%).';
   }
 
-  // Con enlace se muestra la maqueta del cliente. Sin enlace, un ejemplo según los servicios elegidos.
-  function maqueta(d, cliente) {
+  // Con enlace, o con el archivo guardado en este navegador, se muestra la maqueta del cliente. Si no, un ejemplo según los servicios elegidos.
+  function maqueta(d, cliente, archivo) {
     var url = null;
     try { url = new URL(d.maqueta_url); } catch (e) { /* sin enlace */ }
+    if ((!url || url.protocol !== 'https:') && archivo) return [el('div', { class: 'demo-cab' }, [el('h2', { text: 'Tu sistema en funcionamiento' })]), window.MaquetaLocal.marco(archivo.html)];
     if (!url || url.protocol !== 'https:') return [el('h2', { text: 'Así funcionaría' }), window.MaquetaEjemplo(d.servicios, cliente)];
     // Una maqueta alojada en hitozero.cl no debe alcanzar la sesión del panel.
     var permisos = 'allow-scripts allow-forms allow-popups' + (url.origin === location.origin ? '' : ' allow-same-origin');
@@ -194,7 +234,7 @@
       return { id: f.id, nombre: f.datos.nombre, resumen: f.datos.resumen, incluye: f.datos.incluye, mensual: f.datos.mensual, cubre: f.datos.cubre };
     });
     if (p.datos.plan && !planes.some(function (x) { return x.id === p.datos.plan.id; })) planes.push(p.datos.plan);
-    armar(p.titulo, p.datos, cliente, planes);
+    armar(p.titulo, p.datos, cliente, planes, await window.MaquetaLocal.leer(p.datos.maqueta_local));
     laminas.forEach(function (l, i) {
       l.boton = el('button', { type: 'button', text: l.nombre });
       l.boton.addEventListener('click', function () { ir(i); });
