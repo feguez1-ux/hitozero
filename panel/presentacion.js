@@ -235,6 +235,8 @@
     });
     if (p.datos.plan && !planes.some(function (x) { return x.id === p.datos.plan.id; })) planes.push(p.datos.plan);
     armar(p.titulo, p.datos, cliente, planes, await window.MaquetaLocal.leer(p.datos.maqueta_local));
+    // ?solo=maqueta: para mostrar el sistema sin hablar de precios ni plazos.
+    if (new URLSearchParams(location.search).get('solo') === 'maqueta') laminas = laminas.filter(function (l) { return /^(Inicio|El sistema|La maqueta)$/.test(l.nombre); });
     laminas.forEach(function (l, i) {
       l.boton = el('button', { type: 'button', text: l.nombre });
       l.boton.addEventListener('click', function () { ir(i); });

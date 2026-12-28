@@ -35,6 +35,8 @@
   var guardada = '';    // la última versión guardada, para saber si hay cambios
   var abiertos = {};    // servicios con el detalle desplegado
   var relojNota = null;
+  var paso = 0;         // 0 a 4, o 'detalle'
+  var antesDelDetalle = 0;
   var fasesCerradas = {};
   var FASES = Calculo.fases.map(function (f) { return f[0]; });
 
@@ -99,7 +101,7 @@
         pct_inicio: 50, inicio: hoy(), dias: null, dias_plan: 30, meses: 6
       }
     };
-    aplicarPartida(BASE.partidas[0]);
+    proponerPlan();
     marcarGuardada();
   }
   function huella() { return JSON.stringify([p.lead_id, p.titulo, p.datos]); }
@@ -151,8 +153,114 @@
   }
   function cerrarNota() { clearTimeout(relojNota); $('nota').hidden = true; }
 
+  // ---------- Pasos ----------
+  var PASOS = ['Cliente', 'Qué necesita', 'Acompañamiento', 'Pago y fechas', 'Presentar'];
+  function ir(n, sinFoco) {
+    if (n === 'detalle' && paso !== 'detalle') antesDelDetalle = paso;
+    paso = n;
+    document.querySelectorAll('.cz-paso').forEach(function (s) { s.hidden = s.getAttribute('data-paso') !== String(n); });
+    $('pasos').hidden = n === 'detalle';
+    $('btn-detalle').hidden = n === 'detalle';
+    pintarPasos();
+    mensaje('');
+    if (sinFoco) return;
+    window.scrollTo(0, 0);
+    $('q-' + n).focus({ preventScroll: true });
+  }
+  function verDetalle(id) {
+    ir('detalle');
+    var caja = $(id);
+    caja.open = true;
+    caja.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+  function pintarPasos() {
+    var cont = $('pasos'), vacia = !p.datos.servicios.length;
+    cont.textContent = '';
+    PASOS.forEach(function (nombre, i) {
+      var b = boton(nombre, i < paso ? 'hecho' : '', function () { ir(i); }, { 'aria-label': 'Paso ' + (i + 1) + ': ' + nombre, 'aria-current': i === paso ? 'step' : null });
+      b.disabled = i > 1 && vacia;
+      cont.append(el('li', null, [b]));
+    });
+    $('btn-atras').hidden = !paso || paso === 'detalle';
+    $('btn-siguiente').hidden = paso === 4;
+    $('btn-siguiente').textContent = paso === 'detalle' ? 'Volver a la propuesta' : 'Siguiente';
+    $('btn-siguiente').disabled = paso === 1 && vacia;
+  }
+
+  // Lo que se activa por necesidad. La puesta en marcha entra y sale junto con lo que la requiere.
+  function cambiarServicios(lista, poner, foco) {
+    var antes = clonar(p.datos), actuales = ids(), todos = visibles(), marcha = BASE.puestaEnMarcha, nuevos = actuales;
+    lista.forEach(function (id) {
+      nuevos = (poner ? Calculo.agregar(id, nuevos, todos) : Calculo.quitar(id, nuevos, todos)).ids;
+    });
+    var usaBase = function (l) { return l.some(function (id) { return marcha.indexOf(id) < 0 && (buscar(todos, id).requiere || []).length; }); };
+    if (poner && usaBase(nuevos) && !usaBase(actuales)) marcha.forEach(function (id) { if (buscar(todos, id) && nuevos.indexOf(id) < 0) nuevos.push(id); });
+    if (!poner && usaBase(actuales) && !usaBase(nuevos)) nuevos = nuevos.filter(function (id) { return marcha.indexOf(id) < 0; });
+    ponerIds(nuevos);
+    pintar();
+    var ajenos = function (l) { return l.filter(function (id) { return lista.indexOf(id) < 0 && marcha.indexOf(id) < 0; }).map(function (id) { return '“' + buscar(todos, id).nombre + '”'; }); };
+    var mas = ajenos(nuevos.filter(function (id) { return actuales.indexOf(id) < 0; })), menos = ajenos(actuales.filter(function (id) { return nuevos.indexOf(id) < 0; }));
+    var partes = [];
+    if (mas.length) partes.push('También agregué ' + mas.join(', ') + ', porque lo necesita para funcionar.');
+    if (menos.length) partes.push('También quité ' + menos.join(', ') + (poner ? ', porque se elige una sola alternativa.' : ', porque no funciona sin eso.'));
+    if (partes.length) nota(partes.join(' '), antes); else cerrarNota();
+    var n = document.querySelector('[data-foco="' + foco + '"]');
+    if (n) n.focus({ preventScroll: true });
+  }
+  function valores(lista) {
+    var i = lista.reduce(function (t, s) { return t + Calculo.valor(s); }, 0), m = lista.reduce(function (t, s) { return t + (s.mensual || 0); }, 0);
+    return el('div', { class: 'cz-precio' }, [i || !m ? el('strong', { text: pesos(i) }) : null, m ? el('strong', { text: (i ? '+ ' : '') + pesos(m) }) : null, m ? 'al mes' : null]);
+  }
+  var necesidadesAbiertas = {};
+  function pintarNecesidades() {
+    var cont = $('necesidades'), todos = visibles(), puestos = ids(), usados = BASE.puestaEnMarcha.slice();
+    cont.textContent = '';
+    function parte(s, id) {
+      var puesto = puestos.indexOf(s.id) >= 0, casilla = el('input', { type: 'checkbox', 'data-foco': id + '/' + s.id });
+      casilla.checked = puesto;
+      casilla.disabled = !!s.bloqueado && !puesto;
+      casilla.addEventListener('change', function () { cambiarServicios([s.id], casilla.checked, id + '/' + s.id); });
+      return el('li', null, [el('label', null, [casilla, el('span', null, [el('strong', { text: s.nombre }), el('small', { text: s.bloqueado && !puesto ? 'Todavía no lo ofrezcas: Hito Zero aún no lo tiene listo.' : s.resumen })])]), valores([s])]);
+    }
+    function tarjetaDe(n, lista, conLlave) {
+      if (!lista.length) return;
+      var elegidos = lista.filter(function (s) { return puestos.indexOf(s.id) >= 0; }), activa = elegidos.length > 0;
+      var alActivar = lista.filter(function (s) { return n.parte.indexOf(s.id) >= 0 && !s.bloqueado; });
+      var llave = conLlave ? boton('', 'cz-llave', function () {
+        cambiarServicios((activa ? elegidos : alActivar).map(function (s) { return s.id; }), !activa, n.id);
+      }, { role: 'switch', 'aria-checked': String(activa), 'aria-label': n.nombre, 'data-foco': n.id }) : null;
+      var ver = el('details', { class: 'cz-mas' }, [el('summary', { text: activa ? 'Trae ' + elegidos.length + ' de ' + lista.length + ' partes' : 'Ver qué trae' }), el('ul', { class: 'cz-adicionales' }, lista.map(function (s) { return parte(s, n.id); }))]);
+      ver.open = !!necesidadesAbiertas[n.id];
+      ver.addEventListener('toggle', function () { necesidadesAbiertas[n.id] = ver.open; });
+      cont.append(el('article', { class: 'cz-servicio' + (activa ? ' puesto' : ''), 'data-necesidad': n.id }, [el('div', { class: 'cz-fila' }, [el('div', null, [el('h3', { text: n.nombre }), el('p', { class: 'cz-res', text: n.texto })]), llave]),
+        activa || conLlave ? valores(activa ? elegidos : alActivar) : null, ver]));
+    }
+    BASE.necesidades.forEach(function (n) {
+      usados = usados.concat(n.servicios);
+      tarjetaDe(n, n.servicios.map(function (id) { return buscar(todos, id); }).filter(Boolean), true);
+    });
+    tarjetaDe({ id: 'otros', nombre: 'Algo especial', texto: 'Conexiones con otros sistemas, funciones a pedido y lo que hayas creado.', parte: [] }, todos.filter(function (s) { return usados.indexOf(s.id) < 0; }), false);
+    var marcha = p.datos.servicios.filter(function (s) { return BASE.puestaEnMarcha.indexOf(s.id) >= 0; });
+    if (marcha.length) cont.append(el('p', { class: 'cz-marcha' }, ['Se suma sola la ', el('strong', { text: 'puesta en marcha' }), ' (' + pesos(marcha.reduce(function (t, s) { return t + Calculo.valor(s); }, 0)) + '): diseño de la solución, alojamiento seguro y capacitación.']));
+  }
+  function pintarRevisa() {
+    var d = p.datos, c = cuentas(), lead = buscar(leads, p.lead_id), cont = $('revisa');
+    var resuelve = BASE.necesidades.filter(function (n) { return n.servicios.some(function (id) { return ids().indexOf(id) >= 0; }); }).map(function (n) { return n.nombre; });
+    cont.textContent = '';
+    [[0, 'Cliente', lead ? (lead.empresa || lead.nombre) : 'Falta elegirlo'],
+      [1, 'Qué resuelve', resuelve.join(', ') || plural(d.servicios.length, 'servicio', 'servicios')],
+      [2, 'Acompañamiento', d.plan ? 'Plan ' + d.plan.nombre + ', ' + pesos(c.mensual.total) + ' al mes' : 'Sin plan mensual'],
+      [3, 'Pago', pesos(c.inicial.total) + (c.descuento ? ' con descuento' : '') + ', ' + (c.pctInicio === 100 ? 'todo al comenzar' : c.pctInicio + '% al comenzar')]
+    ].forEach(function (x) {
+      cont.append(el('li', null, [el('div', null, [el('small', { text: x[1] }), el('span', { text: x[2] })]), boton('Cambiar', 'btn-link', function () { ir(x[0]); }, { 'aria-label': 'Cambiar ' + x[1].toLowerCase() })]));
+    });
+    $('r-pendiente').hidden = !d.servicios.concat(d.plan || []).some(function (s) { return s.pendiente; });
+  }
+
   // ---------- Pantalla ----------
   function pintar() {
+    pintarPasos();
+    pintarNecesidades();
     pintarPartidas();
     pintarGrupos();
     pintarGantt();
@@ -372,17 +480,15 @@
 
   function pintarPlanes() {
     var cont = $('planes'), lista = planesVisibles(), mejor = recomendado(p.datos.servicios).id, actual = p.datos.plan && p.datos.plan.id;
-    $('planes-texto').textContent = 'Comienza ' + plural(p.datos.dias_plan, 'día', 'días') + ' después de la entrega. El valor de cada plan ya suma los servicios mensuales que elegiste y que ese plan no cubre.';
+    $('b-2').textContent = 'Es un pago mensual que comienza ' + plural(p.datos.dias_plan, 'día', 'días') + ' después de la entrega. Ya marqué el que conviene para lo que elegiste.';
     cont.textContent = '';
     lista.forEach(function (x) {
       var c = Calculo.calcular({ servicios: p.datos.servicios, plan: x }), puesto = x.id === actual;
-      var cubiertos = p.datos.servicios.filter(function (s) { return s.mensual && x.cubre.indexOf(s.id) >= 0; });
       cont.appendChild(el('article', { class: 'cz-plan' + (puesto ? ' puesto' : '') }, [
-        x.id === mejor ? el('span', { class: 'cz-sello', text: 'Recomendado para esta propuesta' }) : null,
+        x.id === mejor ? el('span', { class: 'cz-sello', text: 'Te recomiendo este' }) : null,
         el('h3', { text: x.nombre }), el('p', { text: x.resumen }),
         el('div', { class: 'cz-plan-precio' }, [pesos(c.mensual.neto), el('small', { text: ' al mes' })]),
         c.adicionales.length ? el('p', { text: 'Plan ' + pesos(x.mensual) + ' más ' + c.adicionales.map(function (s) { return s.nombre + ' ' + pesos(s.mensual); }).join(', ') + '.' }) : null,
-        cubiertos.length ? el('p', { text: 'Ya cubre: ' + cubiertos.map(function (s) { return s.nombre; }).join(', ') + '.' }) : null,
         x.pendiente ? el('p', null, [el('span', { class: 'cz-prueba', text: 'por aprobar' })]) : null,
         el('ul', null, x.incluye.map(function (i) { return el('li', { text: i }); })),
         el('div', { class: 'cz-botones' }, [
@@ -439,7 +545,7 @@
     if (clave) p.datos.maqueta_local = clave; else delete p.datos.maqueta_local;
     pintar();
     nota((x.soloMaqueta ? 'Agregué la explicación del sistema sin cambiar los servicios. ' : 'Armé la propuesta con ' + plural(ids().length, 'servicio', 'servicios') + '. ') + (clave ? 'La maqueta quedó en este navegador para mostrarla en la presentación.' : 'Para mostrarla en la presentación, súbela como un solo HTML o usa un enlace.') + ' Revisa y guarda.', antes);
-    if (!x.soloMaqueta) $('t-partida').scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (!x.soloMaqueta) ir(1);
   }
   var lecturaMaqueta = window.crearLecturaMaqueta($('seccion-maqueta'), { el: el, boton: boton, pesos: pesos, plural: plural, servicios: function () { return visibles(); }, estimar: estimar, guardada: function () { return !!p.id; }, aplicar: aplicarMaqueta });
 
@@ -457,7 +563,7 @@
     $('desc-rotulo').textContent = tipo === 'monto' ? 'Pesos a rebajar' : 'Porcentaje a rebajar';
     if (tipo === 'porcentaje') $('desc-valor').max = 100; else $('desc-valor').removeAttribute('max');
     poner('pct', d.pct_inicio);
-    $('pct-texto').textContent = d.pct_inicio + '% al inicio y ' + (100 - d.pct_inicio) + '% contra entrega';
+    $('pct-texto').textContent = d.pct_inicio + '%';
     poner('iva', d.iva);
     poner('inicio', d.inicio);
     poner('dias', cuentas().dias);
@@ -467,11 +573,12 @@
 
   function pintarResumen() {
     var c = cuentas(), d = p.datos, lead = buscar(leads, p.lead_id), conIva = d.iva === 'sumar';
-    $('r-para').textContent = lead ? 'para ' + (lead.empresa || lead.nombre) : (p.titulo || 'sin cliente todavía');
-    $('r-inicial').textContent = $('b-inicial').textContent = pesos(c.inicial.total);
-    $('r-inicial-nota').textContent = (conIva ? 'Neto ' + pesos(c.inicial.neto) + ' + IVA ' + pesos(c.inicial.iva) : 'Sin IVA') + (c.descuento ? ' · antes ' + pesos(c.subtotal) : '');
-    $('r-mensual').textContent = $('b-mensual').textContent = c.mensual.total ? pesos(c.mensual.total) : 'Sin plan';
-    $('r-mensual-nota').textContent = [d.plan ? 'Plan ' + d.plan.nombre : null, c.adicionales.length ? plural(c.adicionales.length, 'servicio mensual aparte', 'servicios mensuales aparte') : null, conIva && c.mensual.total ? 'IVA incluido' : null].filter(Boolean).join(' · ');
+    var hay = d.servicios.length > 0;
+    $('r-para').textContent = p.titulo || (lead ? 'Propuesta para ' + (lead.empresa || lead.nombre) : 'Propuesta nueva');
+    $('b-inicial').textContent = pesos(c.inicial.total);
+    $('b-mensual').textContent = hay && c.mensual.total ? pesos(c.mensual.total) : hay ? 'Sin plan' : pesos(0);
+    $('b-entrega').textContent = hay && c.entrega ? fechaCorta(c.entrega) : 'Por definir';
+    pintarRevisa();
 
     $('r-cuenta').textContent = plural(d.servicios.length, 'servicio elegido', 'servicios elegidos');
     var ul = $('r-lista');
@@ -487,11 +594,10 @@
     if (c.alInicio) hito(pesos(c.alInicio), 'Al partir (' + c.pctInicio + '%)' + (d.inicio ? ', ' + fecha(d.inicio) : ''));
     if (c.contraEntrega) hito(pesos(c.contraEntrega), 'Contra entrega (' + (100 - c.pctInicio) + '%)' + (c.entrega ? ', cerca del ' + fecha(c.entrega) : ''));
     if (c.mensual.total) hito(pesos(c.mensual.total) + ' al mes', 'Plan mensual' + (c.inicioPlan ? ', desde el ' + fecha(c.inicioPlan) : ''));
-    $('r-contrato').textContent = c.mensual.total && d.meses ? 'Valor total del contrato con ' + plural(d.meses, 'mes', 'meses') + ' de plan: ' + pesos(c.contrato) + '.' : '';
+    $('r-contrato').textContent = c.mensual.total && d.meses ? 'Valor total del contrato con ' + plural(d.meses, 'mes', 'meses') + ' de plan: ' + pesos(c.contrato) + (conIva ? ', IVA incluido' : ', sin IVA') + '.' : '';
     pintarMargen(c);
     pintarControl();
-    $('btn-guardar').disabled = $('btn-presentar').disabled = $('btn-cotizar').disabled = $('btn-contrato').disabled = !d.servicios.length;
-    $('btn-guardar').textContent = p.id ? 'Guardar cambios' : 'Guardar propuesta';
+    $('btn-guardar').disabled = $('btn-presentar').disabled = $('btn-maqueta').disabled = $('btn-cotizar').disabled = $('btn-contrato').disabled = !d.servicios.length;
   }
 
   // Solo para Felipe: cuánto queda después de los costos y si la propuesta baja de lo aconsejable.
@@ -697,13 +803,13 @@
     if ((!p.id || hayCambios()) && !await guardar()) return;
     location.href = url();
   }
-  function presentar() {
+  function presentar(solo) {
     if (p.datos.maqueta_url && !/^https:\/\/\S+$/.test(p.datos.maqueta_url)) { mensaje('El enlace de la maqueta debe comenzar con https://', 'error'); return; }
-    salirA(function () { return '/panel/presentacion.html?propuesta=' + p.id; });
+    salirA(function () { return '/panel/presentacion.html?propuesta=' + p.id + (solo ? '&solo=' + solo : ''); });
   }
   // plantilla: 'cotizacion' o 'contrato'. Los dos se revisan y envían desde Plantillas.
   function documento(plantilla) {
-    if (!p.lead_id) { mensaje('Elige el cliente al comienzo de la página para preparar el documento.', 'error'); return; }
+    if (!p.lead_id) { ir(0); mensaje('Elige el cliente para preparar el documento.', 'error'); return; }
     if (!cuentas().inicial.total) { mensaje('La propuesta necesita un pago inicial.', 'error'); return; }
     salirA(function () { return '/panel/documentos.html?plantilla=' + plantilla + '&lead=' + p.lead_id + '&propuesta=' + p.id; });
   }
@@ -717,9 +823,8 @@
     marcarGuardada();
     history.replaceState(null, '', '?propuesta=' + p.id);
     cerrarNota();
-    mensaje('');
     pintar();
-    window.scrollTo(0, 0);
+    ir(4);
     return true;
   }
 
@@ -741,6 +846,7 @@
             history.replaceState(null, '', location.pathname);
             pintar();
             dlg.close();
+            ir(0);
             mensaje('Es una copia: elige el cliente y guárdala.');
           }, { 'aria-label': 'Duplicar ' + x.titulo }),
           boton('Eliminar', 'btn-link', async function (e) {
@@ -790,7 +896,12 @@
   $('btn-guardar').addEventListener('click', guardar);
   $('btn-aprobar').addEventListener('click', aprobarTodo);
   $('btn-abrir').addEventListener('click', listado);
-  $('btn-presentar').addEventListener('click', presentar);
+  $('btn-presentar').addEventListener('click', function () { presentar(); });
+  $('btn-maqueta').addEventListener('click', function () { presentar('maqueta'); });
+  $('btn-detalle').addEventListener('click', function () { ir('detalle'); });
+  $('btn-ver-valores').addEventListener('click', function () { verDetalle('av-servicios'); });
+  $('btn-atras').addEventListener('click', function () { ir(paso - 1); });
+  $('btn-siguiente').addEventListener('click', function () { ir(paso === 'detalle' ? antesDelDetalle : paso + 1); });
   $('btn-cotizar').addEventListener('click', function () { documento('cotizacion'); });
   $('btn-contrato').addEventListener('click', function () { documento('contrato'); });
   $('btn-nueva').addEventListener('click', function () {
@@ -799,11 +910,9 @@
     lecturaMaqueta.limpiar();
     history.replaceState(null, '', location.pathname);
     cerrarNota();
-    mensaje('');
     pintar();
+    ir(0);
   });
-  $('barra').addEventListener('click', function (e) { e.preventDefault(); $('resumen').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); });
-  new IntersectionObserver(function (e) { $('barra').classList.toggle('oculta', e[0].isIntersecting); }).observe($('resumen'));
   window.addEventListener('beforeunload', function (e) { if (hayCambios()) e.preventDefault(); });
   $('btn-salir').addEventListener('click', async function () { await db.auth.signOut(); location.replace('/panel/'); });
   db.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') location.replace('/panel/'); });
@@ -832,6 +941,7 @@
     $('cargando').hidden = true;
     $('vista').hidden = false;
     pintar();
+    ir(0, true);
     if (q.get('propuesta')) await abrir(q.get('propuesta'));
   }
   iniciar().catch(function (e) { $('cargando').textContent = 'No se pudo cargar el cotizador: ' + e.message; });

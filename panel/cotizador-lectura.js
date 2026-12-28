@@ -1,5 +1,5 @@
 // "Subir maqueta o piloto": muestra lo que encontró LectorMaqueta y lo convierte en una propuesta.
-// cotizador.js entrega sus utilidades y aplica el resultado. Nada cambia en la propuesta hasta tocar "Armar la propuesta con esto".
+// cotizador.js entrega sus utilidades y aplica el resultado. Nada cambia en la propuesta hasta tocar "Usar esto y seguir".
 (function (raiz) {
   'use strict';
 
@@ -32,6 +32,7 @@
         decir('');
         dibujar();
         informe.querySelector('h3').focus({ preventScroll: true });
+        total.scrollIntoView({ block: 'center', behavior: 'instant' }); // el botón para seguir queda a la vista
       } catch (e) { if (mio === turno) decir(e.message, 'error'); }
       finally { entrada.value = ''; }
     }
@@ -76,17 +77,20 @@
       var x = lectura;
       x.partes.forEach(function (p) { p.cuando = !ofrecibles(p).length ? 'no' : p.despues ? 'despues' : 'ahora'; });
       var de = function (cara) { var l = x.partes.filter(function (p) { return p.cara === cara; }); return l.length ? el('ul', { class: 'lm-partes' }, l.map(fila)) : null; };
-      total = el('div', { class: 'lm-total' });
+      total = el('div');
       informe.textContent = '';
       informe.append(
         el('h3', { tabindex: '-1', text: 'Encontré ' + u.plural(x.partes.length, 'parte', 'partes') + (x.integra.length ? ' y ' + u.plural(x.integra.length, 'conexión', 'conexiones') : '') + ' en “' + archivo.nombre + '”' }),
         el('p', { class: 'muted', text: 'Lo detecté por los textos de sus pantallas y puede tener errores: revisa cada parte y decide si va ahora o más adelante.' + (x.simulada ? ' No vi conexiones reales: los datos, pagos y mensajes que muestra parecen simulados y hay que construirlos.' : ' Tiene llamadas a otros sistemas: revisa qué partes ya funcionan de verdad.') }));
+      total.className = 'lm-total';
+      informe.append(total);
+      var ver = el('details', { class: 'cz-mas lm-ver' }, [el('summary', { text: 'Ver y corregir lo que encontré' })]);
       var trozos = [bloque('Lo que ve el cliente final', de('publico')), bloque('Lo que usa el equipo por dentro', de('equipo')),
         bloque('Qué integra', x.integra.length ? el('ul', { class: 'lm-integra' }, x.integra.map(function (i) { return el('li', null, [el('strong', { text: i.nombre }), ' ' + i.para, el('small', { text: 'Necesita: ' + i.necesita })]); })) : null),
         bloque('Pregúntaselo al cliente', lista(x.preguntas))].filter(Boolean);
-      informe.append.apply(informe, trozos);
-      if (x.otras.length) informe.append(el('details', { class: 'cz-mas' }, [el('summary', { text: 'Otros títulos que vi y no clasifiqué' }), lista(x.otras)]));
-      informe.append(total);
+      ver.append.apply(ver, trozos);
+      if (x.otras.length) ver.append(el('details', { class: 'cz-mas' }, [el('summary', { text: 'Otros títulos que vi y no clasifiqué' }), lista(x.otras)]));
+      informe.append(ver);
       totales();
     }
     function totales() {
@@ -95,7 +99,7 @@
       total.append(el('div', null, [
         el('p', null, [el('strong', { text: u.pesos(e.inicial) }), ' inicial', e.mensual ? ' y ' : '', e.mensual ? el('strong', { text: u.pesos(e.mensual) }) : '', e.mensual ? ' al mes' : '']),
         el('p', { class: 'muted', text: u.plural(r.ahora.length, 'servicio', 'servicios') + ', cerca de ' + u.plural(e.dias, 'día hábil', 'días hábiles') + (e.agregados.length ? '. Suma lo que necesitan para funcionar: ' + e.agregados.join(', ') : '') + '.' })]),
-        el('div', { class: 'lm-botones' }, [boton('Armar la propuesta con esto', 'btn', function () { armar(false); }),
+        el('div', { class: 'lm-botones' }, [boton('Usar esto y seguir', 'btn', function () { armar(false); }),
           u.guardada() ? boton('Solo agregar la maqueta, sin cambiar servicios', 'btn-link', function () { armar(true); }) : null]));
       total.querySelector('button').disabled = !r.ahora.length;
     }
