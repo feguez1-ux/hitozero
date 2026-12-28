@@ -1,6 +1,6 @@
 // Cotización armada desde una propuesta del cotizador (tabla propuestas).
 // Toma solo lo que el cliente puede ver: costos, mínimos y notas internas no pasan de aquí.
-const { calcular, valor } = require('../../panel/cotizador-calculo.js');
+const { calcular, valor, alcance, cronograma, semanas } = require('../../panel/cotizador-calculo.js');
 
 const pesos = (n) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
 const dias = (n, habiles) => n + (n === 1 ? ' día' + (habiles ? ' hábil' : '') : ' días' + (habiles ? ' hábiles' : ''));
@@ -43,8 +43,8 @@ function contenidoPropuesta(propuesta, { fecha, vence }) {
     contenido: {
       fecha, vence,
       servicio: frase(d.objetivo) || 'Solución a la medida, compuesta por los servicios que se detallan a continuación.',
-      etapas: [],
-      servicios: d.servicios.map((s) => ({ nombre: texto(s.nombre), resumen: frase(s.resumen), incluye: (s.incluye || []).map(texto), aparte: frase(s.aparte) })),
+      etapas: cronograma(d).fases.filter((f) => f.hasta).map((f) => f.nombre + ': ' + semanas(f) + '.'),
+      servicios: d.servicios.map((s) => ({ nombre: texto(s.nombre), resumen: frase(s.resumen), incluye: alcance(s).incluye.map(texto), fuera: alcance(s).fuera.map(texto), aparte: frase(s.aparte) })),
       detalle, total: pesos(c.inicial.total), plan, planes: planes.length > 1 ? planes : [],
       condiciones: [
         c.inicial.iva ? 'Valores en pesos chilenos. El total incluye IVA.' : 'Valores en pesos chilenos. Se emite boleta de honorarios.',
@@ -57,4 +57,4 @@ function contenidoPropuesta(propuesta, { fecha, vence }) {
   };
 }
 
-module.exports = { contenidoPropuesta };
+module.exports = { contenidoPropuesta, texto, pesos };

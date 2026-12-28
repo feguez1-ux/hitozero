@@ -46,6 +46,7 @@
     lista('etapas', d.etapas);
     lista('condiciones', d.condiciones);
     $('t-etapas').hidden = !d.etapas.length;
+    $('t-etapas').textContent = d.servicios ? 'Etapas y semanas estimadas' : 'Etapas incluidas';
     tabla('detalle', d.detalle.concat([['Total', d.total]]));
     // Cotizaciones hechas con el cotizador: servicios explicados y pago mensual.
     $('servicios').textContent = '';
@@ -55,6 +56,7 @@
       caja.appendChild(document.createElement('p')).textContent = s.resumen;
       var ul = caja.appendChild(document.createElement('ul'));
       s.incluye.forEach(function (t) { ul.appendChild(document.createElement('li')).textContent = t; });
+      if ((s.fuera || []).length) caja.appendChild(document.createElement('p')).textContent = 'No incluye: ' + s.fuera.join('; ') + '.';
       if (s.aparte) caja.appendChild(document.createElement('p')).textContent = 'Aparte: ' + s.aparte;
     });
     $('caja-plan').hidden = $('fila-mensual').hidden = !d.plan;

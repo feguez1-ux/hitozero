@@ -4,7 +4,7 @@
 // POST /api/documento  { accion: 'vista' | 'enviar', plantilla, lead_id, para, socios, sin_principal, edicion }
 //   * para: correo del contacto principal (se ignora si sin_principal es true).
 //   * socios: correos elegidos entre leads.contactos_adicionales (opcional).
-//   * propuesta_id: con la plantilla cotizacion, arma el detalle desde una propuesta del cotizador (opcional).
+//   * propuesta_id: propuesta del cotizador desde la que se arma la cotización (opcional) o el contrato (obligatoria).
 //   * edicion: { asunto, titulo, bloques } si el correo se modificó en la vista previa (solo texto; ver leerEdicion).
 //   Se envía un solo correo con todos los destinatarios visibles y el saludo los nombra a todos.
 //   * vista: devuelve el asunto, el correo (HTML con las partes editables marcadas) y los PDF en base64, sin enviar nada.
@@ -18,6 +18,7 @@ const crypto = require('crypto');
 const { conectar, pedir, q } = require('./_lib/db');
 const { PLANTILLAS, armarCorreo, leerEdicion, aplicarEdicion } = require('./_lib/plantillas');
 const { contenidoPropuesta } = require('./_lib/propuesta');
+const { armarContrato } = require('./_lib/contrato');
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -54,14 +55,16 @@ module.exports = async (req, res) => {
     const lead = filas && filas[0];
     if (!lead) return res.status(404).json({ ok: false, error: 'Lead no encontrado' });
     let propuesta = null;
-    if (body.plantilla === 'cotizacion' && body.propuesta_id) {
+    const esContrato = body.plantilla === 'contrato';
+    if (esContrato && !body.propuesta_id) return res.status(400).json({ ok: false, error: 'El contrato se arma desde una propuesta. Guarda una para este cliente en el Cotizador.' });
+    if (esContrato || (body.plantilla === 'cotizacion' && body.propuesta_id)) {
       if (!UUID.test(String(body.propuesta_id))) return res.status(400).json({ ok: false, error: 'Propuesta no válida' });
-      [propuesta] = await pedir(db, 'propuestas?select=datos&id=eq.' + q(body.propuesta_id) + '&lead_id=eq.' + q(leadId));
+      [propuesta] = await pedir(db, 'propuestas?select=datos' + (esContrato ? ',contrato' : '') + '&id=eq.' + q(body.propuesta_id) + '&lead_id=eq.' + q(leadId));
       if (!propuesta) return res.status(404).json({ ok: false, error: 'Esa propuesta ya no existe o es de otro cliente. Revísala en el Cotizador.' });
       const items = await pedir(db, 'cotizador_items?select=id,tipo,datos,aprobado&order=orden');
       propuesta.sinAprobar = items.filter((x) => !x.aprobado).map((x) => x.id);
       propuesta.planes = items.filter((x) => x.tipo === 'plan').map((x) => ({ ...x.datos, id: x.id }));
-      try { contenidoPropuesta(propuesta, {}); } catch (e) { return res.status(400).json({ ok: false, error: e.message }); }
+      try { if (esContrato) armarContrato(propuesta, lead, '2000-01-01'); else contenidoPropuesta(propuesta, {}); } catch (e) { return res.status(400).json({ ok: false, error: e.message }); }
     }
     const falta = !propuesta && plantilla.requiere && plantilla.requiere(lead);
     if (falta) return res.status(400).json({ ok: false, error: falta });
@@ -86,7 +89,7 @@ module.exports = async (req, res) => {
       const previas = body.plantilla === 'cotizacion'
         ? await pedir(db, 'cotizaciones_estado?select=numero&estado=in.(vigente,vencida)&lead_id=eq.' + q(leadId)) : [];
       return res.status(200).json({
-        ok: true, reemplaza: previas.map((c) => c.numero), pendientes: doc.pendientes || 0, asunto: doc.asunto, html: armarCorreo(doc.partes, true).html,
+        ok: true, reemplaza: previas.map((c) => c.numero), pendientes: doc.pendientes || 0, contrato: doc.contrato || null, asunto: doc.asunto, html: armarCorreo(doc.partes, true).html,
         adjuntos: doc.adjuntos.map((a) => ({ nombre: a.nombre, base64: a.contenido.toString('base64') })),
       });
     }
@@ -103,7 +106,7 @@ module.exports = async (req, res) => {
       try { edicion = leerEdicion(body.edicion); } catch (e) { return res.status(400).json({ ok: false, error: e.message }); }
     }
 
-    let extra = null;
+    let extra = propuesta && { propuesta };
     if (body.plantilla === 'cotizacion') {
       const n = await pedir(db, 'rpc/siguiente_cotizacion', { method: 'POST', body: '{}' });
       extra = { numero: Number(n), token: crypto.randomBytes(32).toString('base64url'), propuesta };
@@ -144,7 +147,7 @@ module.exports = async (req, res) => {
     if (!r.ok) {
       console.error('Resend error', r.status, respuesta);
       // No salió: se borra para que no reemplace a la cotización anterior.
-      if (extra) await pedir(db, 'cotizaciones?token=eq.' + extra.token, { method: 'DELETE' }).catch((e) => console.error('cotizacion sin enviar', e));
+      if (doc.cotizacion) await pedir(db, 'cotizaciones?token=eq.' + extra.token, { method: 'DELETE' }).catch((e) => console.error('cotizacion sin enviar', e));
       return res.status(502).json({ ok: false, error: 'El servicio de correo rechazó el envío (' + r.status + '). No se envió nada.' });
     }
 

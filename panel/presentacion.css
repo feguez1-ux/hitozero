@@ -94,6 +94,19 @@ details p,details ul{font-size:15px;margin:0 0 10px}
 .cierre{font-size:clamp(20px,2.4vw,30px);margin:0 0 12px}
 .cierre em{font-size:1.15em}
 
+/* Carta Gantt */
+.carta{background:var(--vidrio);border:1px solid var(--linea);border-radius:22px;padding:10px 24px 14px}
+.renglon{display:grid;grid-template-columns:minmax(200px,30%) minmax(0,1fr);gap:18px;align-items:center;min-height:38px;font-size:15px;color:var(--suave)}
+summary.renglon{min-height:58px;font-size:18px;color:var(--tinta);list-style:none}
+summary.renglon::-webkit-details-marker{display:none}
+.renglon strong{font:600 18px "Montserrat",sans-serif}
+.enc{font-size:13.5px}
+.semanas{display:flex}
+.semanas span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;border-left:1px solid var(--linea);padding-left:6px}
+.pista{position:relative;align-self:stretch;background:repeating-linear-gradient(90deg,var(--linea) 0 1px,transparent 1px calc(100%/var(--semanas)))}
+.barra{position:absolute;top:50%;transform:translateY(-50%);height:10px;border-radius:5px;background:var(--azul)}
+summary .barra{height:22px;border-radius:7px;background:linear-gradient(90deg,var(--ambar),#ff9f1c)}
+
 nav{display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 16px 16px}
 nav ol{list-style:none;display:flex;gap:4px;margin:0;padding:0}
 nav button{border:0;background:none;cursor:pointer;color:var(--suave);font-size:14px;padding:10px 14px;border-radius:999px}
@@ -109,6 +122,11 @@ nav button:disabled{opacity:.35;cursor:default}
   nav{justify-content:space-between}
   nav li:not(:has([aria-current])){display:none}
   .linea{grid-template-columns:1fr}
+  .carta{padding:10px 14px}
+  .renglon{grid-template-columns:1fr;gap:4px;padding:6px 0}
+  .enc>span:first-child{display:none}
+  .semanas span{font-size:11px;padding-left:3px}
+  .pista{height:24px}
   header img{height:24px}
   .controles button{display:none}
 }

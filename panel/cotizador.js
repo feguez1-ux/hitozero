@@ -9,7 +9,7 @@
   var SUPABASE_KEY = 'sb_publishable_oZMUcBuuPNbNmFetXhnsKw_rrSyWz8q';
   var TZ = 'America/Santiago';
   var BASE = window.CotizadorCatalogo, Calculo = window.CotizadorCalculo;
-  var COPIA = ['id', 'grupo', 'nombre', 'resumen', 'incluye', 'sirve', 'depende', 'aparte', 'inicial', 'desde', 'unidad', 'cantidad', 'mensual', 'dias', 'horas', 'requiere', 'opcionDe', 'pendiente'];
+  var COPIA = ['id', 'grupo', 'nombre', 'resumen', 'incluye', 'sirve', 'depende', 'aparte', 'inicial', 'desde', 'unidad', 'cantidad', 'mensual', 'dias', 'horas', 'requiere', 'opcionDe', 'tareas', 'pendiente'];
   var ICONOS = {
     base: '<path d="M12 3l8.5 4.5L12 12 3.5 7.5z"/><path d="M3.5 12L12 16.5 20.5 12M3.5 16.5L12 21l8.5-4.5"/>',
     crm: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5M16 5.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2 .8 3.2 2.5 3.5 5"/>',
@@ -23,6 +23,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var fmtPesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
   var fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  var fmtDia = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+  var fmtMes = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', month: 'long' });
+  var fmtHoras = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
   var fmtCambio = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, dateStyle: 'medium' });
 
   var DESCUENTO_MAX = 15;  // porcentaje sobre el inicial desde el que se avisa
@@ -32,6 +35,8 @@
   var guardada = '';    // la última versión guardada, para saber si hay cambios
   var abiertos = {};    // servicios con el detalle desplegado
   var relojNota = null;
+  var fasesCerradas = {};
+  var FASES = Calculo.fases.map(function (f) { return f[0]; });
 
   // ---------- Utilidades ----------
   function el(tag, attrs, hijos) {
@@ -52,6 +57,7 @@
   }
   function pesos(n) { return fmtPesos.format(Number(n) || 0); }
   function fecha(ymd) { return fmtFecha.format(new Date(ymd + 'T12:00:00Z')); }
+  function fechaCorta(ymd) { return fmtDia.format(new Date(ymd + 'T12:00:00Z')); }
   function hoy() { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date()); }
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
   function numero(id) { return Math.max(0, Math.round(Number($(id).value) || 0)); }
@@ -65,7 +71,7 @@
     function de(tipo) {
       return filas.filter(function (f) { return f.tipo === tipo; }).map(function (f) { return Object.assign({}, f.datos, { id: f.id, pendiente: !f.aprobado }); });
     }
-    servicios = de('servicio');
+    servicios = de('servicio').map(Calculo.cuadrar);
     planes = de('plan');
   }
   function copiar(s) {
@@ -149,6 +155,7 @@
   function pintar() {
     pintarPartidas();
     pintarGrupos();
+    pintarGantt();
     pintarPlanes();
     pintarCondiciones();
     pintarResumen();
@@ -171,8 +178,8 @@
   }
 
   function precio(s) {
-    var partes = [];
-    if (s.inicial || !s.mensual) partes.push(s.desde ? 'desde' : '', el('strong', { text: pesos(s.inicial) }), s.unidad ? 'por ' + s.unidad : 'una vez');
+    var partes = [], inicial = Calculo.valor(Object.assign({}, s, { cantidad: 1 }));
+    if (s.inicial || !s.mensual) partes.push(s.desde ? 'desde' : '', el('strong', { text: pesos(inicial) }), s.unidad ? 'por ' + s.unidad : 'una vez');
     if (s.mensual) partes.push(el('strong', { text: (s.inicial ? '+ ' : '') + pesos(s.mensual) }), 'al mes');
     if (s.pendiente) partes.push(el('span', { class: 'cz-prueba', text: 'por aprobar' }));
     return el('div', { class: 'cz-precio' }, partes.filter(Boolean));
@@ -188,7 +195,8 @@
     mas.open = !!abiertos[s.id];
     mas.addEventListener('toggle', function () { abiertos[s.id] = mas.open; });
     function bloque(titulo, contenido) { if (contenido) mas.append(el('h4', { text: titulo }), typeof contenido === 'string' ? el('p', { text: contenido }) : contenido); }
-    bloque('Qué incluye', s.incluye && s.incluye.length ? el('ul', null, s.incluye.map(function (i) { return el('li', { text: i }); })) : null);
+    bloque('Qué incluye', s.incluye && s.incluye.length ? el('ul', null, Calculo.alcance(s).incluye.map(function (i) { return el('li', { text: i }); })) : null);
+    bloque('No incluye', Calculo.alcance(s).fuera.join(', '));
     bloque('Para qué sirve', s.sirve);
     bloque('De qué depende el precio', s.depende);
     bloque('Se paga aparte', s.aparte);
@@ -252,6 +260,113 @@
     var porAprobar = servicios.concat(planes).filter(function (s) { return s.pendiente; }).length;
     $('aviso-pendiente').hidden = !porAprobar;
     $('texto-pendiente').textContent = plural(porAprobar, 'valor está', 'valores están') + ' por aprobar. Son una propuesta basada en precios de otras empresas y, donde no hay precio publicado, en las horas de trabajo. La comparación está en el detalle de cada servicio. Cámbialos o apruébalos antes de cotizar a un cliente.';
+  }
+
+  // ---------- Detalle del proyecto y carta Gantt ----------
+  function alternarTarea(x) {
+    x.tarea.puesta = !x.activa;
+    pintar();
+    var n = document.querySelector('[data-tarea="' + x.servicio.id + '/' + x.tarea.id + '"]');
+    if (n) n.focus({ preventScroll: true });
+  }
+  function rango(x, inicio) { return fechaCorta(Calculo.diaHabil(inicio, x.desde)) + ' al ' + fechaCorta(Calculo.diaHabil(inicio, x.hasta - 1)); }
+  function pintarGantt() {
+    var cont = $('gantt'), d = p.datos, g = Calculo.cronograma(d), inicio = d.inicio || hoy(), ancho = g.semanas * 5;
+    var opcionales = 0;
+    cont.textContent = '';
+    $('seccion-gantt').hidden = !g.fases.length;
+    if (!g.fases.length) return;
+    cont.style.setProperty('--semanas', g.semanas);
+    function pista(x) {
+      var caja = el('div', { class: 'gt-pista' });
+      if (x.hasta == null) return caja;
+      caja.append(el('span', { class: 'gt-barra', title: rango(x, inicio), style: 'left:' + x.desde / ancho * 100 + '%;width:' + (x.hasta - x.desde) / ancho * 100 + '%' }));
+      return caja;
+    }
+    // Encabezado: meses y, debajo, el día en que parte cada semana del proyecto.
+    var meses = [], dias = el('div', { class: 'gt-dias' });
+    for (var i = 0; i < g.semanas; i++) {
+      var f = Calculo.diaHabil(inicio, i * 5), mes = f.slice(0, 7);
+      if (meses.length && meses[meses.length - 1].mes === mes) meses[meses.length - 1].n++; else meses.push({ mes: mes, n: 1, nombre: fmtMes.format(new Date(f + 'T12:00:00Z')) });
+      dias.append(el('span', { text: String(Number(f.slice(8))) }));
+    }
+    cont.append(el('div', { class: 'gt-fila gt-enc' }, [el('span', { text: 'Tarea' }), el('span', { class: 'gt-valor', text: 'Valor' }),
+      el('div', { 'aria-hidden': 'true' }, [el('div', { class: 'gt-meses' }, meses.map(function (m) { return el('span', { style: 'flex:' + m.n, text: m.nombre }); })), dias])]));
+
+    g.fases.forEach(function (f) {
+      var caja = el('details', { class: 'gt-fase' });
+      caja.open = !fasesCerradas[f.id];
+      caja.addEventListener('toggle', function () { fasesCerradas[f.id] = !caja.open; botonGantt(); });
+      var cuantas = f.tareas.filter(function (x) { return x.activa; }).length;
+      caja.append(el('summary', { class: 'gt-fila gt-cabeza' }, [
+        el('span', { class: 'gt-nombre' }, [el('strong', { text: f.nombre }), el('small', { text: plural(cuantas, 'tarea', 'tareas') + (cuantas ? ' · ' + rango(f, inicio) : '') })]),
+        el('span', { class: 'gt-valor', text: pesos(f.valor) }), pista(f)]));
+      f.tareas.forEach(function (x) {
+        var t = x.tarea, casilla = el('input', { type: 'checkbox', 'data-tarea': x.servicio.id + '/' + (t.id || '') });
+        casilla.checked = x.activa;
+        casilla.disabled = !!t.fija;
+        casilla.addEventListener('change', function () { alternarTarea(x); });
+        if (t.extra && !x.activa) opcionales++;
+        var servicio = boton(x.servicio.nombre, 'gt-servicio', function () { editar(buscar(visibles(), x.servicio.id), 'servicio'); }, { title: 'Cambiar horas, valores o tareas de este servicio' });
+        caja.append(el('div', { class: 'gt-fila gt-tarea' + (x.activa ? '' : ' fuera') + (t.extra ? ' extra' : '') }, [
+          el('div', { class: 'gt-nombre' }, [
+            el('label', null, [casilla, el('span', null, [x.nombre, t.fija ? el('span', { class: 'gt-marca', text: 'indispensable' }) : t.extra ? el('span', { class: 'gt-marca opcional', text: 'opcional' }) : null])]),
+            t.sola ? null : servicio]),
+          el('span', { class: 'gt-valor', text: (x.activa ? '' : t.extra ? '+ ' : '− ') + pesos(x.valor) }), pista(x)]));
+      });
+      cont.append(caja);
+    });
+    $('gantt-pie').textContent = plural(g.dias, 'día hábil', 'días hábiles') + ' en ' + plural(g.semanas, 'semana', 'semanas') + ', desde el ' + fecha(Calculo.diaHabil(inicio, 0)) + '. No descuenta feriados.' +
+      (opcionales ? ' ' + plural(opcionales, 'tarea opcional disponible', 'tareas opcionales disponibles') + '.' : '') +
+      (d.servicios.some(function (s) { return s.pendiente; }) ? ' Las horas y los valores por tarea son estimaciones por aprobar: toca el nombre del servicio para cambiarlos.' : '');
+    botonGantt();
+  }
+  function botonGantt() {
+    var fases = document.querySelectorAll('.gt-fase'), abiertas = document.querySelectorAll('.gt-fase[open]').length;
+    $('btn-gantt').textContent = abiertas === fases.length ? 'Cerrar todas las fases' : 'Abrir todas las fases';
+  }
+
+  // ---------- Control del presupuesto (solo para Felipe) ----------
+  function horaCosto() { return Number((buscar(servicios, 'funcion-hora') || {}).costo_inicial) || 0; }
+  // Costo de un servicio según sus tareas marcadas: el del catálogo, más o menos las horas que cambian.
+  function costoDe(s) {
+    var base = buscar(servicios, s.id);
+    if (!base || !base.costo_inicial) return 0;
+    return Math.max(0, base.costo_inicial * Calculo.valor(Object.assign({}, s, { inicial: 1, tareas: null })) + (Calculo.horas(s) - Calculo.horas(Object.assign({}, base, { tareas: null, cantidad: s.cantidad }))) * horaCosto());
+  }
+  function pintarControl() {
+    var d = p.datos, hora = horaCosto(), real = d.control || {}, cuerpo = $('ct-filas'), pie = $('ct-total');
+    var filas = Calculo.cronograma(d).fases.map(function (f) { return { id: f.id, nombre: f.nombre, horas: f.horas, estimado: Math.round(f.horas * hora) }; });
+    var costo = Math.round(d.servicios.reduce(function (t, s) { return t + costoDe(s); }, 0));
+    var enHoras = filas.reduce(function (t, f) { return t + f.estimado; }, 0);
+    filas.push({ id: 'gastos', nombre: 'Plataforma y otros gastos', horas: null, estimado: Math.max(0, costo - enHoras) });
+    cuerpo.textContent = pie.textContent = '';
+    var suma = { estimado: 0, comparado: 0, real: 0, llenas: 0 }, peor = null;
+    function celda(t, clase) { return el('td', { text: t, class: clase }); }
+    function diferencia(n) { return celda((n < 0 ? '−' : '') + pesos(Math.abs(n)), n < 0 ? 'mal' : n > 0 ? 'bien' : null); }
+    filas.forEach(function (f) {
+      var v = real[f.id], lleno = v != null, gasto = lleno ? Math.round(f.horas == null ? v : v * hora) : 0;
+      suma.estimado += f.estimado;
+      if (lleno) { suma.comparado += f.estimado; suma.real += gasto; suma.llenas++; if (gasto > f.estimado && (!peor || gasto - f.estimado > peor.exceso)) peor = { nombre: f.nombre, exceso: gasto - f.estimado }; }
+      var n = el('input', { type: 'number', min: '0', step: f.horas == null ? '1000' : '0.25', inputmode: 'decimal', 'aria-label': (f.horas == null ? 'Gasto real en pesos: ' : 'Horas reales: ') + f.nombre, placeholder: f.horas == null ? '$' : 'h', 'data-control': f.id });
+      n.value = lleno ? v : '';
+      n.addEventListener('change', function () {
+        var c = Object.assign({}, d.control);
+        if (n.value === '') delete c[f.id]; else c[f.id] = Math.max(0, Number(n.value) || 0);
+        if (Object.keys(c).length) d.control = c; else delete d.control;
+        // Espera a que el foco pase a la celda siguiente antes de volver a dibujar.
+        setTimeout(function () {
+          var foco = document.activeElement && document.activeElement.getAttribute('data-control');
+          pintarControl();
+          if (foco) document.querySelector('[data-control="' + foco + '"]').focus({ preventScroll: true });
+        });
+      });
+      cuerpo.append(el('tr', null, [el('th', { scope: 'row', text: f.nombre }), celda(f.horas == null ? '' : fmtHoras.format(f.horas)), celda(pesos(f.estimado)), el('td', null, [n]), celda(lleno ? pesos(gasto) : 'Sin datos', lleno ? null : 'vacio'), lleno ? diferencia(f.estimado - gasto) : celda('')]));
+    });
+    pie.append(el('tr', null, [el('th', { scope: 'row', text: 'Total' }), celda(fmtHoras.format(filas.reduce(function (t, f) { return t + (f.horas || 0); }, 0))), celda(pesos(suma.estimado)), celda(''), celda(suma.llenas ? pesos(suma.real) : ''), suma.llenas ? diferencia(suma.comparado - suma.real) : celda('')]));
+    $('ct-lectura').textContent = !suma.llenas ? 'Tu hora está valorizada en ' + pesos(hora) + ', un supuesto.' :
+      (suma.real > suma.comparado ? 'Vas ' + pesos(suma.real - suma.comparado) + ' sobre lo estimado' : 'Vas ' + pesos(suma.comparado - suma.real) + ' bajo lo estimado') + (suma.llenas < filas.length ? ' en las actividades con datos' : '') + '.' +
+      (peor ? ' La que más se pasó es ' + peor.nombre + ', por ' + pesos(peor.exceso) + '.' : '') + ' Recuerda guardar la propuesta.';
   }
 
   function pintarPlanes() {
@@ -327,7 +442,8 @@
     if (c.mensual.total) hito(pesos(c.mensual.total) + ' al mes', 'Plan mensual' + (c.inicioPlan ? ', desde el ' + fecha(c.inicioPlan) : ''));
     $('r-contrato').textContent = c.mensual.total && d.meses ? 'Valor total del contrato con ' + plural(d.meses, 'mes', 'meses') + ' de plan: ' + pesos(c.contrato) + '.' : '';
     pintarMargen(c);
-    $('btn-guardar').disabled = $('btn-presentar').disabled = $('btn-cotizar').disabled = !d.servicios.length;
+    pintarControl();
+    $('btn-guardar').disabled = $('btn-presentar').disabled = $('btn-cotizar').disabled = $('btn-contrato').disabled = !d.servicios.length;
     $('btn-guardar').textContent = p.id ? 'Guardar cambios' : 'Guardar propuesta';
   }
 
@@ -338,7 +454,9 @@
     function linea(nombre, neto, costo) {
       return el('p', { text: nombre + ': costo estimado ' + pesos(costo) + ', te quedan ' + (neto < costo ? '−' : '') + pesos(Math.abs(neto - costo)) + (neto ? ' (' + Math.round((neto - costo) / neto * 100) + '%)' : '') + '.' });
     }
-    var costoInicial = sumar(d.servicios, 'costo_inicial'), pisoInicial = sumar(d.servicios, 'piso_inicial');
+    var costoInicial = d.servicios.reduce(function (t, s) { return t + costoDe(s); }, 0);
+    // El mínimo baja o sube junto con las tareas marcadas.
+    var pisoInicial = Math.round(d.servicios.reduce(function (t, s) { var b = buscar(servicios, s.id) || {}; return t + (b.inicial ? (b.piso_inicial || 0) / b.inicial * Calculo.valor(s) * (b.inicial / (s.inicial || b.inicial)) : 0); }, 0));
     var costoMensual = sumar(c.adicionales, 'costo_mensual') + (d.plan ? Number((buscar(planes, d.plan.id) || {}).costo_mensual) || 0 : 0);
     if (c.subtotal && c.descuento / c.subtotal * 100 > DESCUENTO_MAX) avisos.push('El descuento supera el ' + DESCUENTO_MAX + '% aconsejado.');
     if (c.inicial.neto < pisoInicial) avisos.push('El pago inicial quedó bajo el mínimo aconsejado de ' + pesos(pisoInicial) + '.');
@@ -379,6 +497,58 @@
   function parrafo(nombre, valor, filas) { var n = el('textarea', { name: nombre, rows: filas, maxlength: 1500 }); n.value = valor || ''; return n; }
   var ENTERO = { type: 'number', min: '0', step: '1', inputmode: 'numeric' };
 
+  // Tareas de un servicio dentro del diálogo. El pago inicial y las tareas se mantienen iguales entre sí:
+  // cambiar uno reparte o suma el otro. leer() devuelve las tareas.
+  function editorTareas(x, inicial) {
+    var lista = el('div', { class: 'cz-tareas' }), resumen = el('p', { class: 'muted' });
+    function valores() {
+      return Array.prototype.map.call(lista.children, function (n) {
+        var c = n.querySelectorAll('input,select'), t = Object.assign({}, n.tarea, { nombre: c[0].value.trim(), fase: c[1].value, horas: Math.max(0, Number(c[2].value) || 0), valor: Math.max(0, Math.round(Number(c[3].value) || 0)) });
+        ['fija', 'extra'].forEach(function (k) { if (c[4].value === k) t[k] = true; else delete t[k]; });
+        return t;
+      }).filter(function (t) { return t.nombre; });
+    }
+    function contar() {
+      var h = valores().reduce(function (t, x) { return t + (x.extra ? 0 : x.horas); }, 0);
+      resumen.textContent = lista.children.length ? 'Las tareas incluidas suman el pago inicial: ' + pesos(inicial.value) + ' en ' + fmtHoras.format(h) + ' horas. Las opcionales suman solo si las marcas.' : 'Sin tareas, el servicio va como una sola línea en la carta Gantt.';
+    }
+    function sumar() {
+      var t = valores();
+      if (t.some(function (x) { return !x.extra; })) inicial.value = t.reduce(function (s, x) { return s + (x.extra ? 0 : x.valor); }, 0);
+      contar();
+    }
+    function fila(t) {
+      var fase = el('select', { 'aria-label': 'Fase' }, Calculo.fases.map(function (f) { return el('option', { value: f[0], text: f[1] }); }));
+      fase.value = t.fase;
+      var clase = el('select', { 'aria-label': 'Tipo de tarea' }, [['', 'Se puede quitar'], ['fija', 'Indispensable'], ['extra', 'Opcional, suma']].map(function (c) { return el('option', { value: c[0], text: c[1] }); }));
+      clase.value = t.fija ? 'fija' : t.extra ? 'extra' : '';
+      var n = el('div', { class: 'cz-tarea' }), nombre = el('input', { type: 'text', maxlength: '120', 'aria-label': 'Tarea', placeholder: 'Nombre de la tarea' });
+      nombre.value = t.nombre;
+      var horas = el('input', { type: 'number', min: '0', step: '0.25', inputmode: 'decimal', 'aria-label': 'Horas' }), valor = el('input', { type: 'number', min: '0', step: '1', inputmode: 'numeric', 'aria-label': 'Valor en pesos' });
+      horas.value = t.horas; valor.value = t.valor;
+      n.tarea = t;
+      n.append(nombre, fase, el('label', null, ['Horas', horas]), el('label', null, ['Valor $', valor]), clase, boton('Quitar', 'btn-link', function () { n.remove(); sumar(); }, { 'aria-label': 'Quitar tarea' }));
+      [horas, valor, clase, nombre].forEach(function (c) { c.addEventListener('change', sumar); });
+      return n;
+    }
+    (x.tareas || []).forEach(function (t) { lista.append(fila(clonar(t))); });
+    inicial.addEventListener('change', function () {
+      var t = valores();
+      Calculo.cuadrar({ inicial: Number(inicial.value) || 0, tareas: t });
+      Array.prototype.filter.call(lista.children, function (n) { return n.querySelector('input').value.trim(); }).forEach(function (n, i) { n.querySelectorAll('input,select')[3].value = t[i].valor; });
+      contar();
+    });
+    contar();
+    return {
+      nodo: el('details', { class: 'cz-mas' }, [el('summary', { text: 'Tareas, horas y valores' }), resumen, lista, boton('+ Agregar tarea', 'btn-link', function () {
+        var n = fila({ id: 't' + Date.now().toString(36), nombre: '', fase: 'desarrollo', horas: 1, valor: 0 });
+        lista.append(n);
+        n.querySelector('input').focus();
+      })]),
+      leer: valores
+    };
+  }
+
   function editar(x, tipo) {
     var esPlan = tipo === 'plan', nuevo = !x;
     x = x || { grupo: 'medida', inicial: '', mensual: '', dias: 5, incluye: [] };
@@ -387,14 +557,16 @@
     var catalogo = el('input', { type: 'radio', name: 'donde', value: 'catalogo' });
     var aqui = el('input', { type: 'radio', name: 'donde', value: 'aqui' });
     (x.bloqueado ? catalogo : aqui).checked = true;
+    var inicial = esPlan ? null : entrada('inicial', x.inicial, ENTERO), tareas = esPlan ? null : editorTareas(x, inicial);
     var ofrecer = x.bloqueado ? el('input', { type: 'checkbox', name: 'ofrecer' }) : null;
     dialogo(nuevo ? 'Agregar un servicio' : esPlan ? 'Cambiar plan mensual' : 'Cambiar servicio', [
       campo('Nombre', entrada('nombre', x.nombre, { required: '', maxlength: 120 })),
       grupo ? campo('Grupo', grupo) : null,
       el('div', { class: 'cz-form' }, esPlan ? [campo('Valor mensual ($ neto)', entrada('mensual', x.mensual, ENTERO))] : [
-        campo('Pago inicial ($ neto)', entrada('inicial', x.inicial, ENTERO)),
+        campo('Pago inicial ($ neto)', inicial),
         campo('Mensual ($ neto)', entrada('mensual', x.mensual || '', ENTERO)),
         campo('Días hábiles', entrada('dias', x.dias, ENTERO))]),
+      tareas && tareas.nodo,
       campo('Qué es, en una frase', parrafo('resumen', x.resumen, 2)),
       campo('Qué incluye (una línea por cada cosa)', parrafo('incluye', (x.incluye || []).join('\n'), 5)),
       esPlan ? null : campo('Se paga aparte (opcional)', parrafo('aparte', x.aparte, 2)),
@@ -406,7 +578,8 @@
       var f = function (n) { return form.elements[n].value.trim(); }, monto = function (n) { return Math.max(0, Math.round(Number(f(n)) || 0)); };
       if (!f('nombre')) throw new Error('Escribe el nombre.');
       var datos = { nombre: f('nombre'), resumen: f('resumen'), incluye: f('incluye').split('\n').map(function (t) { return t.trim(); }).filter(Boolean), mensual: monto('mensual') };
-      if (!esPlan) Object.assign(datos, { inicial: monto('inicial'), dias: monto('dias'), aparte: f('aparte') });
+      if (!esPlan) Object.assign(datos, { inicial: monto('inicial'), dias: monto('dias'), aparte: f('aparte'), tareas: tareas.leer() });
+      if (!esPlan) Calculo.cuadrar(datos);
       if (nuevo) Object.assign(datos, { grupo: f('grupo'), requiere: [] });
       var id = nuevo ? 'propio-' + Date.now().toString(36) : x.id;
 
@@ -415,6 +588,7 @@
         var lista = esPlan ? planes : servicios, item = buscar(lista, id);
         var completo = Object.assign(clonar(item || x), datos);
         ['id', 'pendiente', 'cantidad'].forEach(function (k) { delete completo[k]; });
+        if (completo.tareas) completo.tareas = completo.tareas.map(function (t) { t = clonar(t); delete t.puesta; return t; }); // lo marcado es de cada propuesta
         if (ofrecer && ofrecer.checked) delete completo.bloqueado;
         var r = await db.from('cotizador_items').upsert({ id: id, tipo: tipo, datos: completo, aprobado: true });
         if (r.error) throw new Error('No se pudo guardar: ' + r.error.message);
@@ -480,10 +654,11 @@
     if (p.datos.maqueta_url && !/^https:\/\/\S+$/.test(p.datos.maqueta_url)) { mensaje('El enlace de la maqueta debe comenzar con https://', 'error'); return; }
     salirA(function () { return '/panel/presentacion.html?propuesta=' + p.id; });
   }
-  function cotizar() {
-    if (!p.lead_id) { mensaje('Elige el cliente al comienzo de la página para preparar su cotización.', 'error'); return; }
-    if (!cuentas().inicial.total) { mensaje('La cotización necesita un pago inicial.', 'error'); return; }
-    salirA(function () { return '/panel/documentos.html?plantilla=cotizacion&lead=' + p.lead_id + '&propuesta=' + p.id; });
+  // plantilla: 'cotizacion' o 'contrato'. Los dos se revisan y envían desde Plantillas.
+  function documento(plantilla) {
+    if (!p.lead_id) { mensaje('Elige el cliente al comienzo de la página para preparar el documento.', 'error'); return; }
+    if (!cuentas().inicial.total) { mensaje('La propuesta necesita un pago inicial.', 'error'); return; }
+    salirA(function () { return '/panel/documentos.html?plantilla=' + plantilla + '&lead=' + p.lead_id + '&propuesta=' + p.id; });
   }
   function puedeDejar() { return !hayCambios() || window.confirm('Hay cambios sin guardar en esta propuesta. ¿Quieres dejarlos?'); }
 
@@ -511,7 +686,7 @@
           boton('Abrir', 'btn-link', async function () { if (puedeDejar() && await abrir(x.id)) dlg.close(); }, { 'aria-label': 'Abrir ' + x.titulo }),
           boton('Duplicar', 'btn-link', async function () {
             if (!puedeDejar() || !await abrir(x.id)) return;
-            p.id = null; p.titulo = (p.titulo + ' (copia)').slice(0, 160); p.lead_id = null; p.datos.inicio = hoy();
+            p.id = null; p.titulo = (p.titulo + ' (copia)').slice(0, 160); p.lead_id = null; p.datos.inicio = hoy(); delete p.datos.control;
             guardada = '';
             history.replaceState(null, '', location.pathname);
             pintar();
@@ -534,7 +709,7 @@
   }
 
   // ---------- Controles ----------
-  function alCambiar(id, hacer, evento) { $(id).addEventListener(evento || 'input', function () { hacer($(id).value); pintarPlanes(); pintarCondiciones(); pintarResumen(); }); }
+  function alCambiar(id, hacer, evento) { $(id).addEventListener(evento || 'input', function () { hacer($(id).value); if (/^(inicio|dias)$/.test(id)) pintarGantt(); pintarPlanes(); pintarCondiciones(); pintarResumen(); }); }
   alCambiar('lead', function (v) { p.lead_id = v || null; }, 'change');
   alCambiar('titulo', function (v) { p.titulo = v; });
   alCambiar('objetivo', function (v) { p.datos.objetivo = v.trim(); });
@@ -550,6 +725,11 @@
   alCambiar('dias-plan', function () { p.datos.dias_plan = numero('dias-plan'); });
   alCambiar('meses', function () { p.datos.meses = numero('meses'); });
   ['desc-valor', 'dias', 'dias-plan', 'meses', 'inicio'].forEach(function (id) { $(id).addEventListener('blur', function () { setTimeout(pintarCondiciones); }); });
+  $('btn-gantt').addEventListener('click', function () {
+    var cerrar = !document.querySelector('.gt-fase:not([open])');
+    document.querySelectorAll('.gt-fase').forEach(function (f) { f.open = !cerrar; });
+  });
+  if (window.matchMedia('(max-width:900px)').matches) FASES.slice(1).forEach(function (f) { fasesCerradas[f] = true; });
   $('btn-sin-plan').addEventListener('click', function () {
     p.datos.sin_plan = !p.datos.sin_plan;
     p.datos.plan_elegido = false;
@@ -561,7 +741,8 @@
   $('btn-aprobar').addEventListener('click', aprobarTodo);
   $('btn-abrir').addEventListener('click', listado);
   $('btn-presentar').addEventListener('click', presentar);
-  $('btn-cotizar').addEventListener('click', cotizar);
+  $('btn-cotizar').addEventListener('click', function () { documento('cotizacion'); });
+  $('btn-contrato').addEventListener('click', function () { documento('contrato'); });
   $('btn-nueva').addEventListener('click', function () {
     if (!puedeDejar()) return;
     nueva();

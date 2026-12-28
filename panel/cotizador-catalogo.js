@@ -7,6 +7,9 @@
 //   inicial, mensual   pesos netos; con "unidad", el inicial es por unidad y se elige la cantidad
 //   desde              true: el valor es un punto de partida
 //   dias, horas        plazo propio en días hábiles y horas de trabajo (ver calcular en cotizador-calculo.js)
+//   tareas[]           { id, nombre, fase, horas, valor, fija, extra, quita, deja }. Las que no son "extra" suman el inicial.
+//                      fija: indispensable. extra: parte sin marcar y suma al precio. En una propuesta, "puesta" guarda si se marcó.
+//                      quita / deja: línea de "incluye" que sale, o se cambia por otra, al desmarcarla
 //   requiere[]         servicios que necesita; "crm" se cumple con cualquiera de esas alternativas
 //   opcionDe           alternativas entre las que se elige una sola
 //   nota, bloqueado, mercado, piso_inicial, piso_mensual, costo_inicial, costo_mensual   solo para Felipe

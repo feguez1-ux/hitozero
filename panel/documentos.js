@@ -2,7 +2,8 @@
 // Elige cliente y plantilla, revisa la vista previa (generada por /api/documento con
 // el mismo formato que se envía), cambia el asunto o el texto si hace falta, elige quién lo recibe (contacto principal y socios) y envía.
 // Acepta ?lead=<id>, ?plantilla=<id> y ?propuesta=<id> para abrir con todo ya elegido.
-// La cotización puede armarse con el monto de la ficha o con una propuesta del cotizador.
+// La cotización puede armarse con el monto de la ficha o con una propuesta del cotizador. El contrato, solo con una propuesta:
+// sus datos y cláusulas se editan aquí y se guardan en propuestas.contrato.
 (function () {
   'use strict';
 
@@ -12,6 +13,7 @@
   var PLANTILLAS = [
     { id: 'reunion', nombre: 'Agendar reunión de diagnóstico', desc: 'Invitación a una reunión de 30 minutos por Google Meet, sin costo.' },
     { id: 'cotizacion', nombre: 'Cotización', desc: 'Correo + PDF con número correlativo y enlace para aceptarla en línea. Usa el monto estimado del lead.', pdf: true },
+    { id: 'contrato', nombre: 'Contrato de servicios', desc: 'Correo + PDF del contrato, armado desde una propuesta del Cotizador. Puedes cambiar las cláusulas.', pdf: true },
     { id: 'nda', nombre: 'Acuerdo de confidencialidad', desc: 'Correo + PDF del acuerdo recíproco, firmado por Hito Zero.', pdf: true },
     { id: 'seguimiento', nombre: 'Seguimiento de propuesta y otros', desc: 'Recordatorio de la propuesta, o cualquier otro tema: cambia el texto en la vista previa.' }
   ];
@@ -22,6 +24,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var leads = [], leadActual = null, plantilla = null, vistaOk = false, urlsPdf = [], pedidoVista = 0;
   var propuestaVista = ''; // la que se muestra, para volver a ella si no se descartan los cambios
+  var contrato = null; // datos y cláusulas del contrato en pantalla
   var pendientes = 0; // valores del cotizador sin aprobar en la propuesta elegida
   var reemplaza = []; // cotizaciones abiertas que la nueva dejará sin efecto
   var original = null, enviado = null; // correo tal como salió de la plantilla y último texto enviado (JSON)
@@ -87,11 +90,17 @@
     r.data.forEach(function (p) { sel.appendChild(el('option', { value: p.id, text: 'Cotizador: ' + p.titulo })); });
     if (elegida) sel.value = elegida;
     if (sel.selectedIndex < 0) sel.value = '';
-    propuestaVista = sel.value;
     mostrarPropuestas();
+    if (plantilla === 'contrato') actualizarVista(); // recién ahora se sabe desde qué propuesta se arma
   }
-  function mostrarPropuestas() { $('campo-propuesta').hidden = plantilla !== 'cotizacion' || $('propuesta').options.length < 2; }
-  function propuestaElegida() { return plantilla === 'cotizacion' ? $('propuesta').value || null : null; }
+  function mostrarPropuestas() {
+    var sel = $('propuesta'), contrato = plantilla === 'contrato';
+    $('campo-propuesta').hidden = (plantilla !== 'cotizacion' && !contrato) || sel.options.length < 2;
+    sel.options[0].hidden = sel.options[0].disabled = contrato; // el contrato no sale del monto de la ficha
+    if (contrato && !sel.value && sel.options.length > 1) sel.selectedIndex = 1;
+    propuestaVista = sel.value;
+  }
+  function propuestaElegida() { return plantilla === 'cotizacion' || plantilla === 'contrato' ? $('propuesta').value || null : null; }
 
   // ---------- Destinatarios ----------
   // Sin socios se ve solo el correo del cliente. Con socios, todos parten marcados y se puede quitar a alguno.
@@ -159,6 +168,7 @@
     mensaje('');
     if (!leadActual || !plantilla) return;
     var d = destinatarios();
+    contrato = null;
     if (d.sin_principal && !d.socios.length) { $('vista-vacia').textContent = 'Elige al menos un destinatario.'; return; }
     $('vista-vacia').textContent = 'Preparando vista previa…';
     try {
@@ -167,6 +177,7 @@
       $('vista-asunto').value = j.asunto;
       reemplaza = j.reemplaza || [];
       pendientes = j.pendientes || 0;
+      contrato = j.contrato;
       // <base>: un clic en los enlaces del correo no reemplaza la vista previa (el sandbox bloquea la ventana nueva).
       $('vista-correo').srcdoc = j.html.replace('<body', '<head><base target="_blank">' + ESTILO_EDICION + '</head><body');
       $('vista-correo').hidden = false;
@@ -179,11 +190,82 @@
         $('vista-adjuntos').appendChild(el('a', { href: url, target: '_blank', rel: 'noopener', class: 'adjunto', text: '📎 ' + a.nombre + ' (ver PDF)' }));
       });
       if (plantilla === 'cotizacion') $('vista-adjuntos').appendChild(el('p', { class: 'muted', text: 'El número definitivo de la cotización se asigna al enviar. El botón del correo abre la página donde el cliente la acepta; en la ficha verás si la abrió.' }));
+      if (contrato) pintarContrato();
       vistaOk = true;
       $('btn-enviar').disabled = false;
     } catch (e) {
       if (pedido === pedidoVista) $('vista-vacia').textContent = e.message;
     }
+  }
+
+  // ---------- Contrato ----------
+  var DATOS_CONTRATO = [['fecha', 'Fecha del contrato', 'date'], ['razon_social', 'Razón social'], ['rut', 'RUT de la empresa'], ['representante', 'Representante'], ['ci', 'Cédula del representante'], ['domicilio', 'Domicilio'], ['comuna', 'Comuna']];
+  function pintarContrato() {
+    var b = el('button', { type: 'button', class: 'btn btn-sm', text: 'Editar contrato' });
+    b.addEventListener('click', async function () { if (await puedeDescartar()) editarContrato(); });
+    $('vista-adjuntos').append(b, el('p', { class: 'aviso-contrato' }, [
+      el('strong', { text: 'Borrador: debe revisarlo un abogado antes de usarlo con un cliente. ' }),
+      (contrato.editado ? 'Las cláusulas tienen cambios tuyos. ' : '') + (contrato.faltan.length ? 'Faltan datos de la empresa; saldrán como líneas para completar. ' : '') + 'Los servicios, montos y plazos se cambian en el Cotizador.'
+    ]));
+  }
+  function editarContrato() {
+    var id = propuestaElegida(), campos = {}, lista = el('div', { class: 'clausulas' });
+    var dlg = el('dialog', { class: 'dialogo dialogo-contrato', 'aria-labelledby': 't-contrato' });
+    var grilla = el('div', { class: 'datos-contrato' }, DATOS_CONTRATO.map(function (c) {
+      var n = campos[c[0]] = el('input', { type: c[2] || 'text', maxlength: '200', autocomplete: 'off' });
+      n.value = contrato.datos[c[0]] || '';
+      return el('label', null, [c[1], n]);
+    }));
+    function clausula(c) {
+      var titulo = el('input', { type: 'text', maxlength: '120', 'aria-label': 'Título de la cláusula' }), cuerpo = el('textarea', { rows: '5', maxlength: '6000', 'aria-label': 'Texto de la cláusula' });
+      titulo.value = c.titulo; cuerpo.value = c.texto;
+      var quitar = el('button', { type: 'button', class: 'btn-link', text: 'Quitar' });
+      var caja = el('div', { class: 'clausula' }, [el('div', { class: 'clausula-cab' }, [el('span', { class: 'n', 'aria-hidden': 'true' }), titulo, quitar]), cuerpo]);
+      quitar.addEventListener('click', function () { caja.remove(); });
+      return caja;
+    }
+    function pintar(cs) { lista.textContent = ''; cs.forEach(function (c) { lista.appendChild(clausula(c)); }); }
+    pintar(contrato.clausulas);
+    function leer() {
+      return Array.prototype.map.call(lista.children, function (n) { return { titulo: n.querySelector('input').value.trim(), texto: n.querySelector('textarea').value.replace(/\r\n?/g, '\n').trim() }; })
+        .filter(function (c) { return c.titulo || c.texto; });
+    }
+    function estado() { return JSON.stringify([DATOS_CONTRATO.map(function (c) { return campos[c[0]].value.trim(); }), leer()]); }
+    var agregar = el('button', { type: 'button', class: 'btn-link', text: '+ Agregar cláusula' });
+    agregar.addEventListener('click', function () { var n = clausula({ titulo: '', texto: '' }); lista.appendChild(n); n.querySelector('input').focus(); });
+    var restaurar = el('button', { type: 'button', class: 'btn-link', text: 'Volver a las cláusulas originales' });
+    restaurar.addEventListener('click', function () { pintar(contrato.base); aviso.textContent = 'Volviste a las cláusulas originales. Se aplica al guardar.'; aviso.className = 'msg'; });
+    var aviso = el('p', { class: 'msg', role: 'status' }), guardar = el('button', { type: 'submit', class: 'btn btn-sm', text: 'Guardar contrato' });
+    var cancelar = el('button', { type: 'button', class: 'btn-link', text: 'Cancelar' });
+    var form = el('form', { class: 'stack' }, [
+      el('h2', { id: 't-contrato', text: 'Editar contrato' }),
+      el('p', { class: 'muted', text: 'Los cambios valen solo para este cliente. Las cláusulas se numeran solas.' }),
+      grilla, el('h3', { text: 'Cláusulas' }), lista, el('div', { class: 'acciones' }, [agregar, restaurar]),
+      el('div', { class: 'acciones pie-contrato' }, [guardar, cancelar, aviso])
+    ]);
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var clausulas = leer(), datos = {};
+      if (!clausulas.length) { aviso.textContent = 'El contrato necesita al menos una cláusula.'; aviso.className = 'msg error'; return; }
+      DATOS_CONTRATO.forEach(function (c) { datos[c[0]] = campos[c[0]].value.trim(); });
+      // Sin cambios en las cláusulas no se guarda copia: así recibe las mejoras del contrato base.
+      var iguales = JSON.stringify(clausulas) === JSON.stringify(contrato.base);
+      guardar.disabled = true;
+      aviso.textContent = 'Guardando…'; aviso.className = 'msg';
+      var r = await db.from('propuestas').update({ contrato: { datos: datos, clausulas: iguales ? null : clausulas } }).eq('id', id).select('id').single();
+      guardar.disabled = false;
+      if (r.error) { aviso.textContent = 'No se pudo guardar: ' + r.error.message; aviso.className = 'msg error'; return; }
+      dlg.close();
+      actualizarVista();
+    });
+    var inicial = estado();
+    function cerrar(e) { if (e) e.preventDefault(); if (estado() === inicial || window.confirm('Hay cambios sin guardar en el contrato. ¿Quieres descartarlos?')) dlg.close(); }
+    cancelar.addEventListener('click', function () { cerrar(); });
+    dlg.addEventListener('cancel', cerrar);
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.appendChild(form);
+    document.body.appendChild(dlg);
+    dlg.showModal();
   }
 
   // ---------- Edición del correo ----------
@@ -300,7 +382,8 @@
     if (!$('vista-asunto').value.trim()) { mensaje('Escribe el asunto del correo.', 'error'); return; }
     $('confirmar-texto').textContent = '“' + NOMBRES[plantilla] + '” para ' + etiquetaLead(leadActual) + ' a ' + d.correos.join(', ') + '. Asunto: “' + $('vista-asunto').value.trim() + '”.' + (edicion() ? ' Se envía con los cambios que hiciste.' : '') +
       (plantilla === 'cotizacion' && reemplaza.length ? ' Reemplaza a la cotización N° ' + reemplaza.join(' y ') + ', que el cliente ya no podrá aceptar.' : '') +
-      (plantilla === 'cotizacion' && pendientes ? ' Ojo: ' + pendientes + (pendientes === 1 ? ' valor sigue' : ' valores siguen') + ' sin tu aprobación en el Cotizador.' : '');
+      (contrato ? ' Este contrato es un borrador: confirma que un abogado lo revisó.' + (contrato.faltan.length ? ' Quedan datos de la empresa en blanco para que los complete el cliente.' : '') : '') +
+      (pendientes ? ' Ojo: ' + pendientes + (pendientes === 1 ? ' valor sigue' : ' valores siguen') + ' sin tu aprobación en el Cotizador.' : '');
     $('dlg-confirmar').returnValue = ''; // Escape no debe repetir la respuesta anterior
     $('dlg-confirmar').showModal();
   });

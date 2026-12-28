@@ -207,7 +207,7 @@ function valores(c) {
     mkt_regla: "', 'Que la invitación nombre bien lo que se ofrece: “" + v.oferta.replace(/'/g, "\\'") + "”.'",
     mkt_oferta: '',
     mkt_metas: JSON.stringify([30, 60, 90].map((d, i) => ({ fecha: en(d), meta: [50, 120, 200][i] }))), mkt_inicio: en(0),
-    mkt_marca: marcaMarketing(c, v), mkt_financiero: '', menu_cotizador: '', sql_piezas: '', sql_seguidores: '',
+    mkt_marca: marcaMarketing(c, v), mkt_financiero: '', menu_cotizador: '', plantilla_contrato: '', sql_piezas: '', sql_seguidores: '',
     ajustes_sql: "update public.agente_config set horario = '" + JSON.stringify(horario) + "', duracion_min = " + m.minutos + ', tope_mensual_usd = ' + Number(c.asistente.tope_mensual_usd || 15) + ', activo = ' + !!c.secciones.asistente + ' where id = 1;',
     html_servicios: n.servicios.map((s) => '          <article class="card"><h3>' + html(s.nombre) + '</h3><p>' + html(s.detalle) + '</p></article>').join('\n'),
     html_preguntas: n.preguntas.map((p) => '          <details><summary>' + html(p.pregunta) + '</summary><p>' + html(p.respuesta) + '</p></details>').join('\n'),
