@@ -198,12 +198,15 @@
     if (r.error) { mensaje('config-msg', 'No se pudo cargar: ' + r.error.message, 'error'); return; }
     CAMPOS_CONFIG.forEach(function (c) { formConfig[c].value = r.data[c]; });
     formConfig.correo_diario.checked = r.data.correo_diario;
+    $('al-cierre').hidden = !('cierre_hora' in r.data);
+    formConfig.cierre_hora.value = (r.data.cierre_hora || '').slice(0, 5);
     formConfig.querySelector('button').disabled = false;
   }
   formConfig.addEventListener('submit', async function (e) {
     e.preventDefault();
     var datos = { correo_diario: formConfig.correo_diario.checked };
     CAMPOS_CONFIG.forEach(function (c) { datos[c] = Number(formConfig[c].value); });
+    if (!$('al-cierre').hidden) datos.cierre_hora = formConfig.cierre_hora.value || null;
     var boton = formConfig.querySelector('button');
     boton.disabled = true;
     mensaje('config-msg', 'Guardando…');

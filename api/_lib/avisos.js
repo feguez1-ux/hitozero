@@ -79,6 +79,19 @@ async function avisarMensaje(db, leadId, atendida) {
   }
 }
 
+// Cierre del día: cuántas actividades faltan por revisar. Sin nombres, igual que los demás avisos.
+async function avisarCierre(db, n) {
+  const equipos = await pedir(db, 'avisos_dispositivos?select=id,nombre,endpoint,p256dh,auth');
+  if (!equipos.length) return;
+  const aviso = {
+    titulo: 'Cierra tu día',
+    cuerpo: n === 1 ? 'Te queda 1 actividad por revisar.' : 'Te quedan ' + n + ' actividades por revisar.',
+    url: '/panel/resumen.html#cierre', grupo: 'cierre', silencio: false,
+  };
+  const llaves = await claves(db);
+  await Promise.all(equipos.map((e) => enviar(db, e, aviso, llaves)));
+}
+
 // Peticiones del panel (llegan por /api/alertas, con la sesión de un administrador):
 //   { accion: 'avisos_clave' }       → clave pública para activar un equipo
 //   { accion: 'avisos_probar', id }  → aviso de prueba a ese equipo
@@ -99,4 +112,4 @@ async function atenderPanel(req, res, db) {
   return res.status(400).json({ ok: false, error: 'Acción no válida' });
 }
 
-module.exports = { avisarMensaje, atenderPanel };
+module.exports = { avisarMensaje, avisarCierre, atenderPanel };
