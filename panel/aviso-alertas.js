@@ -7,7 +7,7 @@
   var LLAVE = 'sb_publishable_oZMUcBuuPNbNmFetXhnsKw_rrSyWz8q';
   var SESION = 'sb-oyrveduzpclurohzqfsp-auth-token';
   var CADA_MS = 120000;
-  var ultima = 0, sesionPrevia = null;
+  var ultima = 0, sesionPrevia = null, deGoogle = 0;
 
   var enlace = document.querySelector('.top-nav a[href="/panel/alertas.html"]');
   if (!enlace) return;
@@ -37,13 +37,22 @@
     sesionPrevia = t;
     ultima = Date.now();
     try {
-      var r = await fetch(URL_API + '/rest/v1/rpc/alertas_activas', {
-        method: 'POST',
-        headers: { apikey: LLAVE, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
-        body: '{}'
-      });
-      if (!r.ok) return;
-      pintar((await r.json()).filter(function (a) { return !a.pospuesta_hasta; }).length);
+      var rs = await Promise.all([
+        fetch(URL_API + '/rest/v1/rpc/alertas_activas', {
+          method: 'POST',
+          headers: { apikey: LLAVE, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+          body: '{}'
+        }),
+        // Reuniones creadas directamente en Google Calendar; si no responde, vale el último número.
+        fetch('/api/alertas', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accion: 'reuniones_google' })
+        }).then(function (g) { return g.json(); }).catch(function () { return {}; })
+      ]);
+      if (!rs[0].ok) return;
+      if (rs[1].ok) deGoogle = rs[1].alertas.length;
+      pintar((await rs[0].json()).filter(function (a) { return !a.pospuesta_hasta; }).length + deGoogle);
     } catch (e) { /* sin conexión: se reintenta después */ }
   }
 

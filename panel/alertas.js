@@ -1,5 +1,6 @@
 // Alertas comerciales (hitozero.cl/panel/alertas.html).
-// Las calcula la base (función alertas_activas, migración 0018): aquí solo se muestran,
+// Las calcula la base (función alertas_activas, migración 0018), y /api/alertas suma las reuniones
+// creadas directamente en Google Calendar: aquí solo se muestran,
 // se registran, se posponen o se resuelven. Misma sesión y control de acceso que el resto del panel.
 (function () {
   'use strict';
@@ -12,7 +13,7 @@
   // Orden de urgencia en pantalla.
   var TIPOS = [
     { id: 'whatsapp', titulo: 'WhatsApp sin responder', ayuda: 'El cliente escribió y nadie le ha contestado. Respóndele desde su ficha.' },
-    { id: 'reunion_proxima', titulo: 'Reuniones próximas', ayuda: 'Revisa la ficha del cliente antes de entrar.' },
+    { id: 'reunion_proxima', titulo: 'Reuniones próximas', ayuda: 'Las de tu Google Calendar y las de tus clientes. Si tiene ficha, revísala antes de entrar.' },
     { id: 'seguimiento', titulo: 'Seguimientos vencidos o para hoy', ayuda: 'Los agendaste tú, o quedaron agendados al registrar un contacto.' },
     { id: 'retomar', titulo: 'Clientes por retomar', ayuda: 'No tienen próxima acción agendada y pasó el plazo de su etapa.' },
     { id: 'cobro_vencido', titulo: 'Cobros vencidos', ayuda: 'Pasó la fecha y queda saldo. Abre el proyecto para registrar el pago o preparar el recordatorio.' },
@@ -24,6 +25,7 @@
   // Avisos que se resuelven en Clientes. La clave de los tres primeros es "tipo:proyecto:…".
   var DE_PROYECTO = ['cobro_vencido', 'cobro_por_vencer', 'entrega'];
   function enlace(a) {
+    if (!a.lead_id) return a.enlace; // reunión de Google sin ficha: abre el Meet o el calendario
     if (DE_PROYECTO.indexOf(a.tipo) >= 0) return '/panel/clientes.html#/proyecto/' + a.clave.split(':')[1];
     if (a.tipo === 'ganado_sin_proyecto') return '/panel/clientes.html#/lead/' + a.lead_id;
     return '/panel/#/lead/' + a.lead_id;
@@ -116,7 +118,7 @@
     var partes = [cuando(a), a.detalle].filter(Boolean);
     return el('li', { class: 'al-item' }, [
       el('div', { class: 'al-texto' }, [
-        el('a', { href: enlace(a), text: a.nombre + (a.empresa ? ' · ' + a.empresa : '') }),
+        el('a', Object.assign({ href: enlace(a) }, a.lead_id ? {} : { target: '_blank', rel: 'noopener' }, { text: a.nombre + (a.empresa ? ' · ' + a.empresa : '') })),
         partes.length ? el('p', { text: partes.join(' · ') }) : null,
         // Las alertas de un lead traen situación, sugerencia y acciones; las de reuniones, solo botones.
         a.situacion && !a.pospuesta_hasta ? seguimiento.bloque(a, confirmar) : null
@@ -126,20 +128,38 @@
   }
   function confirmar(texto) { cargar().then(function () { mensaje('al-msg', texto, 'ok'); }); }
 
+  // Reuniones creadas directamente en Google Calendar. null si no se pudieron leer.
+  async function reunionesGoogle() {
+    try {
+      var s = await db.auth.getSession();
+      var r = await fetch('/api/alertas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.data.session.access_token },
+        body: JSON.stringify({ accion: 'reuniones_google' })
+      });
+      var d = await r.json();
+      return d.ok ? d.alertas : null;
+    } catch (e) { return null; }
+  }
+
   async function cargar() {
     var id = ++consulta;
-    var r = await db.rpc('alertas_activas');
+    var rs = await Promise.all([db.rpc('alertas_activas'), reunionesGoogle()]);
+    var r = rs[0], google = rs[1];
     if (id !== consulta) return;
     if (r.error) {
       $('al-resumen').textContent = 'No se pudieron cargar las alertas.';
       mensaje('al-msg', r.error.message, 'error');
       return;
     }
-    var activas = r.data.filter(function (a) { return !a.pospuesta_hasta; });
+    var activas = r.data.filter(function (a) { return !a.pospuesta_hasta; }).concat(google || [])
+      .sort(function (a, b) { return new Date(a.fecha) - new Date(b.fecha); });
     var pospuestas = r.data.filter(function (a) { return a.pospuesta_hasta; });
     window.dispatchEvent(new CustomEvent('hz-alertas', { detail: activas.length }));
     $('al-resumen').textContent = (activas.length ? plural(activas.length, 'pendiente', 'pendientes') : 'Sin pendientes') +
       ' · actualizado ' + fmtFechaHora.format(new Date());
+
+    $('al-calendario').hidden = !!google;
 
     var cont = $('grupos');
     cont.textContent = '';
