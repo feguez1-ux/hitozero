@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/panel/panel.css?v=13">
   <link rel="stylesheet" href="/panel/resumen.css?v=2">
   <link rel="stylesheet" href="/panel/tema.css?v=2">
-  <link rel="stylesheet" href="/panel/cotizador.css?v=6">
+  <link rel="stylesheet" href="/panel/cotizador.css?v=7">
   <script src="/panel/tema.js?v=2"></script>
 </head>
 <body>
@@ -89,15 +89,10 @@
           <h2 class="cz-pregunta" id="q-3" tabindex="-1">¿Cómo y cuándo paga?</h2>
           <p class="cz-bajada" id="b-3">Ya viene con lo habitual. Cambia solo lo que hayas conversado con el cliente.</p>
           <div class="cz-form cz-pago">
-            <label class="card">Descuento al pago inicial
-              <select id="desc-tipo"><option value="no">Sin descuento</option><option value="porcentaje">En porcentaje</option><option value="monto">En pesos</option></select>
-            </label>
             <label class="card">Al comenzar paga: <strong id="pct-texto"></strong>
               <input type="range" id="pct" min="0" max="100" step="5">
             </label>
             <label class="card">Fecha de inicio <input type="date" id="inicio"></label>
-            <label class="card" id="campo-desc-valor" hidden><span id="desc-rotulo">Porcentaje</span> <input type="number" id="desc-valor" min="0" step="1" inputmode="numeric"></label>
-            <label class="card cz-ancho" id="campo-desc-motivo" hidden>Motivo (lo verá el cliente) <input type="text" id="desc-motivo" maxlength="120" placeholder="Ej.: Cliente fundador"></label>
           </div>
           <ol class="card cz-linea" id="r-linea" aria-label="Pagos y fechas"></ol>
           <details class="cz-mas"><summary>Cambiar plazos, permanencia o impuesto</summary>
@@ -112,7 +107,7 @@
           </details>
         </section>
         <section class="cz-paso" data-paso="4" aria-labelledby="q-4" hidden>
-          <h2 class="cz-pregunta" id="q-4" tabindex="-1">Revisa y presenta</h2>
+          <h2 class="cz-pregunta" id="q-4" tabindex="-1">Revisa, descuenta y presenta</h2>
           <p class="cz-bajada" id="b-4">Nada le llega al cliente sin que tú lo envíes.</p>
           <div class="cz-dos">
             <div class="card">
@@ -120,16 +115,27 @@
               <details class="cz-detalle" id="r-caja"><summary id="r-cuenta"></summary><ul id="r-lista"></ul></details>
               <p class="muted" id="r-contrato"></p>
             </div>
+            <div class="cz-final">
+            <div class="card">
+              <h3>Descuento al pago inicial</h3>
+              <div class="cz-form cz-descuento">
+                <label>Tipo <select id="desc-tipo"><option value="no">Sin descuento</option><option value="porcentaje">En porcentaje</option><option value="monto">En pesos</option></select></label>
+                <label id="campo-desc-valor" hidden><span id="desc-rotulo">Porcentaje</span> <input type="number" id="desc-valor" min="0" step="1" inputmode="numeric"></label>
+                <label id="campo-desc-motivo" class="cz-ancho" hidden>Motivo (lo verá el cliente) <input type="text" id="desc-motivo" maxlength="120" placeholder="Ej.: Cliente fundador"></label>
+              </div>
+              <dl class="cz-valores" id="r-valores" aria-live="polite"></dl>
+              <p class="cz-alerta" id="r-alerta" hidden></p>
+            </div>
             <div class="card">
               <h3>¿Qué quieres hacer?</h3>
               <p class="cz-alerta" id="r-pendiente" hidden>Hay valores que todavía no apruebas. <button type="button" class="btn-link" id="btn-ver-valores">Revisarlos</button></p>
-              <p class="cz-alerta" id="r-alerta" hidden></p>
               <div class="cz-salidas">
                 <button type="button" class="btn" id="btn-presentar">Presentar al cliente</button>
                 <button type="button" class="btn-link" id="btn-maqueta">Mostrar solo la maqueta, sin precios</button>
                 <button type="button" class="btn-link" id="btn-cotizar">Preparar cotización formal</button>
                 <button type="button" class="btn-link" id="btn-contrato">Preparar contrato</button>
               </div>
+            </div>
             </div>
           </div>
         </section>
@@ -205,7 +211,7 @@
   <script src="/panel/cotizador-lector.js?v=2"></script>
   <script src="/panel/cotizador-archivo.js?v=1"></script>
   <script src="/panel/cotizador-lectura.js?v=2"></script>
-  <script src="/panel/cotizador.js?v=6"></script>
+  <script src="/panel/cotizador.js?v=8"></script>
   <script src="/panel/aviso-alertas.js?v=2"></script>
 </body>
 </html>
