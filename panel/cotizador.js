@@ -98,7 +98,7 @@
       id: null, lead_id: leadId || null, titulo: '',
       datos: {
         servicios: [], plan: null, sin_plan: false, plan_elegido: false, descuento: { tipo: 'no', valor: 0, motivo: '' }, iva: 'no',
-        pct_inicio: 50, inicio: hoy(), dias: null, dias_plan: 30, meses: 6
+        pct_inicio: 50, inicio: hoy(), horas_dia: 6, dias: null, dias_plan: 30, meses: 6
       }
     };
     proponerPlan();
