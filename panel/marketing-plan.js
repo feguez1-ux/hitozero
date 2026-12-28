@@ -367,7 +367,7 @@
   // Lo que se está escribiendo no se pierde al volver a dibujar.
   var CAMPOS = ['con-nombre', 'con-tel', 'con-grupo', 'con-lista', 'lista-grupo'];
   function pintarTablero() {
-    R.pintar($('plan-resultados'), datos, P, { motivo: motivo, leyendo: leyendo, detalle: false });
+    R.pintar($('plan-resultados'), datos, P, { motivo: motivo, leyendo: leyendo });
   }
   function pintarHoy() {
     var cont = $('hoy-plan'), r = R.calcular(datos.lecturas, datos.config, R.metasDe(datos, P), hoy());

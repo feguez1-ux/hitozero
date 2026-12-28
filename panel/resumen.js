@@ -475,9 +475,9 @@
     var R = window.ResultadosMarketing, plan = window.PLAN_MARKETING, cont = $('mk-resultados');
     try {
       var datos = await R.cargar(db, plan);
-      R.pintar(cont, datos, plan, { leyendo: true, detalle: true });
+      R.pintarCompacto(cont, datos, plan, { leyendo: true });
       var motivo = await R.leerAhora(token, datos);
-      R.pintar(cont, datos, plan, { motivo: motivo, detalle: true });
+      R.pintarCompacto(cont, datos, plan, { motivo: motivo });
     } catch (e) {
       vaciar(cont).appendChild(el('p', { text: 'No se pudieron cargar los resultados de marketing. Recarga la página.' }));
     }
