@@ -236,6 +236,79 @@
     c.addEventListener('change', hacer);
     return c;
   }
+  // La preparación y las pruebas de un tema: se abre para ver cada tarea, bajar su valor o sacarla de esta propuesta.
+  var trabajoAbierto = {};
+  var RIESGO = {
+    planificacion: 'Ese trámite tendría que hacerlo el cliente antes de partir.',
+    requerimientos: 'Se construye sin acordarlo antes: es más probable tener que rehacer trabajo.',
+    diseno: 'Se construye sin acordar antes cómo se verá: el cliente puede pedir cambios al final.',
+    pruebas: 'Se entrega sin probarlo: los errores los encontraría el cliente.',
+    entrega: 'Alguien tendrá que hacerlo aparte para que quede funcionando.'
+  };
+  function filaTrabajo(tema, lista) {
+    var suma = lista.reduce(function (t, x) { return t + (x.va ? x.t.valor * x.u : 0); }, 0), fuera = lista.filter(function (x) { return !x.va; }).length;
+    var caja = el('details', { class: 'cz-trabajo', 'data-trabajo': tema }), grupos = [];
+    lista.forEach(function (x) {
+      var g = grupos.find(function (y) { return y.s === x.s; });
+      if (!g) grupos.push(g = { s: x.s, tareas: [] });
+      g.tareas.push(x);
+    });
+    caja.open = !!trabajoAbierto[tema];
+    caja.addEventListener('toggle', function (e) { e.stopPropagation(); trabajoAbierto[tema] = caja.open; });
+    caja.append(el('summary', null, [
+      el('span', null, [el('strong', { text: 'Diseño, configuración y pruebas' }), el('small', { text: plural(lista.length - fuera, 'tarea', 'tareas') + (fuera ? ', ' + plural(fuera, 'sacada', 'sacadas') : '') + '. Toca para ver o cambiar.' })]),
+      el('span', { class: 'cz-precio' }, [el('strong', { text: pesos(suma) })])]));
+    grupos.forEach(function (g) {
+      var total = g.tareas.reduce(function (t, x) { return t + (x.va ? x.t.valor * x.u : 0); }, 0);
+      caja.append(el('div', { class: 'cz-trabajo-de' }, [el('span', { text: 'Para “' + g.s.nombre + '”' }), el('span', { text: pesos(total) })]),
+        el('ul', { class: 'cz-adicionales' }, g.tareas.map(function (x) { return filaTarea(x); })));
+    });
+    caja.append(el('p', { class: 'muted', text: 'Los cambios valen solo para esta propuesta. Lo que saques aparece como “No incluye” en la cotización formal. Para quitar un servicio completo, desmarca su función principal: también se va su parte de aquí.' }));
+    var quedan = fuera < lista.length;
+    caja.append(boton(quedan ? 'Sacar todo de esta propuesta' : 'Volver a incluir todo', 'btn-link', function () {
+      var antes = clonar(p.datos);
+      lista.forEach(function (x) { if (x.va === quedan) incluirTarea(x.t, !quedan); });
+      pintar();
+      if (quedan) nota('Saqué ' + pesos(suma) + ' de preparación y pruebas. Se construiría sin acordar antes los detalles y se entregaría sin probar.', antes); else cerrarNota();
+      enfocar('[data-trabajo="' + tema + '"] summary');
+    }));
+    return el('li', { class: 'cz-con-trabajo' }, [caja]);
+  }
+  function incluirTarea(t, va) {
+    if (va) { delete t.sacada; if (!t.fija) t.puesta = true; } else if (t.fija) t.sacada = true; else t.puesta = false;
+  }
+  function filaTarea(x) {
+    var s = x.s, t = x.t, clave = s.id + '/' + t.id;
+    var c = casillaDe(x.va, clave, function () {
+      var antes = clonar(p.datos);
+      incluirTarea(t, !x.va);
+      pintar();
+      if (x.va) nota('Saqué “' + t.nombre + '”. ' + (RIESGO[t.fase] || ''), antes); else cerrarNota();
+      enfocar('[data-sub="' + clave + '"]');
+    });
+    var normal = t.valor_normal == null ? t.valor : t.valor_normal, cambiado = normal !== t.valor;
+    var valor = el('div', { class: 'cz-precio' }, [cambiado && x.va ? el('s', { text: pesos(normal * x.u) }) : null, el('strong', { text: (x.va ? '' : '+ ') + pesos(t.valor * x.u) })]);
+    if (x.va) valor.append(boton('Cambiar', 'btn-link', function () { cambiarValor(valor, s, t, normal, clave); }, { 'aria-label': 'Cambiar el valor de ' + t.nombre, 'data-valor': clave }));
+    return fila(c, t.nombre, x.va ? '' : RIESGO[t.fase] || '', '', valor);
+  }
+  function cambiarValor(caja, s, t, normal, clave) {
+    var n = el('input', { type: 'number', min: '0', step: '1000', inputmode: 'numeric', 'aria-label': 'Nuevo valor de ' + t.nombre });
+    n.value = t.valor;
+    function usar(v) {
+      var antes = clonar(p.datos), era = t.valor;
+      t.valor = Math.max(0, Math.round(Number(v) || 0));
+      if (t.valor === normal) delete t.valor_normal; else t.valor_normal = normal;
+      pintar();
+      if (t.valor !== era) nota('“' + t.nombre + '” quedó en ' + pesos(t.valor) + ' solo en esta propuesta. El plazo no cambia, porque el trabajo es el mismo.', antes);
+      enfocar('[data-valor="' + clave + '"]');
+    }
+    n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); usar(n.value); } if (e.key === 'Escape') { e.stopPropagation(); usar(t.valor); } });
+    caja.textContent = '';
+    caja.append(n, boton('Listo', 'btn-link', function () { usar(n.value); }));
+    if (t.valor !== normal) caja.append(boton('Volver a ' + pesos(normal), 'btn-link', function () { usar(normal); }));
+    n.focus(); n.select();
+  }
+  function enfocar(q) { var n = document.querySelector(q); if (n) n.focus({ preventScroll: true }); }
   function pintarTemas() {
     var cont = $('temas'), otros = $('temas-otros'), x = lectura(), leida = !!p.datos.lectura, abiertos = 0;
     cont.textContent = otros.textContent = '';
@@ -243,7 +316,7 @@
       var n = g.tema, puestos = g.servicios.map(function (s) { return buscar(p.datos.servicios, s.id); }).filter(Boolean);
       var enMaqueta = g.servicios.some(function (s) { return x.servicios.indexOf(s.id) >= 0; }), marcha = BASE.puestaEnMarcha;
       var alActivar = g.servicios.filter(function (s) { return !s.bloqueado && (enMaqueta ? x.servicios.indexOf(s.id) >= 0 : n.parte.indexOf(s.id) >= 0); });
-      var dentro = el('ul', { class: 'cz-adicionales' }), sumar = el('ul', { class: 'cz-adicionales' }), nombres = [], mensuales = [], trabajo = 0, u;
+      var dentro = el('ul', { class: 'cz-adicionales' }), sumar = el('ul', { class: 'cz-adicionales' }), nombres = [], mensuales = [], trabajo = [], u;
       puestos.forEach(function (s) {
         u = s.unidad ? Math.max(1, s.cantidad || 1) : 1;
         var esBase = marcha.indexOf(s.id) >= 0;
@@ -254,7 +327,7 @@
         }
         s.tareas.forEach(function (t) {
           var va = Calculo.activa(t), clave = s.id + '/' + t.id, visto = x.visto.indexOf(clave) >= 0;
-          if (!BASE.esSubtema(s, t)) { if (va) trabajo += t.valor * u; else sumar.append(fila(casillaDe(false, clave, function () { alternarSubtema(s, t); }), t.nombre, '', '', '+ ' + pesos(t.valor * u))); return; }
+          if (!BASE.esSubtema(s, t)) { trabajo.push({ s: s, t: t, va: va, u: u }); return; }
           if (va) nombres.push(t.nombre);
           var c = casillaDe(va, clave, function () { alternarSubtema(s, t); });
           c.disabled = esBase && !!t.fija;
@@ -262,7 +335,7 @@
         });
         if (s.mensual) mensuales.push(fila(null, 'Uso mensual: ' + s.nombre, p.datos.plan && (p.datos.plan.cubre || []).indexOf(s.id) >= 0 ? 'Ya viene en el plan ' + p.datos.plan.nombre + '.' : '', '', pesos(s.mensual) + ' al mes'));
       });
-      if (trabajo) dentro.append(fila(null, 'Diseño, configuración y pruebas', 'Definir, diseñar y probar lo de este tema.', '', pesos(trabajo)));
+      if (trabajo.length) dentro.append(filaTrabajo(n.id, trabajo));
       mensuales.forEach(function (f) { dentro.append(f); });
       g.servicios.forEach(function (s) {
         if (puestos.some(function (y) { return y.id === s.id; })) return;
@@ -294,7 +367,7 @@
     botonTemas();
   }
   function botonTemas() {
-    var l = Array.from(document.querySelectorAll('#temas details')), b = $('btn-temas');
+    var l = Array.from(document.querySelectorAll('#temas .cz-tema > details')), b = $('btn-temas');
     b.hidden = !l.length;
     b.textContent = l.some(function (d) { return !d.open; }) ? 'Ver todos los subtemas' : 'Cerrar todos';
   }
@@ -358,7 +431,7 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
 
   // ---------- Pantalla ----------
   $('btn-temas').addEventListener('click', function () {
-    var l = Array.from(document.querySelectorAll('#temas details')), abrir = l.some(function (d) { return !d.open; });
+    var l = Array.from(document.querySelectorAll('#temas .cz-tema > details')), abrir = l.some(function (d) { return !d.open; });
     l.forEach(function (d) { d.open = abrir; });
   });
   function pintar() {
@@ -478,7 +551,7 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
 
   // ---------- Detalle del proyecto y carta Gantt ----------
   function alternarTarea(x) {
-    x.tarea.puesta = !x.activa;
+    if (x.tarea.sacada) delete x.tarea.sacada; else x.tarea.puesta = !x.activa;
     pintar();
     var n = document.querySelector('[data-tarea="' + x.servicio.id + '/' + x.tarea.id + '"]');
     if (n) n.focus({ preventScroll: true });
@@ -518,7 +591,7 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
       f.tareas.forEach(function (x) {
         var t = x.tarea, casilla = el('input', { type: 'checkbox', 'data-tarea': x.servicio.id + '/' + (t.id || '') });
         casilla.checked = x.activa;
-        casilla.disabled = !!t.fija;
+        casilla.disabled = !!t.fija && !t.sacada;
         casilla.addEventListener('change', function () { alternarTarea(x); });
         if (t.extra && !x.activa) opcionales++;
         var servicio = boton(x.servicio.nombre, 'gt-servicio', function () { editar(buscar(visibles(), x.servicio.id), 'servicio'); }, { title: 'Cambiar horas, valores o tareas de este servicio' });

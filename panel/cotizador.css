@@ -343,3 +343,20 @@
   .cz-tema .cz-adicionales li{flex-direction:row;align-items:flex-start}
   .cz-tema .cz-adicionales .cz-precio,.cz-necesidades .cz-tema .cz-precio{padding:0;text-align:right;max-width:42%}
 }
+
+/* Diseño, configuración y pruebas: se abre dentro del tema */
+.cz-tema .cz-adicionales li.cz-con-trabajo{display:block;padding:0}
+.cz-trabajo>summary{display:flex;align-items:center;gap:12px;list-style:none;padding:9px 0;color:inherit;font-weight:400}
+.cz-trabajo>summary::-webkit-details-marker{display:none}
+.cz-trabajo>summary::before{content:"";flex:none;width:7px;height:7px;margin:0 6px 0 5px;border-right:2px solid var(--ambar);border-bottom:2px solid var(--ambar);transform:rotate(-45deg)}
+.cz-trabajo[open]>summary::before{transform:rotate(45deg)}
+.cz-trabajo>summary>span:first-of-type{flex:1}
+.cz-trabajo ul{padding-left:30px!important}
+.cz-trabajo>.muted{padding:10px 0 12px 30px;font-size:13px}
+.cz-trabajo-de{display:flex;justify-content:space-between;gap:14px;padding:12px 0 6px 30px;font-size:13px;color:var(--muted)}
+.cz-trabajo .cz-precio{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px}
+.cz-trabajo .cz-precio s{color:var(--muted);font-size:13px}
+.cz-trabajo .cz-precio .btn-link{padding:4px 0}
+.cz-trabajo .cz-precio input[type=number]{width:130px;height:auto;margin:0;padding:7px 10px;text-align:right}
+.cz-trabajo>.btn-link{margin:0 0 12px 30px;padding:6px 0}
+@media (max-width:760px){.cz-trabajo ul{padding-left:0!important}.cz-trabajo li .cz-precio{flex-direction:column;align-items:flex-end;flex-wrap:nowrap}.cz-trabajo>.btn-link{margin-left:0}.cz-trabajo-de,.cz-trabajo>.muted{padding-left:0}}

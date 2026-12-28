@@ -78,7 +78,8 @@
   // ---------- Tareas y carta Gantt ----------
   var FASES = [['planificacion', 'Planificación'], ['requerimientos', 'Requerimientos'], ['diseno', 'Diseño'], ['desarrollo', 'Desarrollo'], ['pruebas', 'Pruebas'], ['entrega', 'Entrega']];
   // Las indispensables siempre van. El resto parte marcado, salvo las opcionales, que suman al precio.
-  function activa(t) { return !!t.fija || (t.puesta == null ? !t.extra : !!t.puesta); }
+  // sacada: Felipe quitó en esta propuesta una tarea de preparación o prueba, aunque sea indispensable.
+  function activa(t) { return !t.sacada && (!!t.fija || (t.puesta == null ? !t.extra : !!t.puesta)); }
   // Reparte el pago inicial entre las tareas incluidas en proporción a lo que valían: su suma es siempre el precio del servicio.
   function cuadrar(s) {
     var base = (s.tareas || []).filter(function (t) { return !t.extra; });
