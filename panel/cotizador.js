@@ -687,6 +687,13 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
     });
     if (c.descuento) ul.appendChild(el('li', { class: 'cz-rebaja' }, [el('span', { text: 'Descuento' + (d.descuento.motivo ? ': ' + d.descuento.motivo : '') }), el('span', { text: '−' + pesos(c.descuento) })]));
 
+    // El descuento es lo último: valor normal, rebaja y valor final.
+    var valores = $('r-valores');
+    valores.textContent = '';
+    [['Valor normal', pesos(c.subtotal)], c.descuento ? ['Descuento' + (c.subtotal ? ' (' + (Math.round(c.descuento / c.subtotal * 1000) / 10).toLocaleString('es-CL') + '%)' : ''), '−' + pesos(c.descuento)] : null,
+      conIva ? ['IVA', pesos(c.inicial.iva)] : null, ['Valor final', pesos(c.inicial.total)]
+    ].filter(Boolean).forEach(function (x) { valores.append(el('div', null, [el('dt', { text: x[0] }), el('dd', { text: x[1] })])); });
+
     var linea = $('r-linea');
     linea.textContent = '';
     function hito(monto, texto) { linea.appendChild(el('li', null, [el('strong', { text: monto }), texto])); }

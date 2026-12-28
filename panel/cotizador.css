@@ -125,7 +125,18 @@
 .cz-falta{margin:8px 0 0;font-size:14.5px;color:var(--titulo)}
 #btn-temas{min-height:44px;margin:4px 0 14px}
 #leido .cz-acciones{margin:0}
+.cz-pago{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cz-descuento .cz-ancho{grid-column:1/-1}
 .cz-pago .card{margin:0;align-self:stretch}
+.cz-final{display:grid;gap:18px}
+.cz-form.cz-descuento{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+.cz-valores{margin:16px 0 0}
+.cz-valores div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:7px 0}
+.cz-valores dt{color:var(--muted)}
+.cz-valores dd{margin:0;color:var(--titulo);font-weight:500;font-variant-numeric:tabular-nums}
+.cz-valores div:last-child{border-top:1px solid var(--line);margin-top:4px;padding-top:12px}
+.cz-valores div:last-child dt{color:var(--titulo);font-weight:600}
+.cz-valores div:last-child dd{font:600 24px "Montserrat",sans-serif}
 .cz-pago #pct{width:100%}
 .cz-revisa{list-style:none;margin:0;padding:0}
 .cz-revisa li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -207,7 +218,7 @@
   .cz-necesidades .cz-adicionales .cz-precio{max-width:none}
 }
 @media (max-width:600px){
-  .cz-form{grid-template-columns:1fr}
+  .cz-form,.cz-pago{grid-template-columns:1fr}
   .cz-lista li{flex-direction:column;align-items:flex-start;gap:4px}
   .cz-form4{grid-template-columns:1fr 1fr}
   .cz-ancho{grid-column:auto}
