@@ -380,11 +380,11 @@
         : dinero(s.monto, s.moneda);
       tb.appendChild(el('tr', { title: s.notas || '' }, [
         el('td', null, [el('span', { class: 'nombre', text: s.servicio }), s.notas ? el('div', { class: 'muted', text: s.notas }) : null]),
-        el('td', { text: s.plan || '—' }),
-        el('td', { text: MODALIDADES[s.modalidad] || s.modalidad }),
-        el('td', { class: 'num', text: monto }),
-        el('td', { text: tarjeta(s.tarjeta_marca, s.tarjeta_ultimos4) }),
-        el('td', { text: fechaSimple(s.proximo_cobro) }),
+        el('td', { text: s.plan || '—', 'data-l': 'Plan' }),
+        el('td', { text: MODALIDADES[s.modalidad] || s.modalidad, 'data-l': 'Cobro' }),
+        el('td', { class: 'num', text: monto, 'data-l': 'Monto' }),
+        el('td', { text: tarjeta(s.tarjeta_marca, s.tarjeta_ultimos4), 'data-l': 'Tarjeta' }),
+        el('td', { text: fechaSimple(s.proximo_cobro), 'data-l': 'Próximo cobro' }),
         el('td', null, [el('span', { class: 'badge s-' + s.estado, text: ESTADOS_SUS[s.estado] || s.estado })]),
         el('td', { class: 'col-accion' }, [botonEditar('Editar ' + s.servicio, function () { abrirServicio(s); })])
       ]));
@@ -394,10 +394,10 @@
     if (!cargos.length) tc.appendChild(el('tr', null, [el('td', { colspan: '6', class: 'vacio', text: 'Sin cobros registrados. Usa "+ Agregar cobro".' })]));
     cargos.forEach(function (c) {
       tc.appendChild(el('tr', null, [
-        el('td', { text: fechaSimple(c.fecha) }),
-        el('td', { text: c.descripcion }),
-        el('td', { class: 'num', text: dinero(+c.monto, c.moneda) }),
-        el('td', { text: tarjeta(c.tarjeta_marca, c.tarjeta_ultimos4) }),
+        el('td', { class: 'cc-fecha', text: fechaSimple(c.fecha) }),
+        el('td', { class: 'cc-detalle', text: c.descripcion }),
+        el('td', { class: 'num', text: dinero(+c.monto, c.moneda), 'data-l': 'Monto' }),
+        el('td', { text: tarjeta(c.tarjeta_marca, c.tarjeta_ultimos4), 'data-l': 'Tarjeta' }),
         el('td', null, [el('span', { class: 'badge c-' + c.estado, text: ESTADOS_CARGO[c.estado] || c.estado })]),
         el('td', { class: 'col-accion' }, [botonEditar('Editar cobro ' + c.descripcion, function () { abrirCobro(c); })])
       ]));
@@ -453,7 +453,7 @@
     editando.servicio = s || null;
     var f = $('form-servicio');
     f.reset();
-    llenar(f, s || { modalidad: 'mensual', estado: 'activa', moneda: 'CLP', categoria: 'software' });
+    llenar(f, Object.assign({ modalidad: 'mensual', estado: 'activa', moneda: 'CLP', categoria: 'otro' }, s || { categoria: 'software' }));
     texto('servicio-titulo', s ? 'Editar servicio' : 'Agregar servicio');
     texto('servicio-error', '');
     $('servicio-eliminar').hidden = !s;
