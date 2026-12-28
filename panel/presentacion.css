@@ -144,3 +144,10 @@ nav button:disabled{opacity:.35;cursor:default}
   .controles button{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+.desglose{max-width:720px;margin:0 0 28px}
+.desglose dl div{display:flex;justify-content:space-between;gap:20px;padding:9px 0;border-bottom:1px solid var(--linea)}
+.desglose dt,.desglose dd{margin:0;padding:0;border:0;font-size:16px;font-weight:400;color:inherit}
+.incluye h2{margin-bottom:22px}
+.desglose dd{font-variant-numeric:tabular-nums}
+.desglose div:last-child *{font-weight:600}

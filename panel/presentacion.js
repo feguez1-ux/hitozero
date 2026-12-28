@@ -6,7 +6,7 @@
 
   var SUPABASE_URL = 'https://oyrveduzpclurohzqfsp.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_oZMUcBuuPNbNmFetXhnsKw_rrSyWz8q';
-  var Calculo = window.CotizadorCalculo, GRUPOS = window.CotizadorCatalogo.grupos;
+  var Calculo = window.CotizadorCalculo, CATALOGO = window.CotizadorCatalogo;
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
   var fmtPesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
@@ -37,10 +37,14 @@
   // ---------- Láminas ----------
   function armar(titulo, d, cliente, planes, archivo) {
     var c = Calculo.calcular(d), conIva = d.iva === 'sumar';
-    var grupos = GRUPOS.map(function (g) {
-      return { nombre: g.nombre, texto: g.texto.split('. ')[0].replace(/\.?$/, '.'), // el resto del texto es para armar la propuesta
-        servicios: d.servicios.filter(function (s) { return s.grupo === g.id; }) };
-    }).filter(function (g) { return g.servicios.length; });
+    // Los mismos temas y subtemas del cotizador, solo con lo marcado.
+    var grupos = CATALOGO.porTema(d.servicios).map(function (g) {
+      return { nombre: g.tema.nombre, texto: g.tema.texto, servicios: g.servicios, valor: g.servicios.reduce(function (t, s) { return t + Calculo.valor(s); }, 0),
+        subtemas: g.servicios.reduce(function (t, s) {
+          var propias = (s.tareas || []).filter(function (x) { return Calculo.activa(x) && CATALOGO.esSubtema(s, x); }).map(function (x) { return x.nombre; });
+          return t.concat(propias.length ? propias : [s.nombre + (s.unidad && s.cantidad > 1 ? ' (' + s.cantidad + ')' : '')], propias.length ? [] : s.incluye || []);
+        }, []) };
+    });
 
     lamina('Inicio', 'portada', [
       el('p', { class: 'marca', text: 'Un traje a la medida' }),
@@ -56,16 +60,10 @@
 
     lamina('Qué incluye', 'incluye', [
       el('h2', { text: 'Qué contratas' }),
-      el('p', { class: 'bajada', text: 'Toca cada servicio para ver el detalle.' }),
       el('div', { class: 'grupos' }, grupos.map(function (g) {
-        return el('div', { class: 'grupo' }, [el('h3', { text: g.nombre }), el('p', { text: g.texto })].concat(g.servicios.map(function (s) {
-          return el('details', null, [
-            el('summary', { text: s.nombre + (s.unidad && s.cantidad > 1 ? ' (' + s.cantidad + ')' : '') }),
-            el('p', { text: s.resumen }), lista(Calculo.alcance(s).incluye),
-            s.sirve ? el('p', { text: s.sirve }) : null,
-            s.aparte ? el('p', { class: 'aparte', text: 'Se paga aparte: ' + s.aparte }) : null
-          ]);
-        })));
+        var aparte = g.servicios.map(function (s) { return s.aparte; }).filter(Boolean);
+        return el('div', { class: 'grupo' }, [el('h3', { text: g.nombre }), el('p', { text: g.texto }), lista(g.subtemas),
+          aparte.length ? el('details', null, [el('summary', { text: 'Qué se paga aparte' }), lista(aparte)]) : null]);
       }))
     ]);
 
@@ -84,6 +82,9 @@
           el('p', { text: 'Comienza ' + plural(d.dias_plan, 'día', 'días') + ' después de la entrega' + (d.meses ? '. Permanencia mínima: ' + plural(d.meses, 'mes', 'meses') : '') + '.' })
         ]) : null
       ]),
+      c.subtotal && grupos.length > 1 ? el('details', { class: 'desglose' }, [el('summary', { text: 'En qué se invierte el pago inicial' }), el('dl', null, grupos.filter(function (g) { return g.valor; }).concat({ nombre: 'Total' + (c.descuento ? ' antes del descuento' : '') + (conIva ? ', sin IVA' : ''), valor: c.subtotal }).map(function (g) {
+        return el('div', null, [el('dt', { text: g.nombre }), el('dd', { text: pesos(g.valor) })]);
+      }))]) : null,
       d.plan && planes.length > 1 ? el('h3', { text: 'Compara los planes' }) : null,
       d.plan && planes.length > 1 ? el('div', { class: 'planes' }, planes.map(function (x) {
         var suyo = x.id === d.plan.id, plan = suyo ? d.plan : x;
@@ -235,6 +236,8 @@
     });
     if (p.datos.plan && !planes.some(function (x) { return x.id === p.datos.plan.id; })) planes.push(p.datos.plan);
     armar(p.titulo, p.datos, cliente, planes, await window.MaquetaLocal.leer(p.datos.maqueta_local));
+    // ?solo=maqueta: para mostrar el sistema sin hablar de precios ni plazos.
+    if (new URLSearchParams(location.search).get('solo') === 'maqueta') laminas = laminas.filter(function (l) { return /^(Inicio|El sistema|La maqueta)$/.test(l.nombre); });
     laminas.forEach(function (l, i) {
       l.boton = el('button', { type: 'button', text: l.nombre });
       l.boton.addEventListener('click', function () { ir(i); });

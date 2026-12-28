@@ -113,7 +113,7 @@
   // Ordena las tareas por fase y las reparte en los días hábiles del proyecto según sus horas.
   // desde y hasta son posiciones: 0 es el comienzo del primer día hábil; una semana son 5.
   function cronograma(p) {
-    var servicios = p.servicios || [], dias = entero(p.dias) || plazo(servicios), total = 0, hechas = 0;
+    var servicios = p.servicios || [], dias = entero(p.dias) || plazo(servicios, p.horas_dia), total = 0, hechas = 0;
     var fases = FASES.map(function (f) { return { id: f[0], nombre: f[1], tareas: [] }; });
     servicios.forEach(function (s) {
       if (!(s.tareas && s.tareas.length) && !entero(s.inicial)) return; // solo mensual: parte con el plan, no con el proyecto
@@ -147,14 +147,14 @@
   // Fecha del día hábil n (0 es el primero).
   function diaHabil(inicio, n) { return sumarHabiles(sumarDias(inicio, -1), n + 1); }
 
-  // Se avanza en paralelo, con unas 2 horas al día por proyecto: manda el trámite más largo o el total de horas.
-  function plazo(servicios) {
+  // Se avanza en paralelo, con unas 2 horas al día por proyecto si la propuesta no dice otra cosa: manda el trámite más largo o el total de horas.
+  function plazo(servicios, porDia) {
     var suma = servicios.reduce(function (t, s) { return t + horas(s); }, 0);
-    return servicios.reduce(function (mayor, s) { return Math.max(mayor, entero(s.dias)); }, Math.ceil(suma / 2));
+    return servicios.reduce(function (mayor, s) { return Math.max(mayor, entero(s.dias)); }, Math.ceil(suma / (Number(porDia) || 2)));
   }
   // p: { servicios: [{ id, inicial, unidad, cantidad, mensual, dias, horas, tareas }], plan: { mensual, cubre } | null,
   //      descuento: { tipo: 'no' | 'porcentaje' | 'monto', valor }, iva: 'no' | 'sumar',
-  //      pct_inicio, inicio, dias (vacío: se calcula), dias_plan, meses }
+  //      pct_inicio, inicio, dias (vacío: se calcula con horas_dia), dias_plan, meses }
   // El descuento rebaja solo el pago inicial. Los valores del catálogo son netos.
   function calcular(p) {
     var servicios = p.servicios || [], plan = p.plan || null, d = p.descuento || {};
@@ -169,7 +169,7 @@
     var mensual = conIva((plan ? entero(plan.mensual) : 0) + adicionales.reduce(function (s, x) { return s + entero(x.mensual); }, 0));
 
     var pct = acotar(p.pct_inicio, 0, 100), alInicio = Math.round(inicial.total * pct / 100);
-    var dias = entero(p.dias) || plazo(servicios);
+    var dias = entero(p.dias) || plazo(servicios, p.horas_dia);
     var entrega = p.inicio ? sumarHabiles(p.inicio, dias) : null;
     return {
       subtotal: subtotal, descuento: rebaja, inicial: inicial, mensual: mensual, adicionales: adicionales,
