@@ -6,6 +6,7 @@
 // si dura todo el día, si lo creó otra persona o si ya empezó.
 
 const PROPIEDAD_MOVIBLE = 'hz_movible';
+const PROPIEDAD_HECHA = 'hz_hecha'; // cierre del día, ver cierre.js
 const FICHA = /\/panel\/#\/lead\/([0-9a-f-]{36})/i;
 const PASO_MS = 15 * 60000;
 const DIA_MS = 86400000;
@@ -34,9 +35,11 @@ function motivoFijo(ev) {
 
 const esMovible = (ev) => privadas(ev)[PROPIEDAD_MOVIBLE] === '1' && !motivoFijo(ev);
 
-// ¿Ocupa la agenda? (igual que Google: no cuentan los marcados "Disponible" ni los rechazados)
+// ¿Ocupa la agenda? (igual que Google: no cuentan los marcados "Disponible" ni los rechazados;
+// además, lo que Felipe ya marcó como hecho deja libre su hora)
 function ocupa(ev) {
   if (ev.status === 'cancelled' || ev.transparency === 'transparent') return false;
+  if (privadas(ev)[PROPIEDAD_HECHA] === '1') return false;
   if (ev.eventType === 'workingLocation' || ev.eventType === 'birthday') return false;
   return !(ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined');
 }
@@ -84,4 +87,4 @@ function planificar({ ini, fin, margen, eventos, tramos, minimo }) {
   return movimientos;
 }
 
-module.exports = { PROPIEDAD_MOVIBLE, privadas, leadDe, invitados, motivoFijo, esMovible, ocupa, planificar };
+module.exports = { PROPIEDAD_MOVIBLE, PROPIEDAD_HECHA, privadas, leadDe, invitados, motivoFijo, esMovible, ocupa, buscarEspacio, planificar };
