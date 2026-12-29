@@ -22,7 +22,7 @@
 
   var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
-  var leads = [], leadActual = null, plantilla = null, vistaOk = false, urlsPdf = [], pedidoVista = 0;
+  var leads = [], leadActual = null, plantilla = null, vistaOk = false, borrador = null, urlsPdf = [], pedidoVista = 0;
   var propuestaVista = ''; // la que se muestra, para volver a ella si no se descartan los cambios
   var contrato = null; // datos y cláusulas del contrato en pantalla
   var pendientes = 0; // valores del cotizador sin aprobar en la propuesta elegida
@@ -152,6 +152,7 @@
   function limpiarVista() {
     urlsPdf.forEach(function (u) { URL.revokeObjectURL(u); });
     urlsPdf = [];
+    borrador = null;
     $('vista-adjuntos').textContent = '';
     original = enviado = null;
     $('vista-asunto').value = '';
@@ -178,7 +179,8 @@
       reemplaza = j.reemplaza || [];
       pendientes = j.pendientes || 0;
       contrato = j.contrato;
-      // <base>: un clic en los enlaces del correo no reemplaza la vista previa (el sandbox bloquea la ventana nueva).
+      borrador = j.borrador ? { cotizacion: j.borrador, pdf: j.adjuntos[0].base64 } : null;
+      // <base>: un clic en los enlaces del correo no reemplaza la vista previa. El sandbox bloquea la ventana nueva: la abre abrirEnlace.
       $('vista-correo').srcdoc = j.html.replace('<body', '<head><base target="_blank">' + ESTILO_EDICION + '</head><body');
       $('vista-correo').hidden = false;
       $('vista-editar').hidden = false;
@@ -189,7 +191,11 @@
         urlsPdf.push(url);
         $('vista-adjuntos').appendChild(el('a', { href: url, target: '_blank', rel: 'noopener', class: 'adjunto', text: '📎 ' + a.nombre + ' (ver PDF)' }));
       });
-      if (plantilla === 'cotizacion') $('vista-adjuntos').appendChild(el('p', { class: 'muted', text: 'El número definitivo de la cotización se asigna al enviar. El botón del correo abre la página donde el cliente la acepta; en la ficha verás si la abrió.' }));
+      if (borrador) {
+        var ver = el('button', { type: 'button', class: 'btn btn-sm', text: 'Ver la página del cliente' });
+        ver.addEventListener('click', verComoCliente);
+        $('vista-adjuntos').append(ver, el('p', { class: 'muted', text: 'El botón del correo abre esa página. Aquí se muestra como borrador, sin enviar ni aceptar nada. El número definitivo se asigna al enviar; después, en la ficha verás si el cliente la abrió.' }));
+      }
       if (contrato) pintarContrato();
       vistaOk = true;
       $('btn-enviar').disabled = false;
@@ -330,6 +336,27 @@
   }
   function marcarEdicion() { $('btn-original').hidden = !edicion(); }
 
+  // Abre la página del cliente con el borrador. Los datos viajan en sessionStorage: la pestaña nueva
+  // recibe su propia copia al abrirse, que se borra al cerrarla, y aquí se quitan enseguida.
+  function verComoCliente() {
+    if (!borrador) return;
+    var abierta = null;
+    try {
+      sessionStorage.setItem('hz_borrador', JSON.stringify(borrador));
+      abierta = window.open('/cotizacion/?borrador=1', '_blank');
+      sessionStorage.removeItem('hz_borrador');
+    } catch (e) { /* sin almacenamiento */ }
+    if (!abierta) mensaje('El navegador bloqueó la pestaña nueva. Permite las ventanas emergentes de hitozero.cl y vuelve a intentarlo.', 'error');
+  }
+  // Los enlaces del correo no pueden abrirse solos dentro de la vista previa: se abren desde aquí.
+  function abrirEnlace(e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.isContentEditable) return;
+    e.preventDefault();
+    if (borrador && parte('boton') && parte('boton').contains(a)) verComoCliente();
+    else if (/^https?:/.test(a.href)) window.open(a.href, '_blank', 'noopener');
+  }
+
   function prepararEdicion() {
     var doc = $('vista-correo').contentDocument, cuerpo = parte('cuerpo'), titulo = parte('titulo');
     if (!cuerpo) return;
@@ -347,6 +374,7 @@
       if (titulo.contains(e.target)) t = t.replace(/\s+/g, ' ');
       doc.execCommand('insertText', false, t);
     });
+    doc.addEventListener('click', abrirEnlace);
     doc.addEventListener('drop', function (e) { e.preventDefault(); });
     doc.addEventListener('beforeinput', function (e) {
       var nuevaLinea = e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak';

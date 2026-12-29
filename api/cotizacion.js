@@ -12,23 +12,11 @@
 
 const { conectar, pedir, q } = require('./_lib/db');
 const { avisar } = require('./_lib/correo');
+const { IMPIDE, declaracion, publica } = require('./_lib/cotizacion-publica');
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const ROBOT = /bot|crawl|spider|scan|preview|headless|facebookexternalhit|whatsapp|curl|python/i;
 const NO_EXISTE = 'No encontramos esta cotización. Revisa que el enlace esté completo o escríbenos a contacto@hitozero.cl.';
-const IMPIDE = {
-  vencida: 'Esta cotización venció. Envíanos una consulta y te mandamos una actualizada.',
-  reemplazada: 'Esta cotización fue reemplazada por una más reciente. Revisa el último correo que te enviamos.',
-  anulada: 'Esta cotización fue anulada. Escríbenos si tienes dudas.',
-  version: 'La cotización que estabas viendo no coincide con la enviada. Recarga la página.',
-};
-
-// Lo que declara quien acepta. Se guarda tal cual junto a la aceptación.
-function declaracion(c) {
-  return 'Leí la cotización N° ' + c.numero + ' por ' + c.contenido.total +
-    (c.contenido.plan ? ' y ' + c.contenido.plan.nombre + ' por ' + c.contenido.plan.valor + ' al mes' : '') + ', acepto sus condiciones y tengo autorización para aceptarla' +
-    (c.contenido.empresa ? ' en nombre de ' + c.contenido.empresa : '') + '.';
-}
 function limpiar(v, max) {
   return (typeof v === 'string' ? v : '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
 }
@@ -58,10 +46,6 @@ module.exports = async (req, res) => {
     const rpc = (nombre, datos) => pedir(db, 'rpc/' + nombre, { method: 'POST', body: JSON.stringify({ p_token: token, ...datos }) });
     const c = await leer();
     if (!c) return error(404, NO_EXISTE);
-    const publica = (x) => ({
-      numero: x.numero, huella: x.huella, estado: x.estado, contenido: x.contenido, declaracion: declaracion(x),
-      aviso: IMPIDE[x.estado] || null, aceptada_at: x.aceptada_at, aceptada_por: x.aceptada_por,
-    });
 
     if (body.accion === 'ver') return res.status(200).json({ ok: true, cotizacion: publica(c) });
 
