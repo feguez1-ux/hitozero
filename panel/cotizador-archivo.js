@@ -41,13 +41,13 @@
   var MEMORIA = '<script>(function(){["localStorage","sessionStorage"].forEach(function(n){var d={},s=Object.create({getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null}});' +
     'var p=new Proxy(s,{get:function(t,k){return k in t?t[k]:k==="length"?Object.keys(d).length:d[k]},set:function(t,k,v){d[k]=String(v);return true},deleteProperty:function(t,k){delete d[k];return true}});' +
     'Object.defineProperty(window,n,{configurable:true,get:function(){return p}})})})()<\/script>';
-  function marco(html) {
+  function marco(html, antes) {
     var n = document.createElement('iframe'), cabeza = /<head\b[^>]*>/i.exec(html) || /<html\b[^>]*>/i.exec(html) || /^\s*<!doctype[^>]*>/i.exec(html);
     var corte = cabeza ? cabeza.index + cabeza[0].length : 0;
     n.title = 'Maqueta';
     n.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
     n.referrerPolicy = 'no-referrer';
-    n.srcdoc = html.slice(0, corte) + MEMORIA + html.slice(corte);
+    n.srcdoc = html.slice(0, corte) + (antes || '') + MEMORIA + html.slice(corte);
     return n;
   }
 

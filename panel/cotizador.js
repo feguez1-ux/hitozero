@@ -236,6 +236,196 @@
     c.addEventListener('change', hacer);
     return c;
   }
+  // La preparación y las pruebas de un tema: se abre para ver cada tarea, editarla o sacarla de esta propuesta.
+  var trabajoAbierto = {};
+  var RIESGO = {
+    planificacion: 'Ese trámite tendría que hacerlo el cliente antes de partir.',
+    requerimientos: 'Se construye sin acordarlo antes: es más probable tener que rehacer trabajo.',
+    diseno: 'Se construye sin acordar antes cómo se verá: el cliente puede pedir cambios al final.',
+    pruebas: 'Se entrega sin probarlo: los errores los encontraría el cliente.',
+    entrega: 'Alguien tendrá que hacerlo aparte para que quede funcionando.'
+  };
+  function conEditar(s, caja) {
+    caja.classList.add('cz-editable');
+    caja.append(boton('Editar', 'btn-link', function () { editar(buscar(visibles(), s.id), 'servicio'); }, { 'aria-label': 'Editar ' + s.nombre }));
+    return caja;
+  }
+  function filaTrabajo(tema, lista) {
+    var suma = lista.reduce(function (t, x) { return t + (x.va ? x.t.valor * x.u : 0); }, 0), fuera = lista.filter(function (x) { return !x.va; }).length;
+    var caja = el('details', { class: 'cz-trabajo', 'data-trabajo': tema }), grupos = [];
+    lista.forEach(function (x) {
+      var g = grupos.find(function (y) { return y.s === x.s; });
+      if (!g) grupos.push(g = { s: x.s, tareas: [] });
+      g.tareas.push(x);
+    });
+    caja.open = !!trabajoAbierto[tema];
+    caja.addEventListener('toggle', function (e) { e.stopPropagation(); trabajoAbierto[tema] = caja.open; });
+    caja.append(el('summary', null, [
+      el('span', null, [el('strong', { text: 'Diseño, configuración y pruebas' }), el('small', { text: plural(lista.length - fuera, 'tarea', 'tareas') + (fuera ? ', ' + plural(fuera, 'sacada', 'sacadas') : '') + '. Toca para ver o cambiar.' })]),
+      el('span', { class: 'cz-precio' }, [el('strong', { text: pesos(suma) })])]));
+    grupos.forEach(function (g) {
+      var total = g.tareas.reduce(function (t, x) { return t + (x.va ? x.t.valor * x.u : 0); }, 0);
+      caja.append(el('div', { class: 'cz-trabajo-de' }, [el('span', { text: 'Para “' + g.s.nombre + '”' }), el('span', { text: pesos(total) })]),
+        el('ul', { class: 'cz-adicionales' }, g.tareas.map(function (x) { return filaTarea(x); })));
+    });
+    caja.append(el('p', { class: 'muted', text: 'Los cambios valen solo para esta propuesta. Lo que saques aparece como “No incluye” en la cotización formal. Para quitar un servicio completo, desmarca su función principal: también se va su parte de aquí.' }));
+    var quedan = fuera < lista.length;
+    caja.append(boton(quedan ? 'Sacar todo de esta propuesta' : 'Volver a incluir todo', 'btn-link', function () {
+      var antes = clonar(p.datos);
+      lista.forEach(function (x) { if (x.va === quedan) incluirTarea(x.t, !quedan); });
+      pintar();
+      if (quedan) nota('Saqué ' + pesos(suma) + ' de preparación y pruebas. Se construiría sin acordar antes los detalles y se entregaría sin probar.', antes); else cerrarNota();
+      enfocar('[data-trabajo="' + tema + '"] summary');
+    }));
+    return el('li', { class: 'cz-con-trabajo' }, [caja]);
+  }
+  function incluirTarea(t, va) {
+    if (va) { delete t.sacada; if (!t.fija) t.puesta = true; } else if (t.fija) t.sacada = true; else t.puesta = false;
+  }
+  // Una línea con precio: horas × valor por hora = monto. Las horas y el valor por hora son solo para Felipe.
+  function porHora(t) { return Number(t.horas) > 0 ? Math.round(t.valor / t.horas) : 0; }
+  function cambiada(t) { return !!t.original && (t.original.valor !== t.valor || t.original.horas !== t.horas); }
+  function cuentaDe(t, u) { return (Number(t.horas) > 0 ? fmtHoras.format(t.horas) + ' h × ' + pesos(porHora(t)) + ' la hora' : 'Sin horas estimadas') + (u > 1 ? ' × ' + u : ''); }
+  // Deja igual el total del servicio con la suma de sus tareas, y recuerda el valor con que venía.
+  function ponerValor(s, t, horas, valor) {
+    var o = t.original || { horas: t.horas || 0, valor: t.valor || 0 };
+    t.horas = Math.max(0, Math.round((Number(horas) || 0) * 100) / 100);
+    t.valor = Math.max(0, Math.round(Number(valor) || 0));
+    if (o.horas === t.horas && o.valor === t.valor) delete t.original; else t.original = o;
+    var base = s.tareas.filter(function (x) { return !x.extra; });
+    s.inicial = base.reduce(function (n, x) { return n + (x.valor || 0); }, 0);
+    s.horas = base.reduce(function (n, x) { return n + (Number(x.horas) || 0); }, 0);
+  }
+  function avisarCambio(texto, antes) {
+    var a = Calculo.calcular(antes), b = cuentas(), t = [texto];
+    if (a.inicial.total !== b.inicial.total) t.push('Pago inicial: de ' + pesos(a.inicial.total) + ' a ' + pesos(b.inicial.total) + '.');
+    if (a.entrega !== b.entrega) t.push('Entrega: del ' + fechaCorta(a.entrega) + ' al ' + fechaCorta(b.entrega) + '.');
+    nota(t.join(' '), antes);
+  }
+  function filaTarea(x) {
+    var s = x.s, t = x.t, clave = s.id + '/' + t.id;
+    var c = casillaDe(x.va, clave, x.alternar || function () {
+      var antes = clonar(p.datos);
+      incluirTarea(t, !x.va);
+      pintar();
+      if (x.va) nota('Saqué “' + t.nombre + '”. ' + (x.riesgo || RIESGO[t.fase] || ''), antes); else cerrarNota();
+      enfocar('[data-sub="' + clave + '"]');
+    });
+    var valor = el('div', { class: 'cz-precio cz-editable' }, [x.va && cambiada(t) && t.original.valor !== t.valor ? el('s', { text: pesos(t.original.valor * x.u) }) : null, el('strong', { text: (x.va ? '' : '+ ') + pesos(t.valor * x.u) }),
+      boton('Editar', 'btn-link', function () { editarLinea(li, s, t, x.u, clave); }, { 'aria-label': 'Editar horas y valor de ' + t.nombre, 'data-valor': clave })]);
+    var li = fila(c, t.nombre, cuentaDe(t, x.u) + (x.va || x.alternar ? '' : '. ' + (x.riesgo || RIESGO[t.fase] || '')), x.sello || '', valor);
+    return li;
+  }
+  function editarLinea(li, s, t, u, clave) {
+    var o = t.original || { horas: t.horas || 0, valor: t.valor || 0 };
+    var h = el('input', { type: 'number', min: '0', step: '0.25', inputmode: 'decimal' }), v = el('input', { type: 'number', min: '0', step: '1000', inputmode: 'numeric' }), m = el('input', { type: 'number', min: '0', step: '1000', inputmode: 'numeric' });
+    var poner = function (horas, valor) { h.value = horas; m.value = valor; v.value = horas > 0 ? Math.round(valor / horas) : ''; v.disabled = !(horas > 0); };
+    poner(t.horas || 0, t.valor || 0);
+    // La hora no viene siempre exacta: se parte del monto y solo se recalcula lo que él cambia.
+    var tarifa = t.horas > 0 ? t.valor / t.horas : 0;
+    h.addEventListener('input', function () { var n = Number(h.value) || 0; v.disabled = !(n > 0); if (n > 0) { if (!tarifa) tarifa = (Number(m.value) || 0) / n; m.value = Math.round(n * tarifa); v.value = Math.round(tarifa); } });
+    v.addEventListener('input', function () { tarifa = Number(v.value) || 0; m.value = Math.round((Number(h.value) || 0) * tarifa); });
+    m.addEventListener('input', function () { var n = Number(h.value) || 0; if (n > 0) { tarifa = (Number(m.value) || 0) / n; v.value = Math.round(tarifa); } });
+    function listo() {
+      var antes = clonar(p.datos), era = [t.horas || 0, t.valor || 0];
+      ponerValor(s, t, h.value, m.value);
+      pintar();
+      if (era[0] !== t.horas || era[1] !== t.valor) avisarCambio('“' + t.nombre + '” quedó en ' + pesos(t.valor) + ', solo en esta propuesta.', antes);
+      enfocar('[data-valor="' + clave + '"]');
+    }
+    function salir() { pintar(); enfocar('[data-valor="' + clave + '"]'); }
+    li.className = 'cz-editando';
+    li.textContent = '';
+    li.append(el('strong', { text: t.nombre + (u > 1 ? ' (por unidad)' : '') }),
+      el('div', { class: 'cz-cuenta' }, [campo('Horas', h), el('span', { 'aria-hidden': 'true', text: '×' }), campo('Valor por hora', v), el('span', { 'aria-hidden': 'true', text: '=' }), campo('Monto', m)]),
+      el('small', { text: 'Si cambias las horas o el valor por hora, se calcula el monto. Si cambias el monto, se mantienen las horas y se ajusta el valor por hora.' }),
+      el('div', { class: 'lm-botones' }, [boton('Listo', 'btn', listo), boton('Cancelar', 'btn-link', salir),
+        cambiada(t) ? boton('Volver al original: ' + pesos(o.valor), 'btn-link', function () { poner(o.horas, o.valor); listo(); }) : null,
+        enCatalogo(s, t) ? botonCatalogo('Guardar en mi catálogo', function () { ponerValor(s, t, h.value, m.value); return [{ s: s, t: t }]; }) : null]));
+    li.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); listo(); } if (e.key === 'Escape') salir(); });
+    h.focus(); h.select();
+  }
+  // ---------- Valor por hora de un tema o de toda la propuesta ----------
+  function conHoras(lista) { return lista.reduce(function (l, s) { return l.concat((s.tareas || []).filter(function (t) { return Number(t.horas) > 0; }).map(function (t) { return { s: s, t: t }; })); }, []); }
+  function promedio(lista) {
+    var h = 0, v = 0;
+    lista.forEach(function (s) { (s.tareas || []).forEach(function (t) { var u = s.unidad ? Math.max(1, s.cantidad || 1) : 1; if (Calculo.activa(t) && t.horas > 0) { h += t.horas * u; v += t.valor * u; } }); });
+    return { horas: h, hora: h ? Math.round(v / h) : 0 };
+  }
+  function aplicarHora(lista, hora, donde, foco) {
+    var antes = clonar(p.datos);
+    conHoras(lista).forEach(function (x) { ponerValor(x.s, x.t, x.t.horas, x.t.horas * hora); });
+    pintar();
+    avisarCambio('Puse ' + pesos(hora) + ' la hora en ' + donde + '.', antes);
+    enfocar(foco);
+  }
+  function formHora(lista, donde, foco) {
+    var n = el('input', { type: 'number', min: '0', step: '1000', inputmode: 'numeric', 'data-hora': foco, 'aria-label': 'Nuevo valor por hora para ' + donde });
+    n.value = promedio(lista).hora;
+    var usar = function () { var v = Math.round(Number(n.value) || 0); if (v > 0) aplicarHora(lista, v, donde, '[data-hora="' + foco + '"]'); };
+    n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); usar(); } });
+    return el('div', { class: 'cz-hora' }, [n, boton('Aplicar a ' + donde, 'btn-link', usar)]);
+  }
+  function filaHoras(tema, lista) {
+    var m = promedio(lista);
+    if (!m.horas) return null;
+    return el('li', { class: 'cz-horas-tema' }, [el('div', null, [el('strong', { text: fmtHoras.format(m.horas) + ' horas en este tema' }), el('small', { text: 'Promedio de ' + pesos(m.hora) + ' la hora. Puedes poner uno solo para todas sus líneas.' })]), formHora(lista, 'este tema', tema)]);
+  }
+  function pintarHoras() {
+    var cont = $('horas'), l = p.datos.servicios, m = promedio(l), cambios = conCambios(), abierto = !!cont.querySelector('details[open]');
+    cont.textContent = '';
+    cont.hidden = !m.horas;
+    if (!m.horas) return;
+    var caja = el('details', { class: 'card cz-avanzado' }, [
+      el('summary', null, [el('h3', { text: 'Valor por hora: ' + pesos(m.hora) + ' en promedio' }), el('span', { text: fmtHoras.format(m.horas) + ' horas' + (cambios.length ? ' · ' + plural(cambios.length, 'línea cambiada', 'líneas cambiadas') : '') })]),
+      el('p', { text: 'Es lo que cobras. Cada línea tiene el suyo, según lo difícil que es: abre un tema y toca Editar. También puedes poner uno solo para toda la propuesta.' }),
+      formHora(l, 'toda la propuesta', 'todo'),
+      el('p', { class: 'muted', text: 'Solo lo ves tú: las horas y el valor por hora no aparecen en la presentación, la cotización ni el contrato. Tu costo interno es otro dato' + (horaCosto() ? ' (' + pesos(horaCosto()) + ' la hora, un supuesto)' : '') + ' y solo se usa para calcular tu margen.' })]);
+    if (cambios.length) caja.append(el('div', { class: 'lm-botones' }, [
+      boton('Volver todo al original', 'btn-link', function () {
+        var antes = clonar(p.datos);
+        cambios.forEach(function (x) { ponerValor(x.s, x.t, x.t.original.horas, x.t.original.valor); });
+        pintar();
+        avisarCambio('Volví al valor original en ' + plural(cambios.length, 'línea', 'líneas') + '.', antes);
+      }),
+      cambios.some(function (x) { return enCatalogo(x.s, x.t); }) ? botonCatalogo('Guardar los cambios en mi catálogo', function () { return cambios.filter(function (x) { return enCatalogo(x.s, x.t); }); }) : null]));
+    caja.open = abierto;
+    cont.append(caja);
+  }
+  function conCambios() { return p.datos.servicios.reduce(function (l, s) { return l.concat((s.tareas || []).filter(cambiada).map(function (t) { return { s: s, t: t }; })); }, []); }
+  function enCatalogo(s, t) { var c = buscar(servicios, s.id); return !!c && !!buscar(c.tareas || [], t.id); }
+  // Pide un segundo toque, porque cambia el precio de las próximas propuestas.
+  function botonCatalogo(texto, cuales) {
+    var b = boton(texto, 'btn-link', async function () {
+      if (b.dataset.seguro !== '1') { b.dataset.seguro = '1'; b.textContent = '¿Usarlo en las próximas propuestas? Toca otra vez'; return; }
+      b.disabled = true;
+      cerrarNota();
+      var lista = cuales(), error = await guardarEnCatalogo(lista);
+      pintar();
+      if (error) mensaje('No se pudo guardar en el catálogo: ' + error + '. En esta propuesta sí quedó.', 'error');
+      else mensaje('Guardado en tu catálogo. Las propuestas que ya tenías guardadas no cambian.', 'ok');
+    });
+    return b;
+  }
+  async function guardarEnCatalogo(lista) {
+    var porServicio = [];
+    lista.forEach(function (x) { if (porServicio.indexOf(x.s) < 0) porServicio.push(x.s); });
+    for (var i = 0; i < porServicio.length; i++) {
+      var s = porServicio[i], suyas = lista.filter(function (x) { return x.s === s; }), actual = buscar(servicios, s.id), nuevo = clonar(actual), horas = Number(nuevo.horas) || 0;
+      suyas.forEach(function (x) { var t = buscar(nuevo.tareas, x.t.id); ponerValor(nuevo, t, x.t.horas, x.t.valor); delete t.original; });
+      // El costo interno sigue a las horas.
+      if (nuevo.costo_inicial) nuevo.costo_inicial = Math.max(0, Math.round(nuevo.costo_inicial + (nuevo.horas - horas) * horaCosto()));
+      var datos = clonar(nuevo);
+      ['id', 'pendiente'].forEach(function (k) { delete datos[k]; });
+      var r = await db.from('cotizador_items').upsert({ id: s.id, tipo: 'servicio', datos: datos, aprobado: true });
+      if (r.error) return r.error.message;
+      nuevo.pendiente = false;
+      servicios[servicios.indexOf(actual)] = nuevo;
+      suyas.forEach(function (x) { delete x.t.original; });
+    }
+    return null;
+  }
+  function enfocar(q) { var n = document.querySelector(q); if (n) n.focus({ preventScroll: true }); }
   function pintarTemas() {
     var cont = $('temas'), otros = $('temas-otros'), x = lectura(), leida = !!p.datos.lectura, abiertos = 0;
     cont.textContent = otros.textContent = '';
@@ -243,27 +433,28 @@
       var n = g.tema, puestos = g.servicios.map(function (s) { return buscar(p.datos.servicios, s.id); }).filter(Boolean);
       var enMaqueta = g.servicios.some(function (s) { return x.servicios.indexOf(s.id) >= 0; }), marcha = BASE.puestaEnMarcha;
       var alActivar = g.servicios.filter(function (s) { return !s.bloqueado && (enMaqueta ? x.servicios.indexOf(s.id) >= 0 : n.parte.indexOf(s.id) >= 0); });
-      var dentro = el('ul', { class: 'cz-adicionales' }), sumar = el('ul', { class: 'cz-adicionales' }), nombres = [], mensuales = [], trabajo = 0, u;
+      var dentro = el('ul', { class: 'cz-adicionales' }), sumar = el('ul', { class: 'cz-adicionales' }), nombres = [], mensuales = [], trabajo = [], u;
       puestos.forEach(function (s) {
         u = s.unidad ? Math.max(1, s.cantidad || 1) : 1;
         var esBase = marcha.indexOf(s.id) >= 0;
         if (!(s.tareas || []).length) {
           nombres.push(s.nombre);
-          dentro.append(fila(casillaDe(true, s.id, function () { cambiarServicios([s.id], false, s.id); }), s.nombre, s.resumen, '', valores([s])));
+          dentro.append(fila(casillaDe(true, s.id, function () { cambiarServicios([s.id], false, s.id); }), s.nombre, s.resumen, '', conEditar(s, valores([s]))));
           return;
         }
         s.tareas.forEach(function (t) {
           var va = Calculo.activa(t), clave = s.id + '/' + t.id, visto = x.visto.indexOf(clave) >= 0;
-          if (!BASE.esSubtema(s, t)) { if (va) trabajo += t.valor * u; else sumar.append(fila(casillaDe(false, clave, function () { alternarSubtema(s, t); }), t.nombre, '', '', '+ ' + pesos(t.valor * u))); return; }
+          if (!BASE.esSubtema(s, t)) { trabajo.push({ s: s, t: t, va: va, u: u }); return; }
           if (va) nombres.push(t.nombre);
-          var c = casillaDe(va, clave, function () { alternarSubtema(s, t); });
-          c.disabled = esBase && !!t.fija;
-          (va || !t.extra ? dentro : sumar).append(fila(c, t.nombre, '', visto ? 'en la maqueta' : '', (va ? '' : '+ ') + pesos(t.valor * u)));
+          var li = filaTarea({ s: s, t: t, va: va, u: u, sello: visto ? 'en la maqueta' : '', alternar: esBase && t.fija ? null : function () { alternarSubtema(s, t); }, riesgo: 'Es parte de la base: sin esto el sistema puede no funcionar o quedar sin respaldo.' });
+          (va || !t.extra ? dentro : sumar).append(li);
         });
-        if (s.mensual) mensuales.push(fila(null, 'Uso mensual: ' + s.nombre, p.datos.plan && (p.datos.plan.cubre || []).indexOf(s.id) >= 0 ? 'Ya viene en el plan ' + p.datos.plan.nombre + '.' : '', '', pesos(s.mensual) + ' al mes'));
+        if (s.mensual) mensuales.push(fila(null, 'Uso mensual: ' + s.nombre, p.datos.plan && (p.datos.plan.cubre || []).indexOf(s.id) >= 0 ? 'Ya viene en el plan ' + p.datos.plan.nombre + '.' : '', '', conEditar(s, el('div', { class: 'cz-precio' }, [el('strong', { text: pesos(s.mensual) + ' al mes' })]))));
       });
-      if (trabajo) dentro.append(fila(null, 'Diseño, configuración y pruebas', 'Definir, diseñar y probar lo de este tema.', '', pesos(trabajo)));
+      if (trabajo.length) dentro.append(filaTrabajo(n.id, trabajo));
       mensuales.forEach(function (f) { dentro.append(f); });
+      var hs = filaHoras(n.id, puestos);
+      if (hs) dentro.append(hs);
       g.servicios.forEach(function (s) {
         if (puestos.some(function (y) { return y.id === s.id; })) return;
         var c = casillaDe(false, s.id, function () { cambiarServicios([s.id], true, s.id); });
@@ -294,7 +485,7 @@
     botonTemas();
   }
   function botonTemas() {
-    var l = Array.from(document.querySelectorAll('#temas details')), b = $('btn-temas');
+    var l = Array.from(document.querySelectorAll('#temas .cz-tema > details')), b = $('btn-temas');
     b.hidden = !l.length;
     b.textContent = l.some(function (d) { return !d.open; }) ? 'Ver todos los subtemas' : 'Cerrar todos';
   }
@@ -302,8 +493,20 @@
   function pintarLectura(x, leida) {
     var cont = $('leido');
     cont.textContent = '';
-    cont.hidden = !leida || !(x.otras.length || x.preguntas.length);
+    var ejemplos = x.ejemplos || [], pantallas = x.pantallas || [], sueltas = {};
+    // Pistas de una función que por sí solas no bastaron para sumar el servicio.
+    if (leida) x.visto.forEach(function (k) {
+      var s = buscar(servicios, k.split('/')[0]), t = s && buscar(s.tareas || [], k.split('/')[1]);
+      if (t && !s.bloqueado && x.servicios.indexOf(s.id) < 0 && ids().indexOf(s.id) < 0) (sueltas[s.id] = sueltas[s.id] || []).push(t.nombre);
+    });
+    cont.hidden = !leida || !(x.otras.length || x.preguntas.length || ejemplos.length || pantallas.length || Object.keys(sueltas).length);
     if (cont.hidden) return;
+    if (Object.keys(sueltas).length) cont.append(el('details', { class: 'card cz-avanzado', id: 'por-confirmar', open: '' }, [
+      el('summary', null, [el('h3', { text: 'Por confirmar: ' + plural(Object.keys(sueltas).length, 'función', 'funciones') }), el('span', { text: 'La maqueta da alguna señal. No las sumé al precio' })]),
+      el('ul', { class: 'cz-adicionales' }, Object.keys(sueltas).map(function (id) {
+        var s = buscar(servicios, id);
+        return el('li', null, [el('span', null, [el('strong', { text: s.nombre }), el('small', { text: 'Señal: ' + sueltas[id].join(', ') })]), el('div', { class: 'cz-acciones' }, [valores([s]), boton('Sumar', 'btn-link', function () { alternar(s); }, { 'aria-label': 'Sumar ' + s.nombre })])]);
+      }))]));
     if (x.otras.length) cont.append(el('details', { class: 'card cz-avanzado', id: 'sin-precio' }, [
       el('summary', null, [el('h3', { text: 'Sin precio: ' + plural(x.otras.length, 'texto de la maqueta', 'textos de la maqueta') }), el('span', { text: 'No supe a qué subtema corresponden' })]),
       el('ul', { class: 'cz-adicionales' }, x.otras.map(function (t) {
@@ -311,6 +514,17 @@
           boton('Ponerle precio', 'btn-link', function () { editar(null, 'servicio', t); }, { 'aria-label': 'Ponerle precio a ' + t }),
           boton('No es una función', 'btn-link', function () { quitarSinPrecio(t); $('sin-precio') && ($('sin-precio').open = true); }, { 'aria-label': 'Descartar ' + t })])]);
       }))]));
+    if (pantallas.length) {
+      var con = pantallas.filter(function (s) { return s.visto.length; }), sin = pantallas.filter(function (s) { return !s.visto.length; });
+      cont.append(el('details', { class: 'card cz-avanzado' }, [
+        el('summary', null, [el('h3', { text: 'Qué leí en cada pantalla' }), el('span', { text: 'Cada función aparece en la primera pantalla donde la vi' })]),
+        el('ul', null, con.map(function (s) {
+          return el('li', null, [el('strong', { text: s.nombre || 'Sin título' }), ': ' + s.visto.map(function (k) { var v = buscar(visibles(), k.split('/')[0]), t = v && buscar(v.tareas || [], k.split('/')[1]); return t && t.nombre; }).filter(Boolean).join(', ') + '.']);
+        }).concat(sin.length ? [el('li', null, [el('strong', { text: 'Sin funciones reconocidas' }), ': ' + sin.map(function (s) { return s.nombre; }).join(', ') + '.'])] : []))]));
+    }
+    if (ejemplos.length) cont.append(el('details', { class: 'card cz-avanzado' }, [
+      el('summary', null, [el('h3', { text: 'Campos y datos de ejemplo: ' + ejemplos.length }), el('span', { text: 'Nombres, productos y fechas que no tomé como funciones' })]),
+      el('p', { text: ejemplos.join(' · ') })]));
     if (x.preguntas.length) cont.append(el('details', { class: 'card cz-avanzado' }, [
       el('summary', null, [el('h3', { text: 'Pregúntaselo al cliente' }), el('span', { text: 'La maqueta no lo muestra y puede cambiar el precio' })]),
       el('ul', null, x.preguntas.map(function (t) { return el('li', { text: t }); }))]));
@@ -335,11 +549,13 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
 
   // ---------- Pantalla ----------
   $('btn-temas').addEventListener('click', function () {
-    var l = Array.from(document.querySelectorAll('#temas details')), abrir = l.some(function (d) { return !d.open; });
+    var l = Array.from(document.querySelectorAll('#temas .cz-tema > details')), abrir = l.some(function (d) { return !d.open; });
     l.forEach(function (d) { d.open = abrir; });
   });
   function pintar() {
     pintarPasos();
+    pintarCambio();
+    pintarHoras();
     pintarTemas();
     pintarPartidas();
     pintarGrupos();
@@ -454,7 +670,7 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
 
   // ---------- Detalle del proyecto y carta Gantt ----------
   function alternarTarea(x) {
-    x.tarea.puesta = !x.activa;
+    if (x.tarea.sacada) delete x.tarea.sacada; else x.tarea.puesta = !x.activa;
     pintar();
     var n = document.querySelector('[data-tarea="' + x.servicio.id + '/' + x.tarea.id + '"]');
     if (n) n.focus({ preventScroll: true });
@@ -494,7 +710,7 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
       f.tareas.forEach(function (x) {
         var t = x.tarea, casilla = el('input', { type: 'checkbox', 'data-tarea': x.servicio.id + '/' + (t.id || '') });
         casilla.checked = x.activa;
-        casilla.disabled = !!t.fija;
+        casilla.disabled = !!t.fija && !t.sacada;
         casilla.addEventListener('change', function () { alternarTarea(x); });
         if (t.extra && !x.activa) opcionales++;
         var servicio = boton(x.servicio.nombre, 'gt-servicio', function () { editar(buscar(visibles(), x.servicio.id), 'servicio'); }, { title: 'Cambiar horas, valores o tareas de este servicio' });
@@ -606,13 +822,10 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
     });
     otros.parentNode.hidden = !otros.children.length;
   }
-  // x: lo que entregó LectorMaqueta. Arma los temas con todo lo que la maqueta muestra; soloMaqueta no toca los servicios.
-  async function aplicarMaqueta(x, archivo, soloMaqueta) {
-    var antes = clonar(p.datos), actual = p, clave = null;
-    // Solo un HTML suelto se puede mostrar después en la presentación.
-    if (archivo.html) clave = await window.MaquetaLocal.guardar(archivo.nombre, archivo.html).catch(function () { return null; });
-    if (p !== actual) return;
-    var ahora = [], despues = [], vistos = [];
+  // Arma los servicios con lo que muestra la maqueta. Devuelve lo que decidió, para contárselo a Felipe.
+  // modo: "sumar" conserva lo que él ya cambió; "rehacer" parte de los valores actuales; "sola" no toca los servicios.
+  function armarDesdeMaqueta(x, modo, antes) {
+    var ahora = [], despues = [], vistos = [], previa = antes.lectura || null, habia = ids(), r = { fuera: [], sinMarcar: [], aparte: [], viejos: [] };
     x.partes.forEach(function (y) {
       y.servicios.forEach(function (id) {
         var s = buscar(servicios, id);
@@ -621,31 +834,152 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
         if (!s.bloqueado) (y.despues ? despues : ahora).push(id);
       });
     });
-    if (!soloMaqueta) {
-      var todos = visibles(), lista = p.datos.servicios.filter(function (s) { return !buscar(servicios, s.id); }).map(function (s) { return s.id; });
+    if (!x.partes.length) modo = 'sola';
+    if (modo !== 'sola') {
+      var todos = visibles(), propios = p.datos.servicios.filter(function (s) { return !buscar(servicios, s.id); }).map(function (s) { return s.id; });
+      var lista = modo === 'rehacer' ? propios : habia, vistoAntes = previa ? previa.visto : [];
       if (ahora.some(function (id) { return (buscar(todos, id).requiere || []).length; })) ahora = BASE.puestaEnMarcha.concat(ahora);
+      if (modo === 'rehacer') {
+        p.datos.servicios = p.datos.servicios.filter(function (s) { return !buscar(servicios, s.id); }); // el resto parte con los valores del catálogo
+        p.datos.plan_elegido = p.datos.sin_plan = false;
+        todos = visibles();
+      } else {
+        var puestosAntes = previa ? previa.puestos || (previa.servicios.some(function (id) { return habia.indexOf(id) >= 0; }) ? previa.servicios : []) : [];
+        // Lo que Felipe había quitado, y la alternativa que ya eligió, se respetan.
+        ahora = ahora.filter(function (id) {
+          var s = buscar(todos, id), otra = s.opcionDe && habia.some(function (h) { return h !== id && (buscar(todos, h) || {}).opcionDe === s.opcionDe; });
+          if (habia.indexOf(id) >= 0 || !(otra || puestosAntes.indexOf(id) >= 0)) return true;
+          r.fuera.push(s.nombre);
+          return false;
+        });
+        // Lo que puso la maqueta anterior y no está en esta sale, salvo que él lo haya cambiado.
+        var necesarios = ahora.reduce(function (l, id) { return Calculo.agregar(id, l, todos).ids; }, []);
+        puestosAntes.forEach(function (id) {
+          var s = buscar(p.datos.servicios, id);
+          if (!s || necesarios.indexOf(id) >= 0 || !igualAlCatalogo(s, vistoAntes)) return;
+          var q = Calculo.quitar(id, lista, todos);
+          if (!q.quitados.some(function (o) { return necesarios.indexOf(o) >= 0; })) lista = q.ids;
+        });
+        r.aparte = lista.filter(function (id) { return necesarios.indexOf(id) < 0; }).map(function (id) { return buscar(todos, id).nombre; });
+      }
       ahora.forEach(function (id) { if (buscar(todos, id)) lista = Calculo.agregar(id, lista, todos).ids; });
-      p.datos.servicios = p.datos.servicios.filter(function (s) { return !buscar(servicios, s.id); }); // el resto parte con los valores del catálogo
-      p.datos.plan_elegido = p.datos.sin_plan = false;
       ponerIds(lista);
-      // Una función opcional que la maqueta ya muestra se cobra desde el comienzo.
-      p.datos.servicios.forEach(function (s) { (s.tareas || []).forEach(function (t) { if (t.extra && x.subtemas.indexOf(s.id + '/' + t.id) >= 0) t.puesta = true; }); });
+      p.datos.servicios.forEach(function (s) {
+        var es = habia.indexOf(s.id) >= 0 && modo === 'sumar';
+        (s.tareas || []).forEach(function (t) {
+          var k = s.id + '/' + t.id;
+          if (x.subtemas.indexOf(k) < 0 || Calculo.activa(t)) return;
+          // Una función opcional que la maqueta ya muestra se cobra desde el comienzo, salvo que él la hubiera desmarcado.
+          if (t.extra && !(es && vistoAntes.indexOf(k) >= 0)) t.puesta = true; else if (es) r.sinMarcar.push(t.nombre);
+        });
+        if (es && !igualAlCatalogo(s, x.subtemas, true)) r.viejos.push(s.nombre);
+      });
       proponerPlan();
-      temasAbiertos = {};
-      $('temas-mas').open = false;
     }
-    if (!soloMaqueta || !p.datos.adicionales) ponerAdicionales(despues.concat(MARKETING).filter(function (id) { return ids().indexOf(id) < 0; }));
+    if (modo !== 'sola' || !p.datos.adicionales) {
+      var ofrecidos = (modo === 'sumar' && antes.adicionales || []).map(function (a) { return a.id; });
+      ponerAdicionales(despues.concat(antes.adicionales && modo === 'sumar' ? ofrecidos : MARKETING).filter(function (id) { return ids().indexOf(id) < 0; }));
+    }
     var de = function (cara) { return x.partes.filter(function (y) { return y.cara === cara; }).map(function (y) { return { nombre: y.nombre, texto: y.texto, servicios: y.servicios }; }); };
     // sistema: lo que verá el cliente en la presentación. lectura: solo para Felipe.
     p.datos.sistema = { publico: de('publico'), equipo: de('equipo'), integra: x.integra };
-    p.datos.lectura = { archivo: archivo.nombre, visto: x.subtemas, servicios: vistos, otras: x.otras, preguntas: x.preguntas };
-    if (clave) p.datos.maqueta_local = clave; else delete p.datos.maqueta_local;
+    p.datos.lectura = { archivo: x.archivo, visto: x.subtemas, servicios: vistos, puestos: modo === 'sola' ? [] : ids().filter(function (id) { return modo === 'rehacer' || habia.indexOf(id) < 0 || (previa && (previa.puestos || previa.servicios).indexOf(id) >= 0); }).concat(ahoraFuera(r, previa)),
+      otras: x.otras, ejemplos: x.ejemplos, preguntas: x.preguntas, pantallas: x.pantallas, recorrido: x.recorrido };
+    return r;
+  }
+  // Recuerda lo que él quitó, para no volver a sumarlo con la próxima versión de la maqueta.
+  function ahoraFuera(r, previa) {
+    return previa ? (previa.puestos || previa.servicios).filter(function (id) { var s = buscar(servicios, id); return s && r.fuera.indexOf(s.nombre) >= 0; }) : [];
+  }
+  // soloPrecio: compara los valores y no las casillas marcadas.
+  function igualAlCatalogo(s, visto, soloPrecio) {
+    var c = buscar(servicios, s.id);
+    if (!c || (c.mensual || 0) !== (s.mensual || 0)) return false;
+    if (!(c.tareas || []).length) return (c.inicial || 0) === (s.inicial || 0);
+    return (s.tareas || []).length === c.tareas.length && s.tareas.every(function (t) {
+      var o = buscar(c.tareas, t.id);
+      return o && o.valor === t.valor && (soloPrecio || (o.horas || 0) === (t.horas || 0)) && (soloPrecio || Calculo.activa(t) === (Calculo.activa(o) || (!!o.extra && visto.indexOf(s.id + '/' + t.id) >= 0)));
+    });
+  }
+  function resumenDe(datos) {
+    var c = Calculo.calcular(datos), temas = {}, subtemas = {};
+    BASE.porTema(datos.servicios).forEach(function (g) {
+      temas[g.tema.nombre] = true;
+      g.servicios.forEach(function (s) {
+        if (!(s.tareas || []).length) subtemas[s.id] = [s.nombre, g.tema.nombre];
+        (s.tareas || []).forEach(function (t) { if (Calculo.activa(t) && BASE.esSubtema(s, t)) subtemas[s.id + '/' + t.id] = [t.nombre, g.tema.nombre]; });
+      });
+    });
+    return { inicial: c.inicial.total, mensual: c.mensual.total, entrega: c.entrega, temas: temas, subtemas: subtemas };
+  }
+  // La propuesta se actualiza sola al subir la maqueta. Queda a la vista qué cambió y se puede deshacer.
+  async function aplicarMaqueta(x, archivo) {
+    var antes = clonar(p.datos), actual = p, clave = null;
+    // Solo un HTML suelto se puede mostrar después en la presentación.
+    if (archivo.html) clave = await window.MaquetaLocal.guardar(archivo.nombre, archivo.html).catch(function () { return null; });
+    if (p !== actual) return;
+    x.archivo = archivo.nombre;
     lecturaMaqueta.limpiar();
+    usarMaqueta(x, clave, antes, 'sumar');
+  }
+  function usarMaqueta(x, clave, antes, modo) {
+    p.datos = clonar(antes);
+    var r = armarDesdeMaqueta(x, modo, antes);
+    if (clave) p.datos.maqueta_local = clave; else delete p.datos.maqueta_local;
+    temasAbiertos = {};
+    $('temas-mas').open = false;
+    cambio = { de: p, x: x, clave: clave, antes: antes, modo: modo, r: r, huella: null };
+    cerrarNota();
     pintar();
-    nota((soloMaqueta ? 'Agregué la maqueta sin cambiar los precios. ' : 'Leí “' + archivo.nombre + '” y armé los temas. Puedo equivocarme: revísalos. ') + (clave ? '' : 'Para mostrarla en la presentación, súbela como un solo HTML o usa un enlace.'), antes);
+    cambio.huella = JSON.stringify(p.datos);
+    pintarCambio();
     ir(1);
   }
-  var lecturaMaqueta = window.crearLecturaMaqueta($('seccion-maqueta'), { el: el, boton: boton, vacia: function () { return !p.datos.servicios.length; }, aplicar: aplicarMaqueta });
+  var cambio = null; // lo que hizo la última maqueta que subió
+  function pintarCambio() {
+    var cont = $('cambio');
+    cont.textContent = '';
+    cont.hidden = !cambio || cambio.de !== p;
+    if (cont.hidden) { cambio = null; return; }
+    var a = resumenDe(cambio.antes), b = cambio.despues = cambio.despues || resumenDe(p.datos), r = cambio.r, x = cambio.x, nuevo = !cambio.antes.servicios.length;
+    var intacta = !cambio.huella || cambio.huella === JSON.stringify(p.datos);
+    var porTema = function (de, en) {
+      var g = {};
+      Object.keys(de).forEach(function (k) { if (!en[k]) (g[de[k][1]] = g[de[k][1]] || []).push(de[k][0]); });
+      return Object.keys(g).map(function (t) { return el('li', null, [el('strong', { text: t }), ': ' + g[t].join(', ') + '.']); });
+    };
+    var mas = porTema(b.subtemas, a.subtemas), menos = porTema(a.subtemas, b.subtemas), d = cambio.antes, mantuve = [];
+    var fila2 = function (n, va, vb) { return el('div', null, [el('dt', { text: n }), el('dd', null, nuevo || va === vb ? [vb] : [el('s', { text: va }), ' ', vb])]); };
+    var rec = x.recorrido;
+    cont.append(el('h3', { text: cambio.modo === 'sola' ? 'Guardé la maqueta sin cambiar los precios' : nuevo ? 'Armé la propuesta con “' + x.archivo + '”' : mas.length || menos.length || a.inicial !== b.inicial ? 'Actualicé la propuesta con “' + x.archivo + '”' : 'Leí “' + x.archivo + '” y no cambia nada' }),
+      el('p', { class: 'muted', text: (rec ? 'Recorrí ' + plural(rec.pantallas, 'pantalla', 'pantallas') + ' y toqué ' + plural(rec.pasos, 'botón o menú', 'botones y menús') + (rec.completo ? '.' : ' y se acabó el tiempo antes de terminar: puede faltar algo.') : 'No pude abrir sus pantallas: leí solo los textos del código, así que puede faltar algo.') +
+        ' Reconocí ' + plural(x.subtemas.length, 'función', 'funciones') + (x.otras.length ? ' y dejé ' + plural(x.otras.length, 'texto', 'textos') + ' más abajo para que tú decidas.' : '.') }),
+      el('dl', { class: 'cz-valores' }, [fila2('Pago inicial', pesos(a.inicial), pesos(b.inicial)), fila2('Cada mes', a.mensual ? pesos(a.mensual) : 'Sin plan', b.mensual ? pesos(b.mensual) : 'Sin plan'), fila2('Entrega', a.entrega ? fechaCorta(a.entrega) : '', b.entrega ? fechaCorta(b.entrega) : 'Por definir')]));
+    if (!nuevo && cambio.modo !== 'sola') {
+      if (mas.length) cont.append(el('details', { class: 'cz-mas', open: mas.length < 4 ? '' : null }, [el('summary', { text: 'Lo que sumé, en ' + plural(mas.length, 'tema', 'temas') }), el('ul', null, mas)]));
+      if (menos.length) cont.append(el('details', { class: 'cz-mas', open: menos.length < 4 ? '' : null }, [el('summary', { text: 'Lo que saqué, en ' + plural(menos.length, 'tema', 'temas') }), el('ul', null, menos)]));
+      if (cambio.modo === 'sumar') {
+        if (d.descuento.tipo !== 'no') mantuve.push('Tu descuento de ' + (d.descuento.tipo === 'monto' ? pesos(d.descuento.valor) : d.descuento.valor + '%') + '.');
+        if (d.plan_elegido && d.plan) mantuve.push('El plan ' + d.plan.nombre + ', que elegiste tú.');
+        if (d.sin_plan) mantuve.push('Sin plan mensual, como lo dejaste.');
+        if (d.dias) mantuve.push('El plazo de ' + plural(d.dias, 'día', 'días') + ' que escribiste. Revísalo: el trabajo pudo cambiar.');
+        if (r.fuera.length) mantuve.push('Fuera del precio, porque tú lo habías quitado o elegiste otra alternativa: ' + r.fuera.join(', ') + '.');
+        if (r.sinMarcar.length) mantuve.push('Sin marcar, como estaba: ' + r.sinMarcar.join(', ') + '.');
+        if (r.aparte.length) mantuve.push('Aunque no lo vi en la maqueta: ' + r.aparte.join(', ') + '.');
+        if (r.viejos.length) mantuve.push(plural(r.viejos.length, 'servicio sigue', 'servicios siguen') + ' con el valor que ya tenía la propuesta, distinto al actual. Para actualizarlos usa “Rehacer con los valores actuales”.');
+      } else if (d.descuento.tipo !== 'no') mantuve.push('Tu descuento de ' + (d.descuento.tipo === 'monto' ? pesos(d.descuento.valor) : d.descuento.valor + '%') + '.');
+      if (mantuve.length) cont.append(el('details', { class: 'cz-mas', open: '' }, [el('summary', { text: 'Lo que mantuve' }), el('ul', null, mantuve.map(function (t) { return el('li', { text: t }); }))]));
+    }
+    if (!cambio.clave) cont.append(el('p', { class: 'muted', text: 'Para mostrarla en la presentación, súbela como un solo HTML o usa un enlace.' }));
+    if (p.id) cont.append(el('p', { class: 'muted', text: 'Tu propuesta guardada no cambia hasta que presiones Guardar.' }));
+    var otra = function (modo) { return function () { usarMaqueta(x, cambio.clave, cambio.antes, modo); }; };
+    cont.append(el('div', { class: 'lm-botones' }, [
+      boton('Entendido', 'btn', function () { cambio = null; pintarCambio(); $('q-1').focus({ preventScroll: true }); }),
+      intacta ? boton('Deshacer', 'btn-link', function () { p.datos = cambio.antes; cambio = null; pintar(); $('q-1').focus({ preventScroll: true }); }) : null,
+      intacta && !nuevo && cambio.modo === 'sumar' ? boton('Rehacer con los valores actuales', 'btn-link', otra('rehacer')) : null,
+      intacta && !nuevo && cambio.modo === 'sumar' ? boton('Solo guardar la maqueta, sin cambiar precios', 'btn-link', otra('sola')) : null]));
+  }
+  var lecturaMaqueta = window.crearLecturaMaqueta($('seccion-maqueta'), { el: el, aplicar: aplicarMaqueta });
 
   function pintarCondiciones() {
     var d = p.datos, tipo = d.descuento.tipo;
@@ -848,7 +1182,7 @@ var temas = BASE.porTema(d.servicios).map(function (g) { return g.tema.nombre; }
         var lista = esPlan ? planes : servicios, item = buscar(lista, id);
         var completo = Object.assign(clonar(item || x), datos);
         ['id', 'pendiente', 'cantidad'].forEach(function (k) { delete completo[k]; });
-        if (completo.tareas) completo.tareas = completo.tareas.map(function (t) { t = clonar(t); delete t.puesta; return t; }); // lo marcado es de cada propuesta
+        if (completo.tareas) completo.tareas = completo.tareas.map(function (t) { t = clonar(t); ['puesta', 'sacada', 'original'].forEach(function (k) { delete t[k]; }); return t; }); // lo marcado es de cada propuesta
         if (ofrecer && ofrecer.checked) delete completo.bloqueado;
         var r = await db.from('cotizador_items').upsert({ id: id, tipo: tipo, datos: completo, aprobado: true });
         if (r.error) throw new Error('No se pudo guardar: ' + r.error.message);

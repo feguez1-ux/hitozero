@@ -8,7 +8,7 @@ exports.omitir = [
   /^api\/_lib\/(conocimiento|sitio)\.js$/, /^panel\/marketing-plan-config\.js$/,
   // El cotizador vende los servicios de Hito Zero y su migración trae precios y costos internos.
   // El cálculo (cotizador-calculo.js) sí va: lo usa api/_lib/propuesta.js.
-  /^panel\/(cotizador|presentacion)(-catalogo|-maqueta|-lector|-lectura|-archivo)?\.(html|css|js)$/, /^supabase\/migrations\/(0028_cotizador|0029_contratos|0030_tareas_cotizador|0032_servicios_tienda)\.sql$/,
+  /^panel\/(cotizador|presentacion)(-catalogo|-maqueta|-lector|-lectura|-archivo|-recorrido)?\.(html|css|js)$/, /^supabase\/migrations\/(0028_cotizador|0029_contratos|0030_tareas_cotizador|0032_servicios_tienda|0034_[a-z_]+)\.sql$/,
 ];
 
 // Si uno de estos cambia en Hito Zero, hay que revisar su versión neutra en archivos/ (ver huellas.json).
