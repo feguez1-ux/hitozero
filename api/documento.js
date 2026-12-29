@@ -19,6 +19,7 @@ const { conectar, pedir, q } = require('./_lib/db');
 const { PLANTILLAS, armarCorreo, leerEdicion, aplicarEdicion } = require('./_lib/plantillas');
 const { contenidoPropuesta } = require('./_lib/propuesta');
 const { armarContrato } = require('./_lib/contrato');
+const { publica } = require('./_lib/cotizacion-publica');
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -91,6 +92,8 @@ module.exports = async (req, res) => {
       return res.status(200).json({
         ok: true, reemplaza: previas.map((c) => c.numero), pendientes: doc.pendientes || 0, contrato: doc.contrato || null, asunto: doc.asunto, html: armarCorreo(doc.partes, true).html,
         adjuntos: doc.adjuntos.map((a) => ({ nombre: a.nombre, base64: a.contenido.toString('base64') })),
+        // Para ver la página del cliente antes de enviar. No se guarda nada ni se usa un número.
+        borrador: doc.cotizacion ? publica({ numero: doc.numero, contenido: doc.cotizacion.contenido, estado: 'vigente' }) : undefined,
       });
     }
 

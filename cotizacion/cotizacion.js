@@ -1,11 +1,13 @@
 // Página donde el cliente revisa su cotización, la acepta o hace una consulta (ver api/cotizacion.js).
 // Con &vista=1 (desde el panel) se ve igual, pero no cuenta como apertura ni permite aceptar o consultar.
+// Con ?borrador=1 muestra la que se prepara en Plantillas (panel/documentos.js), sin llamar al servidor.
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var parametros = new URLSearchParams(location.search);
-  var token = parametros.get('c') || '', soloVista = parametros.get('vista') === '1';
-  var actual = null;
+  var token = parametros.get('c') || '', esBorrador = parametros.get('borrador') === '1';
+  var soloVista = esBorrador || parametros.get('vista') === '1';
+  var actual = null, pdfBorrador = null;
   var fmt = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'long', timeStyle: 'short', hourCycle: 'h23' });
 
   async function api(datos) {
@@ -38,7 +40,7 @@
   function pintar(c) {
     actual = c;
     var d = c.contenido;
-    $('numero').textContent = 'Cotización N° ' + c.numero;
+    $('numero').textContent = esBorrador ? 'Cotización en borrador, sin número' : 'Cotización N° ' + c.numero;
     $('titulo').textContent = 'Propuesta para ' + (d.empresa || d.contacto);
     $('fechas').textContent = 'Emitida el ' + d.fecha + ' · Válida hasta el ' + d.vence;
     $('total').textContent = d.total;
@@ -74,14 +76,15 @@
         x.incluye.forEach(function (t) { ul.appendChild(document.createElement('li')).textContent = t; });
       });
     }
-    $('pdf').href = '/api/cotizacion?c=' + encodeURIComponent(token);
+    $('pdf').href = pdfBorrador || '/api/cotizacion?c=' + encodeURIComponent(token);
     $('declaracion').textContent = c.declaracion;
     $('caja-aceptar').hidden = c.estado !== 'vigente';
     var aviso = $('aviso'), texto = c.aviso;
     if (c.estado === 'aceptada') {
       texto = 'Cotización aceptada por ' + c.aceptada_por + ' el ' + fmt.format(new Date(c.aceptada_at)) + '. Te contactaremos para coordinar el pago inicial y la fecha de inicio.';
     }
-    if (soloVista) texto = (texto ? texto + ' ' : '') + 'Vista de Hito Zero: así la ve el cliente. Desde aquí no se puede aceptar ni consultar.';
+    if (esBorrador) texto = 'Borrador: así la verá el cliente. Todavía no se ha enviado y desde aquí no se puede aceptar ni consultar.';
+    else if (soloVista) texto = (texto ? texto + ' ' : '') + 'Vista de Hito Zero: así la ve el cliente. Desde aquí no se puede aceptar ni consultar.';
     aviso.textContent = texto || '';
     aviso.hidden = !texto;
     aviso.className = 'aviso' + (c.estado === 'aceptada' ? ' ok' : '');
@@ -146,6 +149,14 @@
     msg.textContent = 'Recibimos tu consulta. Te responderemos a la brevedad.';
   });
 
+  if (esBorrador) {
+    try {
+      var b = JSON.parse(sessionStorage.getItem('hz_borrador'));
+      pdfBorrador = URL.createObjectURL(new Blob([Uint8Array.from(atob(b.pdf), function (x) { return x.charCodeAt(0); })], { type: 'application/pdf' }));
+      pintar(b.cotizacion);
+    } catch (e) { $('carga').textContent = 'Este borrador ya no está disponible. Vuelve a abrirlo desde Plantillas.'; }
+    return;
+  }
   api({ accion: 'ver' }).then(function (r) { pintar(r.cotizacion); vigilarApertura(); })
     .catch(function (e) { $('carga').textContent = e.message; });
 })();
