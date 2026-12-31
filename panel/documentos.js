@@ -12,7 +12,7 @@
   var TZ = 'America/Santiago';
   var PLANTILLAS = [
     { id: 'reunion', nombre: 'Agendar reunión de diagnóstico', desc: 'Invitación a una reunión de 30 minutos por Google Meet, sin costo.' },
-    { id: 'cotizacion', nombre: 'Cotización', desc: 'Correo + PDF con número correlativo y enlace para aceptarla en línea. Usa el monto estimado del lead.', pdf: true },
+    { id: 'cotizacion', nombre: 'Cotización', desc: 'Correo + PDF con número correlativo y enlace para aceptarla en línea. Usa la propuesta del Cotizador o, si no hay, el monto de la ficha.', pdf: true },
     { id: 'contrato', nombre: 'Contrato de servicios', desc: 'Correo + PDF del contrato, armado desde una propuesta del Cotizador. Puedes cambiar las cláusulas.', pdf: true },
     { id: 'nda', nombre: 'Acuerdo de confidencialidad', desc: 'Correo + PDF del acuerdo recíproco, firmado por Hito Zero.', pdf: true },
     { id: 'seguimiento', nombre: 'Seguimiento de propuesta y otros', desc: 'Recordatorio de la propuesta, o cualquier otro tema: cambia el texto en la vista previa.' }
@@ -28,6 +28,7 @@
   var pendientes = 0; // valores del cotizador sin aprobar en la propuesta elegida
   var reemplaza = []; // cotizaciones abiertas que la nueva dejará sin efecto
   var original = null, enviado = null; // correo tal como salió de la plantilla y último texto enviado (JSON)
+  var fmtPesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
   var fmtFechaHora = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' });
 
   function el(tag, attrs, hijos) {
@@ -73,25 +74,45 @@
   function elegirLead(id, propuesta) {
     leadActual = leads.filter(function (l) { return l.id === id; })[0] || null;
     $('para').value = leadActual && leadActual.correo ? leadActual.correo : '';
-    if (propuesta === undefined) cargarPropuestas();
     pintarDestinatarios();
-    actualizarVista();
+    if (propuesta !== undefined) { actualizarVista(); return; }
+    // La cotización se arma desde la propuesta del cliente: se espera a saber si tiene una.
+    detenerVista();
+    if (leadActual && plantilla) $('vista-vacia').textContent = 'Preparando vista previa…';
+    cargarPropuestas().then(function (falla) {
+      if (falla === null) return; // eligió a otro cliente mientras cargaba
+      actualizarVista();
+      if (falla) mensaje(falla, 'error');
+    });
   }
 
   // ---------- Propuestas del cotizador ----------
+  // Deja elegida la pedida o, si no, la más reciente. Devuelve null si ya cambió el cliente, o el texto de la falla.
   async function cargarPropuestas(elegida) {
     var sel = $('propuesta'), lead = leadActual;
     while (sel.options.length > 1) sel.remove(1);
     propuestaVista = '';
     mostrarPropuestas();
-    if (!lead) return;
-    var r = await db.from('propuestas').select('id,titulo').eq('lead_id', lead.id).order('updated_at', { ascending: false });
-    if (lead !== leadActual || r.error) return; // sin cotizador instalado, queda solo el monto de la ficha
-    r.data.forEach(function (p) { sel.appendChild(el('option', { value: p.id, text: 'Cotizador: ' + p.titulo })); });
+    if (!lead) return '';
+    var r = await db.from('propuestas').select('id,titulo,total_inicial,total_mensual').eq('lead_id', lead.id).order('updated_at', { ascending: false });
+    if (lead !== leadActual) return null;
+    // Sin cotizador instalado (la tabla no existe), queda solo el monto de la ficha.
+    if (r.error) return /^(PGRST205|42P01)$/.test(r.error.code) ? '' : 'No se pudieron cargar las propuestas del Cotizador. Recarga la página antes de enviar una cotización.';
+    r.data.forEach(function (p) { sel.appendChild(el('option', { value: p.id, 'data-titulo': p.titulo, text: p.titulo + ' (' + valores(fmtPesos.format(p.total_inicial), +p.total_mensual ? fmtPesos.format(p.total_mensual) : '') + ')' })); });
     if (elegida) sel.value = elegida;
-    if (sel.selectedIndex < 0) sel.value = '';
+    if (sel.selectedIndex < 1) sel.selectedIndex = r.data.length ? 1 : 0;
     mostrarPropuestas();
-    if (plantilla === 'contrato') actualizarVista(); // recién ahora se sabe desde qué propuesta se arma
+    return '';
+  }
+  function valores(inicial, mensual) { return inicial + (mensual ? ' inicial y ' + mensual + ' al mes' : ''); }
+  // De dónde salen los valores de la cotización que se está viendo.
+  function origen() {
+    var c = borrador.cotizacion.contenido, sel = $('propuesta'), id = propuestaElegida(), otras = sel.options.length - 1 - (id ? 1 : 0);
+    return el('p', { class: 'origen' }, [
+      el('strong', { text: valores(c.total, c.plan && c.plan.valor) + '. ' }),
+      id ? 'Usa tu propuesta del Cotizador “' + sel.selectedOptions[0].dataset.titulo + '”.' + (otras ? ' Este cliente tiene ' + (otras === 1 ? 'otra guardada' : 'otras ' + otras + ' guardadas') + ': puedes cambiarla en “Desde dónde se arma”.' : '')
+        : 'Cotización general, con el monto estimado de la ficha.' + (otras ? ' Este cliente tiene ' + (otras === 1 ? 'una propuesta guardada' : otras + ' propuestas guardadas') + ' en el Cotizador que no se está usando.' : '')
+    ]);
   }
   function mostrarPropuestas() {
     var sel = $('propuesta'), contrato = plantilla === 'contrato';
@@ -161,12 +182,16 @@
     $('vista-correo').hidden = true;
     $('vista-vacia').hidden = false;
   }
-  async function actualizarVista() {
-    var pedido = ++pedidoVista;
+  // Lo que se veía ya no corresponde: no se puede enviar hasta que esté la nueva.
+  function detenerVista() {
     vistaOk = false;
     $('btn-enviar').disabled = true;
     limpiarVista();
     mensaje('');
+    return ++pedidoVista;
+  }
+  async function actualizarVista() {
+    var pedido = detenerVista();
     if (!leadActual || !plantilla) return;
     var d = destinatarios();
     contrato = null;
@@ -194,13 +219,16 @@
       if (borrador) {
         var ver = el('button', { type: 'button', class: 'btn btn-sm', text: 'Ver la página del cliente' });
         ver.addEventListener('click', verComoCliente);
+        $('vista-adjuntos').prepend(origen());
         $('vista-adjuntos').append(ver, el('p', { class: 'muted', text: 'El botón del correo abre esa página. Aquí se muestra como borrador, sin enviar ni aceptar nada. El número definitivo se asigna al enviar; después, en la ficha verás si el cliente la abrió.' }));
       }
       if (contrato) pintarContrato();
       vistaOk = true;
       $('btn-enviar').disabled = false;
     } catch (e) {
-      if (pedido === pedidoVista) $('vista-vacia').textContent = e.message;
+      if (pedido !== pedidoVista) return;
+      $('vista-vacia').textContent = e.message;
+      if (plantilla === 'cotizacion') $('vista-vacia').append(' ', el('a', { href: '/panel/#/lead/' + leadActual.id, text: 'Abrir la ficha' }), ' · ', el('a', { href: '/panel/cotizador.html', text: 'Abrir el Cotizador' }));
     }
   }
 
@@ -408,7 +436,7 @@
     if (!d.sin_principal && (!$('para').checkValidity() || !d.para)) { mensaje('Revisa el correo del cliente.', 'error'); return; }
     if (d.sin_principal && !d.socios.length) { mensaje('Elige al menos un destinatario.', 'error'); return; }
     if (!$('vista-asunto').value.trim()) { mensaje('Escribe el asunto del correo.', 'error'); return; }
-    $('confirmar-texto').textContent = '“' + NOMBRES[plantilla] + '” para ' + etiquetaLead(leadActual) + ' a ' + d.correos.join(', ') + '. Asunto: “' + $('vista-asunto').value.trim() + '”.' + (edicion() ? ' Se envía con los cambios que hiciste.' : '') +
+    $('confirmar-texto').textContent = '“' + NOMBRES[plantilla] + '” para ' + etiquetaLead(leadActual) + ' a ' + d.correos.join(', ') + '. Asunto: “' + $('vista-asunto').value.trim() + '”.' + (borrador ? ' Valor: ' + valores(borrador.cotizacion.contenido.total, borrador.cotizacion.contenido.plan && borrador.cotizacion.contenido.plan.valor) + '.' : '') + (edicion() ? ' Se envía con los cambios que hiciste.' : '') +
       (plantilla === 'cotizacion' && reemplaza.length ? ' Reemplaza a la cotización N° ' + reemplaza.join(' y ') + ', que el cliente ya no podrá aceptar.' : '') +
       (contrato ? ' Este contrato es un borrador: confirma que un abogado lo revisó.' + (contrato.faltan.length ? ' Quedan datos de la empresa en blanco para que los complete el cliente.' : '') : '') +
       (pendientes ? ' Ojo: ' + pendientes + (pendientes === 1 ? ' valor sigue' : ' valores siguen') + ' sin tu aprobación en el Cotizador.' : '');
@@ -472,9 +500,10 @@
     if (opcion) { opcion.checked = true; plantilla = opcion.value; }
     if (inicial) {
       leadActual = leads.filter(function (l) { return l.id === inicial; })[0] || null;
-      await cargarPropuestas(new URLSearchParams(location.search).get('propuesta'));
+      var falla = await cargarPropuestas(new URLSearchParams(location.search).get('propuesta'));
       var elegida = $('propuesta').value;
       elegirLead(inicial, elegida);
+      if (falla) mensaje(falla, 'error');
     }
     pintarLeads();
     cargarHistorial();

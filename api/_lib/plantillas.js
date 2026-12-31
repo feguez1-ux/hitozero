@@ -5,7 +5,7 @@
 
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const LOGO_B64 = require('./logo');
-const { contenidoPropuesta } = require('./propuesta');
+const { MONTO_MINIMO, contenidoPropuesta } = require('./propuesta');
 const { armarContrato, ordinal } = require('./contrato');
 
 const TZ = 'America/Santiago';
@@ -297,8 +297,13 @@ const PLANTILLAS = {
 
   cotizacion: {
     nombre: 'Cotización',
-    descripcion: 'Correo con la cotización en PDF y un enlace para aceptarla en línea. Usa el monto estimado del lead.',
-    requiere: (lead) => (lead.monto_estimado > 0 ? null : 'Para enviar una cotización, primero ingresa el "Monto estimado" en la ficha del lead.'),
+    descripcion: 'Correo con la cotización en PDF y un enlace para aceptarla en línea. Usa la propuesta del Cotizador o, si no hay, el monto de la ficha.',
+    requiere: (lead) => {
+      const monto = Number(lead.monto_estimado) || 0;
+      if (monto >= MONTO_MINIMO) return null;
+      return (monto > 0 ? 'El monto estimado de la ficha es ' + pesos(monto) + ', un monto simbólico.' : 'La ficha no tiene un monto estimado.') +
+        ' Para cotizar, escribe el valor real en la ficha o arma una propuesta en el Cotizador.';
+    },
     async armar(lead, extra, nombres = [lead.nombre]) {
       const hoy = new Date();
       const numero = extra && extra.numero ? 'HZ-' + new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric' }).format(hoy) + '-' + String(extra.numero).padStart(4, '0') : BORRADOR;

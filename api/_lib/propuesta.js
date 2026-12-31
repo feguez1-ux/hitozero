@@ -3,6 +3,8 @@
 const { calcular, valor, alcance, cronograma, semanas } = require('../../panel/cotizador-calculo.js');
 
 const pesos = (n) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
+// Bajo esto un total es un monto de prueba o simbólico, como $1: no se cotiza ni se envía.
+const MONTO_MINIMO = 10000;
 const dias = (n, habiles) => n + (n === 1 ? ' día' + (habiles ? ' hábil' : '') : ' días' + (habiles ? ' hábiles' : ''));
 // Las letras del PDF no traen emojis ni símbolos raros: se quitan para que el PDF y la página digan lo mismo.
 const texto = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').replace(/−/g, '-')
@@ -14,6 +16,7 @@ const frase = (t) => { const s = texto(t); return s && !/[.!?]$/.test(s) ? s + '
 function contenidoPropuesta(propuesta, { fecha, vence }) {
   const d = propuesta.datos, c = calcular(d);
   if (!d.servicios.length || !c.inicial.total) throw new Error('La propuesta no tiene un pago inicial que cotizar. Revísala en el Cotizador.');
+  if (c.inicial.total < MONTO_MINIMO) throw new Error('El pago inicial de la propuesta es ' + pesos(c.inicial.total) + ', un monto simbólico. Corrígelo en el Cotizador antes de cotizar.');
   const detalle = d.servicios.filter((s) => valor(s) || !s.mensual)
     .map((s) => [texto(s.nombre) + (s.unidad && s.cantidad > 1 ? ' (' + s.cantidad + ')' : ''), pesos(valor(s))]);
   if (c.descuento) detalle.push(['Descuento' + (d.descuento.motivo ? ': ' + texto(d.descuento.motivo) : ''), '-' + pesos(c.descuento)]);
@@ -57,4 +60,4 @@ function contenidoPropuesta(propuesta, { fecha, vence }) {
   };
 }
 
-module.exports = { contenidoPropuesta, texto, pesos };
+module.exports = { MONTO_MINIMO, contenidoPropuesta, texto, pesos };
